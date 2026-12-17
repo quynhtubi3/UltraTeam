@@ -1,0 +1,10 @@
+﻿  Determining projects to restore...
+  All projects are up-to-date for restore.
+  ThreeTView.Endpoint -> C:\Users\ABC\Desktop\UltraTeam\shared\ThreeTView.Endpoint\bin\Release\net10.0\ThreeTView.Endpoint.dll
+  ThreeTView.Signaling -> C:\Users\ABC\Desktop\UltraTeam\server\ThreeTView.Signaling\bin\Release\net10.0\ThreeTView.Signaling.dll
+  ThreeTView.Signaling.Tests -> C:\Users\ABC\Desktop\UltraTeam\server\ThreeTView.Signaling.Tests\bin\Release\net10.0\ThreeTView.Signaling.Tests.dll
+Test run for C:\Users\ABC\Desktop\UltraTeam\server\ThreeTView.Signaling.Tests\bin\Release\net10.0\ThreeTView.Signaling.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   242, Skipped:     0, Total:   242, Duration: 1 m 8 s - ThreeTView.Signaling.Tests.dll (net10.0)
+

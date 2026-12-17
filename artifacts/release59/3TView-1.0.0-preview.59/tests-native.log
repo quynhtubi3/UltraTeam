@@ -1,0 +1,69 @@
+﻿Internal ctest changing into directory: C:/Users/ABC/Desktop/UltraTeam/build/network
+Test project C:/Users/ABC/Desktop/UltraTeam/build/network
+      Start  1: native_contracts
+ 1/25 Test  #1: native_contracts ..................   Passed    0.04 sec
+      Start  2: codec_startup_contracts
+ 2/25 Test  #2: codec_startup_contracts ...........   Passed    0.05 sec
+      Start  3: native_gpu_resources
+ 3/25 Test  #3: native_gpu_resources ..............   Passed    0.60 sec
+      Start  4: network_contracts
+ 4/25 Test  #4: network_contracts .................   Passed    0.08 sec
+      Start  5: static_desktop_idr_recovery
+ 5/25 Test  #5: static_desktop_idr_recovery .......   Passed    0.48 sec
+      Start  6: chat_local_sctp
+ 6/25 Test  #6: chat_local_sctp ...................   Passed    1.04 sec
+      Start  7: input_contracts
+ 7/25 Test  #7: input_contracts ...................   Passed    0.13 sec
+      Start  8: host_control_lease_contracts
+ 8/25 Test  #8: host_control_lease_contracts ......   Passed    0.03 sec
+      Start  9: control_release_contracts
+ 9/25 Test  #9: control_release_contracts .........   Passed    0.04 sec
+      Start 10: local_stop_notice_contracts
+10/25 Test #10: local_stop_notice_contracts .......   Passed    0.30 sec
+      Start 11: concurrent_input_contracts
+11/25 Test #11: concurrent_input_contracts ........   Passed    0.42 sec
+      Start 12: control_scope_contracts
+12/25 Test #12: control_scope_contracts ...........   Passed    0.02 sec
+      Start 13: owner_pipe_completion_contracts
+13/25 Test #13: owner_pipe_completion_contracts ...   Passed    0.02 sec
+      Start 14: session_lease_contracts
+14/25 Test #14: session_lease_contracts ...........   Passed    0.02 sec
+      Start 15: file_transfer_contracts
+15/25 Test #15: file_transfer_contracts ...........   Passed    1.87 sec
+      Start 16: cursor_contracts
+16/25 Test #16: cursor_contracts ..................   Passed    0.07 sec
+      Start 17: async_signaling_contracts
+17/25 Test #17: async_signaling_contracts .........   Passed    0.04 sec
+      Start 18: datatypes_driver
+18/25 Test #18: datatypes_driver ..................   Passed    0.19 sec
+      Start 19: cipher_driver
+19/25 Test #19: cipher_driver .....................   Passed    0.20 sec
+      Start 20: kernel_driver
+20/25 Test #20: kernel_driver .....................   Passed    0.12 sec
+      Start 21: rdbx_driver
+21/25 Test #21: rdbx_driver .......................   Passed    0.80 sec
+      Start 22: replay_driver
+22/25 Test #22: replay_driver .....................   Passed    5.53 sec
+      Start 23: roc_driver
+23/25 Test #23: roc_driver ........................   Passed   19.99 sec
+      Start 24: srtp_driver
+24/25 Test #24: srtp_driver .......................   Passed    0.15 sec
+      Start 25: test_srtp
+25/25 Test #25: test_srtp .........................   Passed    0.87 sec
+
+100% tests passed, 0 tests failed out of 25
+
+Label Time Summary:
+chat                   =   1.04 sec*proc (1 test)
+contracts              =   2.89 sec*proc (8 tests)
+cursor                 =   0.07 sec*proc (1 test)
+file                   =   1.87 sec*proc (1 test)
+gpu                    =   1.08 sec*proc (2 tests)
+input                  =   0.91 sec*proc (5 tests)
+interactive-desktop    =   1.08 sec*proc (2 tests)
+local-network          =   1.04 sec*proc (1 test)
+media-recovery         =   0.48 sec*proc (1 test)
+signaling              =   0.04 sec*proc (1 test)
+
+Total Test time (real) =  33.16 sec
+

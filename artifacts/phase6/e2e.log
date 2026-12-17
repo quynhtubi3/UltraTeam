@@ -1,0 +1,55 @@
+[21:26:06.089] Signaling server ready on wss://localhost:60257/ws (local development CA, password lifetime 600s)
+[21:26:12.096] [view-only] host id=58484399; temporary password available (not logged)
+[21:26:16.167] [view-only] viewer id=67521293
+[21:26:18.819] [view-only] host copied ID+password once; viewer requested the session from a single paste
+[21:26:22.586] [view-only] host received approval prompt from 67521293
+[21:26:22.624] [view-only] host explicitly approved view-only access
+[21:26:23.114] [view-only] viewer window opened
+[21:26:24.715] [view-only] viewer metrics: 14,9 FPS  ˙  CPU 3,3%  ˙  RAM 102 MiB  ˙  RTT ch?n do†n 133,7 ms
+[21:26:25.122] [view-only] viewer permission label: CH? XEM ˙ Chua c?p quy?n di?u khi?n
+[21:26:25.385] [view-only] viewer codec: H.264 1920x1080 ˙ lu?ng gi?i ma
+[21:26:34.608] [view-only] viewer surface non-blank: 558 distinct sampled colors
+[21:26:34.789] [view-only] viewer native video window located
+[21:26:39.208] [view-only] view-only input remained inert: cursor unchanged at 181,970
+[21:26:40.676] [view-only] viewer disconnected; session window closed
+[21:26:43.186] [view-only] media verified: host encoded=285 viewer decoded=293 viewer presented=293
+[21:26:43.252] [view-only] input verified: applied=0 keys=0 mouse=0
+[21:26:43.919] [view-only] host returned to listening automatically after the session ended: M†y bàn kia da ng?t k?t n?i. ?ng d?ng dang s?n sÖng nh?n yàu c?u m?i.
+[21:26:44.357] [view-only] viewer app also returned to host listening automatically: S?n sÖng nh?n yàu c?u - chua chia s? mÖn hçnh
+[21:26:44.632] [view-only] host is already listening; reconnecting without pressing Resume
+[21:26:50.546] [view-only] reconnect verified with a fresh host approval: 21,0 FPS  ˙  CPU 2,5%  ˙  RAM 102 MiB  ˙  RTT ch?n do†n 78,6 ms
+[21:27:15.693] [view-only] host ended the session; both re-listened without a manual resume: host='S?n sÖng nh?n yàu c?u - chua chia s? mÖn hçnh' viewer='Khìng th? ph?c h?i m?ng trong th?i h?n cho phÇp. ?ng d?ng dang s?n sÖng nh?n yàu c?u m?i.'
+[21:27:22.553] [view-only] reconnect after a host-initiated end verified: 19,0 FPS  ˙  CPU 2,9%  ˙  RAM 103 MiB  ˙  RTT ch?n do†n 96,7 ms
+[21:27:25.503] [view-only] password rotation revoked the live session and issued a new password
+[21:27:34.443] [view-only] old password rejected after rotation: Phiàn khìng th? ti?p t?c. Ki?m tra nh?t ky ch?n do†n d? phÉn bi?t l?i k?t n?i vÖ l?i video.
+[21:27:41.903] [view-control] host id=16553387; temporary password available (not logged)
+[21:27:45.330] [view-control] viewer id=18964048
+[21:27:47.129] [view-control] host copied ID+password once; viewer requested the session from a single paste
+[21:27:51.169] [view-control] host received approval prompt from 18964048
+[21:27:51.215] [view-control] host explicitly approved view-control access
+[21:27:52.178] [view-control] viewer window opened
+[21:27:53.692] [view-control] viewer metrics: 21,9 FPS  ˙  CPU 3,5%  ˙  RAM 102 MiB  ˙  RTT ch?n do†n 76,1 ms
+[21:27:53.974] [view-control] viewer permission label: DI?U KHI?N ˙ Host da c?p quy?n chu?t/ph°m
+[21:27:54.289] [view-control] viewer codec: H.264 1920x1080 ˙ lu?ng gi?i ma
+[21:28:02.650] [view-control] viewer surface non-blank: 565 distinct sampled colors
+[21:28:02.735] [view-control] viewer native video window located
+[21:28:04.570] [view-control] authorized mouse move: cursor=960,864 target=960,863
+[21:28:04.599] [view-control] sink saw no direct movement; host mouse counter remains authoritative
+[21:28:06.108] [view-control] keyboard forwarding requested (A down/up); host key counters verified after shutdown
+[21:28:06.279] [view-control] authorized mouse click delivered to foreground sink (mousemove,lbuttondown,mousemove,mousemove)
+[21:28:07.832] [view-control] input telemetry settled for final counters
+[21:28:09.358] [view-control] viewer disconnected; session window closed
+[21:28:11.859] [view-control] media verified: host encoded=371 viewer decoded=362 viewer presented=362
+[21:28:12.274] [view-control] input verified: applied=8 keys=2 mouse=6
+[21:28:13.501] [view-control] host returned to listening automatically after the session ended: M†y bàn kia da ng?t k?t n?i. ?ng d?ng dang s?n sÖng nh?n yàu c?u m?i.
+[21:28:14.358] [view-control] viewer app also returned to host listening automatically: S?n sÖng nh?n yàu c?u - chua chia s? mÖn hçnh
+[21:28:21.823] [reject] host id=87508366; temporary password available (not logged)
+[21:28:26.189] [reject] viewer id=89256613
+[21:28:30.469] [reject] wrong password rejected without a host prompt: M?t kh?u c?n d? 4 ch? s? vÖ khìng b?t d?u b?ng 0.
+[21:28:38.931] [reject] viewer status after rejection: 'Dang x†c th?c.'
+[21:28:39.823] [reject] host rejection propagated to viewer: M†y bàn kia da t? ch?i yàu c?u. ?ng d?ng dang s?n sÖng nh?n yàu c?u m?i.
+True
+True
+[21:28:40.713] PASS: view-only inert, view-control authorized, automatic reconnect, rotation revocation and rejection denied
+True
+[21:28:41.768] Evidence: C:\Users\ABC\Desktop\UltraTeam\artifacts\desktop\e2e-20261110-212600

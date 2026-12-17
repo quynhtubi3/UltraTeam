@@ -1,0 +1,48 @@
+<Window x:Class="ThreeTView.Desktop.Views.AddMachineWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="{DynamicResource Ui26}" Width="424" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" AutomationProperties.AutomationId="AddMachineWindow">
+ <Window.Resources>
+  <Style x:Key="CredentialField" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource PanelAlt}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="CornerRadius" Value="7"/>
+   <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></Style.Triggers>
+  </Style>
+  <Style x:Key="DialogClose" TargetType="Button">
+   <Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="Focusable" Value="False"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Hover" CornerRadius="6" Background="Transparent"><Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3" Width="8" Height="8" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="{DynamicResource TabHoverBg}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Border x:Name="Shell" Margin="12" CornerRadius="12" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+  <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity="0.55" Color="#000000"/></Border.Effect>
+  <StackPanel Margin="20,14,20,18">
+   <Grid x:Name="Header" Background="Transparent" MouseLeftButtonDown="HeaderDrag">
+    <TextBlock Text="{DynamicResource Ui26}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+    <Button x:Name="CloseButton" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource DialogClose}" Click="CancelClick" ToolTip="{DynamicResource Ui27}" AutomationProperties.Name="{DynamicResource Ui28}"/>
+   </Grid>
+   <TextBlock Text="{DynamicResource Ui29}" TextWrapping="Wrap" FontSize="10.5" Foreground="{DynamicResource Muted}" Margin="0,6,0,14"/>
+   <TextBlock Text="{DynamicResource Ui30}" FontSize="10.5" Foreground="{DynamicResource Muted}" Margin="0,0,0,4"/>
+   <Border Style="{StaticResource CredentialField}">
+    <Grid>
+     <TextBlock x:Name="AddMachineIdPlaceholder" Text="{DynamicResource Ui14}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+     <TextBox x:Name="AddMachineId" MaxLength="9" FontFamily="Consolas" FontSize="15" Padding="10,7" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" CaretBrush="{DynamicResource Ink}" VerticalContentAlignment="Center" TextChanged="AddMachineIdChanged" ToolTip="{DynamicResource Ui31}" AutomationProperties.AutomationId="AddMachineRemoteId" AutomationProperties.Name="{DynamicResource Ui32}"/>
+    </Grid>
+   </Border>
+   <TextBlock Text="{DynamicResource Ui33}" FontSize="10.5" Foreground="{DynamicResource Muted}" Margin="0,11,0,4"/>
+   <Border Style="{StaticResource CredentialField}">
+    <Grid>
+     <TextBlock x:Name="AddMachinePasswordPlaceholder" Text="{DynamicResource Ui22}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+     <PasswordBox x:Name="AddMachinePassword" MaxLength="4" FontFamily="Consolas" FontSize="15" Padding="10,7" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" CaretBrush="{DynamicResource Ink}" VerticalContentAlignment="Center" PasswordChanged="AddMachinePasswordChanged" ToolTip="{DynamicResource Ui34}" AutomationProperties.AutomationId="AddMachineRemotePassword" AutomationProperties.Name="{DynamicResource Ui35}"/>
+    </Grid>
+   </Border>
+   <TextBlock x:Name="AddMachineError" TextWrapping="Wrap" FontSize="10.5" Foreground="{DynamicResource StatusBad}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.AutomationId="AddMachineError"/>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+    <Button x:Name="AddMachineCancel" Content="{DynamicResource Ui36}" Padding="14,7" Margin="0,0,8,0" FontSize="11.5" Click="CancelClick" AutomationProperties.AutomationId="AddMachineCancel"/>
+    <Button x:Name="AddMachineConnect" Content="{DynamicResource Ui37}" Style="{StaticResource Primary}" Padding="16,7" FontSize="11.5" IsEnabled="False" Click="ConnectClick" AutomationProperties.AutomationId="AddMachineConnect"/>
+   </StackPanel>
+  </StackPanel>
+ </Border>
+</Window>

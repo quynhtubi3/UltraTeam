@@ -1,0 +1,5 @@
+﻿dotnet 10.0.403
+cmake cmake version 3.31.6
+Inno Setup 6.7.3
+commit 32d6201e0ab3e850f6a5ce9d9555368edb4d1854
+built 2026-11-16T09:12:27.5700220Z

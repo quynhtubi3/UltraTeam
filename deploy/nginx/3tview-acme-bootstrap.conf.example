@@ -1,0 +1,17 @@
+# Bootstrap HTTP-only site used only for the first ACME HTTP-01 issuance.
+# Install to /etc/nginx/sites-available/3tview-acme, replace signal.example.com,
+# enable it, obtain the certificate, then disable this site and enable
+# 3tview-signaling instead. Do not keep this file enabled in production.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name signal.example.com;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 404;
+    }
+}

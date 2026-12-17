@@ -1,0 +1,13 @@
+﻿{
+    "product":  "3TViewer",
+    "applicationVersion":  "1.0.0-preview.62",
+    "assemblyVersion":  "1.0.0.0",
+    "fileVersion":  "1.0.0.62",
+    "releaseChannel":  "Preview",
+    "gitCommit":  "01abf436b02bcd2c450b936b30291d3a697f3251",
+    "gitShortCommit":  "01abf436b02b",
+    "signed":  false,
+    "publicServiceConfigured":  true,
+    "endpointEnvironment":  "production",
+    "builtUtc":  "2026-11-30T08:36:56.5005438Z"
+}

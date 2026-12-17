@@ -1,0 +1,14 @@
+[Unit]
+Description=Periodic ThreeTView signaling health probe
+Documentation=file:///opt/3tview-signaling/deploy/README.vi.md
+
+[Timer]
+OnBootSec=2min
+# OnUnitInactiveSec (not OnUnitActiveSec) keeps retrying after a failed
+# oneshot probe, which is exactly when the restart logic must run again.
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Unit=3tview-signaling-health.service
+
+[Install]
+WantedBy=timers.target

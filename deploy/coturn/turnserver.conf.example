@@ -1,0 +1,63 @@
+# coturn relay for ThreeTView (TURN over UDP only).
+# Install to /etc/turnserver.conf with owner root:turnserver, mode 0640.
+# Replace __PUBLIC_IP__, __TURN_SECRET__ and the realm. The shared secret must
+# match ice.turnSecret in server.json and must never be committed.
+
+listening-port=3478
+# Bind the public interface explicitly; do not enable a TCP/TLS TURN listener.
+# IPv6 is optional: add listening-ip=:: only after the host and firewall are
+# fully IPv6-qualified, otherwise do not publish an AAAA record.
+listening-ip=0.0.0.0
+# On a 1:1 NAT VPS use external-ip=PUBLIC_IP/PRIVATE_IP instead of the plain
+# public address; verify with turn-check.sh and a real relayed session.
+external-ip=__PUBLIC_IP__
+
+# coturn REST credentials: username is "<expiry>:<session-id>" and the password
+# is HMAC-SHA1(secret, username), issued per approved session by signaling.
+use-auth-secret
+static-auth-secret=__TURN_SECRET__
+realm=nova.example.com
+stale-nonce=600
+
+fingerprint
+no-cli
+no-tls
+no-dtls
+no-tcp
+no-tcp-relay
+
+# Relay allocation range. Open exactly this UDP range in the firewall.
+# Every relayed participant consumes one allocation/port, so a fully relayed
+# session consumes two (one per side): 100 ports ≈ 50 concurrent relayed
+# sessions (not 100). total-quota must never exceed the number of ports.
+min-port=49160
+max-port=49259
+
+# Abuse limits: concurrent allocations per credential and overall, plus a
+# per-session bandwidth ceiling in bits/second. One credential is issued per
+# participant/session generation; 4 leaves room for a probe retry.
+user-quota=4
+total-quota=100
+max-bps=8000000
+bps-capacity=0
+
+# Refuse to relay toward loopback, link-local and private networks so the relay
+# cannot be used to probe an operator's internal network.
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.2.0-192.0.2.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=198.51.100.0-198.51.100.255
+denied-peer-ip=203.0.113.0-203.0.113.255
+denied-peer-ip=224.0.0.0-239.255.255.255
+denied-peer-ip=240.0.0.0-255.255.255.255
+denied-peer-ip=::1
+denied-peer-ip=fe80::1-fe80::ffff:ffff:ffff:ffff
+denied-peer-ip=fc00::1-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+no-multicast-peers

@@ -1,0 +1,4 @@
+﻿7b0f4039c830ba49eef5f2d51568c141a27490ceb077b7dfc23c2ff3019521dc  3TView-Setup.exe
+2eb4f3b2d818dcd58f63c6b2ce71228e4682a39c3fb118621b97e729b884066c  3TView-Portable-1.0.0-preview.61.zip
+dda5b3c73d6927fcd55bf521acfcb5b668d7d1146184ad34114968be92af8a8c  release-manifest.json
+a8711701723b951dc30fdafb82289bdd6a12bff4365d1d03fef4aeb4c7abb1ba  version.json

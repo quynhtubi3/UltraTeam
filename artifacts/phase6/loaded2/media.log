@@ -1,0 +1,34 @@
+adapter=Intel(R) HD Graphics vendor=0x8086
+feature_level=0xa100
+capture=1920x1080 output=\\.\DISPLAY1 rotation=1
+profile=balanced encode_size=1920x1080 target_fps=30 target_bitrate=8000000 max_inflight_frames=1
+hardware_h264_encoder_count=0
+software_h264_encoder_count=1
+  H264 Encoder MFT
+trying_encoder=H264 Encoder MFT
+MF_LOW_LATENCY hr=0x0
+Codec low latency hr=0x0
+B-frame count=0 hr=0x0
+Rate control CBR hr=0x0
+Encoder bitrate hr=0x0
+Keyframe interval hr=0x80004001
+encoder_input=CPU NV12; GPU readback required
+ACTIVE encoder=H264 Encoder MFT hardware_mft=0
+SOFTWARE ENCODING ACTIVE (explicit fallback permission)
+MF_LOW_LATENCY hr=0x0
+MFT D3D11 manager hr=0x0
+Codec low latency hr=0x0
+ACTIVE decoder=Microsoft H264 decoder D3D11_manager=1; actual DXGI outputs counted separately; silicon execution unverified
+GPU_UTILIZATION_UNAVAILABLE status=0x0 (counter missing/no valid process-engine sample; never substituted with zero)
+RESULT frames=184 elapsed_s=8.010 actual_fps=22.972 bitrate_bps=1475764.040 hardware_encoder=0 dxgi_decode_frames=184 decoded_frames=184 not_presented=0 capture_no_update=43 skipped_capture_slots=4 dxgi_coalesced_updates=40
+compositor_passes=184 separate_cursor_frames=184 pointer_only_acquired=0 nv12_reuse=1
+readback_partial_frames=183 readback_full_frames=1 partial_readback_disabled=0
+source_event_to_Present_return_ms p50=35.025 p95=64.312
+encode_output_ms p50=14.047 p95=24.163
+decode_output_ms p50=1.073 p95=1.437
+process_cpu_machine_percent=17.703 private_bytes=258461696 working_set=225271808
+gpu_timestamp_interval_ms p50=2.278 p95=7.889 samples=184 ring_full=0 disjoint=0
+resource_samples=9 valid_gpu_utilization_samples=0
+UNMEASURED: scanout/photon delay, transport metrics (local only). GPU utilization requires valid process-engine counters; missing samples stay empty.
+GPU timestamps bracket VideoProcessorBlt commands; video-engine completion coverage is unverified on legacy drivers.
+LOCAL CODEC/PRESENT RUN COMPLETE; visible-content/hardware/lifecycle verification still required

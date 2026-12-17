@@ -1,0 +1,15 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)version.props" />
+  <PropertyGroup>
+    <Version>$(ThreeTViewApplicationVersion)</Version>
+    <AssemblyVersion>$(ThreeTViewAssemblyVersion)</AssemblyVersion>
+    <FileVersion>$(ThreeTViewFileVersion)</FileVersion>
+    <InformationalVersion>$(ThreeTViewApplicationVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <Company>$(ThreeTViewPublisher)</Company>
+    <Product>$(ThreeTViewProductName)</Product>
+    <Description>$(ThreeTViewDescription)</Description>
+    <Copyright>$(ThreeTViewCopyright)</Copyright>
+  </PropertyGroup>
+</Project>

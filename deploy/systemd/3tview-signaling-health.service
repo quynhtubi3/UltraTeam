@@ -1,0 +1,29 @@
+[Unit]
+Description=ThreeTView signaling health probe
+Documentation=file:///opt/3tview-signaling/deploy/README.vi.md
+After=3tview-signaling.service
+# Do not start before the service exists; a missing unit should be reported by
+# the timer run, not by a hard dependency that blocks boot.
+ConditionPathExists=/usr/local/lib/nova/health-check.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/nova/health-check.sh
+User=root
+Environment=NOVA_HEALTH_URL=http://127.0.0.1:8081
+Environment=NOVA_HEALTH_THRESHOLD=3
+StateDirectory=3tview-health
+Environment=NOVA_HEALTH_STATE=/var/lib/3tview-health/failures
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0077

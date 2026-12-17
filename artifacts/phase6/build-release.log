@@ -1,0 +1,735 @@
+3TView 1.0.0-preview.31 (Preview), commit 71bc3bd819dd
+Building native engine...
+CMake Deprecation Warning at CMakeLists.txt:21 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- Selecting Windows SDK version 10.0.19041.0 to target Windows 10.0.19045.
+-- Configuring done (1.9s)
+-- Generating done (2.6s)
+-- Build files have been written to: C:/Users/ABC/Desktop/UltraTeam/build/mbedtls
+Microsoft (R) Build Engine version 16.11.2+f32259642 for .NET Framework
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+  everest.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\mbedtls\3rdparty\everest\Release\everest.lib
+  p256m.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\mbedtls\3rdparty\p256-m\Release\p256m.lib
+  mbedcrypto.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\mbedtls\library\Release\mbedcrypto.lib
+  mbedx509.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\mbedtls\library\Release\mbedx509.lib
+  mbedtls.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\mbedtls\library\Release\mbedtls.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/cmake/MbedTLS/MbedTLSConfig.cmake
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/cmake/MbedTLS/MbedTLSConfigVersion.cmake
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/cmake/MbedTLS/MbedTLSTargets.cmake
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/cmake/MbedTLS/MbedTLSTargets-release.cmake
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/aes.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/aria.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/asn1.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/asn1write.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/base64.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/bignum.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/block_cipher.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/build_info.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/camellia.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ccm.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/chacha20.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/chachapoly.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/check_config.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/cipher.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/cmac.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/compat-2.x.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_legacy_crypto.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_legacy_from_psa.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_psa_from_legacy.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_psa_superset_legacy.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_ssl.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_adjust_x509.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/config_psa.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/constant_time.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ctr_drbg.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/debug.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/des.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/dhm.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ecdh.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ecdsa.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ecjpake.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ecp.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/entropy.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/error.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/gcm.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/hkdf.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/hmac_drbg.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/lms.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/mbedtls_config.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/md.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/md5.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/memory_buffer_alloc.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/net_sockets.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/nist_kw.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/oid.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/pem.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/pk.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/pkcs12.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/pkcs5.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/pkcs7.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/platform.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/platform_time.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/platform_util.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/poly1305.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/private_access.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/psa_util.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ripemd160.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/rsa.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/sha1.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/sha256.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/sha3.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/sha512.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ssl.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ssl_cache.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ssl_ciphersuites.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ssl_cookie.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/ssl_ticket.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/threading.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/timing.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/version.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/x509.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/x509_crl.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/x509_crt.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/mbedtls/x509_csr.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/build_info.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_adjust_auto_enabled.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_adjust_config_dependencies.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_adjust_config_key_pair_types.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_adjust_config_synonyms.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_builtin_composites.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_builtin_key_derivation.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_builtin_primitives.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_compat.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_config.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_driver_common.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_driver_contexts_composites.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_driver_contexts_key_derivation.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_driver_contexts_primitives.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_extra.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_legacy.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_platform.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_se_driver.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_sizes.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_struct.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_types.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/psa/crypto_values.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/everest.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/Hacl_Curve25519.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlib/FStar_UInt128.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlib/FStar_UInt64_FStar_UInt32_FStar_UInt16_FStar_UInt8.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlib.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/c_endianness.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/builtin.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/callconv.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/compat.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/debug.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/target.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/types.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/kremlin/internal/wasmsupport.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/vs2013
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/vs2013/Hacl_Curve25519.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/include/everest/x25519.h
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/everest.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/p256m.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/mbedcrypto.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/mbedx509.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/mbedtls.lib
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/pkgconfig/mbedcrypto.pc
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/pkgconfig/mbedtls.pc
+-- Up-to-date: C:\Users\ABC\Desktop\UltraTeam\.tools\deps\mbedtls-install/lib/pkgconfig/mbedx509.pc
+-- Selecting Windows SDK version 10.0.19041.0 to target Windows 10.0.19045.
+-- No build type selected, using DEBUG
+-- Compiler flags (CMAKE_C_FLAGS): /DWIN32 /D_WINDOWS /W4 /wd4100 /wd4127 /wd4200 /wd4214 /wd4706 /wd4245 /wd4389 /wd4702 /wd4701 /wd4244
+-- link library: ws2_32
+-- No build type selected, default to Debug
+-- Found MbedTLS: C:/Users/ABC/Desktop/UltraTeam/.tools/deps/mbedtls-install/lib/mbedtls.lib (found version "3.6.7")
+-- Warnings Active for: srtp2
+-- Warnings as Errors: ON
+-- Could NOT find PCAP (missing: PCAP_LIBRARY) 
+-- Warnings Active for: datatypes_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: cipher_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: kernel_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: rdbx_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: replay_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: roc_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: srtp_driver
+-- Warnings as Errors: ON
+-- Warnings Active for: test_srtp
+-- Warnings as Errors: ON
+-- Found MbedTLS: C:/Users/ABC/Desktop/UltraTeam/.tools/deps/mbedtls-install/lib/mbedtls.lib (found suitable version "3.6.7", minimum required is "3")
+-- Configuring done (1.5s)
+-- Generating done (7.3s)
+-- Build files have been written to: C:/Users/ABC/Desktop/UltraTeam/build/network
+Microsoft (R) Build Engine version 16.11.2+f32259642 for .NET Framework
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+  srtp2.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\srtp2.lib
+  replay_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\replay_driver.exe
+  rdbx_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\rdbx_driver.exe
+  roc_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\roc_driver.exe
+  kernel_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\kernel_driver.exe
+  cipher_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\cipher_driver.exe
+  test_srtp.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\test_srtp.exe
+  srtp_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\srtp_driver.exe
+  datatypes_driver.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libsrtp\Release\datatypes_driver.exe
+  ThreeTView.FileTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.FileTests.exe
+  nova_media.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\Release\nova_media.lib
+  ThreeTView.CodecTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.CodecTests.exe
+  usrsctp.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\usrsctp\usrsctplib\Release\usrsctp.lib
+  ThreeTView.InputTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.InputTests.exe
+  ThreeTView.MediaProbe.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.MediaProbe.exe
+  juice-static.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\deps\libjuice\Release\juice-static.lib
+  ThreeTView.GpuTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.GpuTests.exe
+  ThreeTView.NativeTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.NativeTests.exe
+  ThreeTView.StaticRecoveryTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.StaticRecoveryTests.exe
+  datachannel-static.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\rtc\Release\datachannel-static.lib
+  ThreeTView.NetworkTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.NetworkTests.exe
+  ThreeTView.ChatTests.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.ChatTests.exe
+  ThreeTView.StunProbe.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.StunProbe.exe
+  ThreeTView.ResourceProbe.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.ResourceProbe.exe
+  ThreeTView.Network.vcxproj -> C:\Users\ABC\Desktop\UltraTeam\build\network\bin\Release\3TView.Network.exe
+  Determining projects to restore...
+  Restored C:\Users\ABC\Desktop\UltraTeam\shared\ThreeTView.Endpoint\ThreeTView.Endpoint.csproj (in 326 ms).
+  Restored C:\Users\ABC\Desktop\UltraTeam\server\ThreeTView.Signaling\ThreeTView.Signaling.csproj (in 360 ms).
+  ThreeTView.Endpoint -> C:\Users\ABC\Desktop\UltraTeam\shared\ThreeTView.Endpoint\bin\Release\net10.0\ThreeTView.Endpoint.dll
+  ThreeTView.Signaling -> C:\Users\ABC\Desktop\UltraTeam\server\ThreeTView.Signaling\bin\Release\net10.0\ThreeTView.Signaling.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:23.74
+Running regression suites...
+Tests: server 130, desktop 121, native 16
+Publishing self-contained desktop package...
+  Determining projects to restore...
+  Restored C:\Users\ABC\Desktop\UltraTeam\shared\ThreeTView.Endpoint\ThreeTView.Endpoint.csproj (in 789 ms).
+  Restored C:\Users\ABC\Desktop\UltraTeam\desktop\ThreeTView.Desktop\ThreeTView.Desktop.csproj (in 810 ms).
+  ThreeTView.Endpoint -> C:\Users\ABC\Desktop\UltraTeam\shared\ThreeTView.Endpoint\bin\Release\net10.0\ThreeTView.Endpoint.dll
+  ThreeTView.Desktop -> C:\Users\ABC\Desktop\UltraTeam\desktop\ThreeTView.Desktop\bin\Release\net10.0-windows\win-x64\3TView.dll
+  ThreeTView.Desktop -> C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\
+Compressing portable package...
+Compiling installer with C:\Users\ABC\AppData\Local\Programs\Inno Setup 6\ISCC.exe...
+Inno Setup 6 Command-Line Compiler
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+Portions Copyright (C) 2001-2004 Alex Yackimoff. All rights reserved.
+https://www.innosetup.com
+
+Compiler engine version: Inno Setup 6.7.3
+Non-commercial use only
+
+Preprocessing
+   Reading file: C:\Users\ABC\AppData\Local\Programs\Inno Setup 6\ISPPBuiltins.iss
+Parsing [Setup] section, line 29
+Parsing [Setup] section, line 30
+Parsing [Setup] section, line 31
+Parsing [Setup] section, line 32
+Parsing [Setup] section, line 33
+Parsing [Setup] section, line 34
+Parsing [Setup] section, line 35
+Parsing [Setup] section, line 36
+Parsing [Setup] section, line 37
+Parsing [Setup] section, line 38
+Parsing [Setup] section, line 39
+Parsing [Setup] section, line 40
+Parsing [Setup] section, line 41
+Parsing [Setup] section, line 42
+Parsing [Setup] section, line 43
+Parsing [Setup] section, line 44
+Parsing [Setup] section, line 45
+Parsing [Setup] section, line 46
+Parsing [Setup] section, line 47
+Parsing [Setup] section, line 48
+Parsing [Setup] section, line 49
+Parsing [Setup] section, line 50
+Parsing [Setup] section, line 51
+Parsing [Setup] section, line 52
+Parsing [Setup] section, line 53
+Parsing [Setup] section, line 54
+Parsing [Setup] section, line 55
+Parsing [Setup] section, line 56
+Parsing [Setup] section, line 57
+Parsing [Setup] section, line 58
+Parsing [Setup] section, line 59
+Parsing [Setup] section, line 60
+Parsing [Setup] section, line 61
+Parsing [Setup] section, line 62
+Parsing [Setup] section, line 63
+Parsing [Setup] section, line 64
+Parsing [Setup] section, line 65
+Reading file (InfoBeforeFile)
+Reading file (WizardImageFile)
+Reading file (WizardSmallImageFile)
+Preparing Setup program executable
+   Verification successful
+   Updating icons (Setup.e32)
+   Updating version info (Setup.e32)
+Determining language code pages
+Parsing [Languages] section, line 68
+   Reading file: C:\Users\ABC\Desktop\UltraTeam\installer\Vietnamese.isl
+Parsing [Languages] section, line 69
+   Reading file: C:\Users\ABC\AppData\Local\Programs\Inno Setup 6\Default.isl
+   Messages in script file
+Reading default messages from Default.isl
+Parsing [Languages] section, line 68
+   Reading file: C:\Users\ABC\Desktop\UltraTeam\installer\Vietnamese.isl
+Parsing [Languages] section, line 69
+   Reading file: C:\Users\ABC\AppData\Local\Programs\Inno Setup 6\Default.isl
+Parsing [LangOptions], [Messages], and [CustomMessages] sections
+   Messages in script file
+Reading [Code] section
+Parsing [Tasks] section, line 72
+Parsing [Icons] section, line 80
+Parsing [Icons] section, line 81
+Parsing [Icons] section, line 82
+Parsing [Run] section, line 85
+Parsing [Files] section, line 77
+Compiling [Code] section
+Creating setup files
+   Verification successful
+   Updating icons (Setup.exe)
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\3TView.deps.json
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\3TView.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\3TView.exe
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\3TView.runtimeconfig.json
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Accessibility.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\clretwrc.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\clrgc.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\clrgcexp.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\clrjit.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\coreclr.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\createdump.exe
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\D3DCompiler_47_cor3.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\DirectWriteForwarder.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\hostfxr.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\hostpolicy.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.CSharp.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.DiaSymReader.Native.amd64.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.VisualBasic.Core.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.VisualBasic.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.Win32.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.Win32.Registry.AccessControl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.Win32.Registry.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Microsoft.Win32.SystemEvents.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\mscordaccore.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\mscordaccore_amd64_amd64_10.0.1426.52326.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\mscordbi.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\mscorlib.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\mscorrc.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\msquic.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\netstandard.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PenImc_cor3.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationCore.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework-SystemCore.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework-SystemData.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework-SystemDrawing.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework-SystemXml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework-SystemXmlLinq.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Aero.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Aero2.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.AeroLite.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Classic.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Fluent.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Luna.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationFramework.Royale.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationNative_cor3.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\PresentationUI.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ReachFramework.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.AppContext.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Buffers.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.CodeDom.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Collections.Concurrent.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Collections.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Collections.Immutable.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Collections.NonGeneric.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Collections.Specialized.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.Annotations.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.DataAnnotations.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.EventBasedAsync.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ComponentModel.TypeConverter.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Configuration.ConfigurationManager.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Configuration.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Console.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Core.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Data.Common.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Data.DataSetExtensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Data.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.Contracts.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.Debug.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.DiagnosticSource.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.EventLog.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.EventLog.Messages.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.FileVersionInfo.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.PerformanceCounter.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.Process.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.StackTrace.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.TextWriterTraceListener.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.Tools.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.TraceSource.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Diagnostics.Tracing.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.DirectoryServices.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Drawing.Common.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Drawing.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Drawing.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Dynamic.Runtime.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Formats.Asn1.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Formats.Nrbf.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Formats.Tar.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Globalization.Calendars.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Globalization.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Globalization.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Compression.Brotli.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Compression.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Compression.FileSystem.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Compression.Native.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Compression.ZipFile.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.FileSystem.AccessControl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.FileSystem.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.FileSystem.DriveInfo.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.FileSystem.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.FileSystem.Watcher.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.IsolatedStorage.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.MemoryMappedFiles.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Packaging.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Pipelines.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Pipes.AccessControl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.Pipes.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.IO.UnmanagedMemoryStream.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Linq.AsyncEnumerable.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Linq.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Linq.Expressions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Linq.Parallel.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Linq.Queryable.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Memory.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Http.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Http.Json.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.HttpListener.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Mail.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.NameResolution.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.NetworkInformation.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Ping.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Quic.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Requests.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Security.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.ServerSentEvents.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.ServicePoint.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.Sockets.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.WebClient.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.WebHeaderCollection.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.WebProxy.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.WebSockets.Client.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Net.WebSockets.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Numerics.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Numerics.Vectors.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ObjectModel.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Printing.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.CoreLib.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.DataContractSerialization.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.Uri.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.Windows.Core.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.Windows.GdiPlus.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.Xml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Private.Xml.Linq.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.DispatchProxy.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Emit.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Emit.ILGeneration.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Emit.Lightweight.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Metadata.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Reflection.TypeExtensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Resources.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Resources.Reader.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Resources.ResourceManager.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Resources.Writer.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.CompilerServices.Unsafe.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.CompilerServices.VisualC.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Handles.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.InteropServices.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.InteropServices.JavaScript.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.InteropServices.RuntimeInformation.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Intrinsics.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Loader.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Numerics.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Serialization.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Serialization.Formatters.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Serialization.Json.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Serialization.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Runtime.Serialization.Xml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.AccessControl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Claims.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Algorithms.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Cng.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Csp.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Encoding.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.OpenSsl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Pkcs.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.ProtectedData.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.X509Certificates.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Cryptography.Xml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Permissions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Principal.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.Principal.Windows.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Security.SecureString.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ServiceModel.Web.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ServiceProcess.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.Encoding.CodePages.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.Encoding.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.Encoding.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.Encodings.Web.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.Json.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Text.RegularExpressions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.AccessControl.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Channels.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Overlapped.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Tasks.Dataflow.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Tasks.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Tasks.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Tasks.Parallel.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Thread.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.ThreadPool.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Threading.Timer.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Transactions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Transactions.Local.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.ValueTuple.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Web.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Web.HttpUtility.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.Controls.Ribbon.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.Extensions.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.Input.Manipulations.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.Presentation.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Windows.Primitives.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xaml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.Linq.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.ReaderWriter.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.Serialization.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.XDocument.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.XmlDocument.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.XmlSerializer.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.XPath.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\System.Xml.XPath.XDocument.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\THIRD_PARTY_NOTICES.md
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ThreeTView.Endpoint.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\UIAutomationClient.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\UIAutomationClientSideProviders.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\UIAutomationProvider.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\UIAutomationTypes.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\vcruntime140_cor3.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\version.json
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\WindowsBase.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\wpfgfx_cor3.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\Assets\3TView-1.0.0.30.ico
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\cs\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\de\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\engine\3TView.Network.exe
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\es\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\fr\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\it\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ja\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ko\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\dotnet-LICENSE.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\json.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\libdatachannel.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\libjuice.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\libsrtp.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\mbedtls.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\plog.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\licenses\usrsctp.txt
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pl\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\pt-BR\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\ru\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\tr\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hans\WindowsBase.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\PresentationCore.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\PresentationFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\PresentationUI.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\ReachFramework.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\System.Windows.Controls.Ribbon.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\System.Windows.Input.Manipulations.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\System.Xaml.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\UIAutomationClient.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\UIAutomationClientSideProviders.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\UIAutomationProvider.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\UIAutomationTypes.resources.dll
+   Compressing: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\portable\zh-Hant\WindowsBase.resources.dll
+   Compressing Setup program executable
+   Updating version info (Setup.exe)
+   Updating manifest (Setup.exe)
+
+
+Successful compile (97,640 sec). Resulting Setup program filename is:
+C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\3TView-Setup.exe
+
+Release directory: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31
+Installer: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\3TView-Setup.exe
+Portable: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\3TView-Portable-1.0.0-preview.31.zip
+Manifest: C:\Users\ABC\Desktop\UltraTeam\artifacts\release\3TView-1.0.0-preview.31\release-manifest.json
+Done. Unsigned preview; external Internet/TURN/code-signing qualification is still required.

@@ -1,0 +1,172 @@
+﻿using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ThreeTView.Desktop.ViewModels;
+namespace ThreeTView.Desktop.Views;
+public partial class ChatPanel:UserControl {
+    private ChatViewModel? subscribed;
+    private FileTransferViewModel? files;
+    private ScrollViewer? scroll;
+    private DispatcherOperation? pending;
+    private bool followTail=true,scrollScheduled;
+    private int generation;
+    private Window? panelWindow;
+    public ChatPanel(){InitializeComponent();Loaded+=(_,_)=>Subscribe();Unloaded+=(_,_)=>Unsubscribe();DataContextChanged+=(_,_)=>{if(IsLoaded)Subscribe();};IsVisibleChanged+=(_,_)=>{if(IsVisible){followTail=true;RequestScroll();}UpdateActivelyViewed();MarkViewed();};}
+    private void Subscribe(){
+        Unsubscribe();subscribed=DataContext as ChatViewModel;followTail=true;
+        if(subscribed is not null){subscribed.PropertyChanged+=ChatChanged;subscribed.History.CollectionChanged+=MessagesChanged;}
+        BindWindow();
+        HookFiles(subscribed?.Files);
+        Lines.ApplyTemplate();scroll=FindScroll(Lines);if(scroll is not null)scroll.ScrollChanged+=Scrolled;
+        RequestScroll();UpdateActivelyViewed();MarkViewed();
+    }
+    private void BindWindow(){
+        if(panelWindow is not null){panelWindow.Activated-=WindowActivityChanged;panelWindow.Deactivated-=WindowActivityChanged;}
+        panelWindow=Window.GetWindow(this);
+        if(panelWindow is not null){panelWindow.Activated+=WindowActivityChanged;panelWindow.Deactivated+=WindowActivityChanged;}
+    }
+    private void WindowActivityChanged(object? sender,EventArgs e)=>UpdateActivelyViewed();
+    // Tells the chat model whether this conversation is on screen right now, so an
+    // arrival only rings when the user is looking elsewhere.
+    private void UpdateActivelyViewed(){
+        if(subscribed is null)return;
+        subscribed.ActivelyViewed=IsVisible&&followTail&&panelWindow?.IsActive==true;
+    }
+    private void HookFiles(FileTransferViewModel? value){
+        if(files is not null){files.AcceptRequested-=AcceptRequested;files.OpenFolderRequested-=ShowFileInFolder;}
+        files=value;
+        if(files is not null){files.AcceptRequested+=AcceptRequested;files.OpenFolderRequested+=ShowFileInFolder;}
+    }
+    private void CancelScroll(){++generation;pending?.Abort();pending=null;scrollScheduled=false;}
+    private void Unsubscribe(){CancelScroll();if(subscribed is not null){subscribed.ActivelyViewed=false;subscribed.PropertyChanged-=ChatChanged;subscribed.History.CollectionChanged-=MessagesChanged;}subscribed=null;if(panelWindow is not null){panelWindow.Activated-=WindowActivityChanged;panelWindow.Deactivated-=WindowActivityChanged;panelWindow=null;}HookFiles(null);if(scroll is not null)scroll.ScrollChanged-=Scrolled;scroll=null;}
+    private static ScrollViewer? FindScroll(DependencyObject root){if(root is ScrollViewer viewer)return viewer;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);++i){var found=FindScroll(VisualTreeHelper.GetChild(root,i));if(found is not null)return found;}return null;}
+    private bool AtBottom=>scroll is null||scroll.ScrollableHeight-scroll.VerticalOffset<=2;
+    private static bool InScrollBar(DependencyObject? source){while(source is not null){if(source is System.Windows.Controls.Primitives.ScrollBar)return true;source=source is Visual?VisualTreeHelper.GetParent(source):LogicalTreeHelper.GetParent(source);}return false;}
+    private void ChatChanged(object? sender,PropertyChangedEventArgs e){
+        if(e.PropertyName==nameof(ChatViewModel.UnreadCount)){MarkViewed();UpdateHint();}
+        if(e.PropertyName==nameof(ChatViewModel.Files))HookFiles(subscribed?.Files);
+    }
+    private void MessagesChanged(object? sender,NotifyCollectionChangedEventArgs e){
+        if(e.Action==NotifyCollectionChangedAction.Reset){CancelScroll();followTail=true;UpdateHint();return;}
+        if(e.NewItems?.OfType<ChatLine>().Any(line=>line.IsLocal)==true)followTail=true;
+        RequestScroll();UpdateHint();
+    }
+    private void RequestScroll(){
+        if(!IsVisible||subscribed is null||!followTail||scrollScheduled||InScrollBar(Mouse.Captured as DependencyObject))return;
+        scrollScheduled=true;int stamp=generation;
+        pending=Dispatcher.BeginInvoke(new Action(()=>{
+            if(stamp!=generation)return;
+            if(!IsVisible||!followTail||subscribed is null){scrollScheduled=false;pending=null;return;}
+            if(Lines.Items.Count>0)Lines.ScrollIntoView(Lines.Items[Lines.Items.Count-1]);
+            Lines.UpdateLayout();scroll?.ScrollToEnd();
+            // Wrapping and virtualized container realization may change extent
+            // after ScrollIntoView. Finish after that layout, at the true end.
+            pending=Dispatcher.BeginInvoke(new Action(()=>{
+                if(stamp!=generation)return;
+                if(IsVisible&&followTail&&subscribed is not null){if(Lines.Items.Count>0)Lines.ScrollIntoView(Lines.Items[Lines.Items.Count-1]);Lines.UpdateLayout();scroll?.ScrollToEnd();}
+                pending=null;scrollScheduled=false;MarkViewed();UpdateHint();
+            }),DispatcherPriority.ContextIdle);
+        }),DispatcherPriority.Loaded);
+    }
+    private void Scrolled(object sender,ScrollChangedEventArgs e){
+        if(!scrollScheduled&&e.ExtentHeightChange==0&&e.ViewportHeightChange==0)followTail=AtBottom;
+        if(followTail&&!AtBottom&&(e.ExtentHeightChange!=0||e.ViewportHeightChange!=0))RequestScroll();
+        UpdateActivelyViewed();if(AtBottom&&followTail)MarkViewed();UpdateHint();
+    }
+    private void ReadingHistory(object sender,InputEventArgs e){
+        if(e is MouseButtonEventArgs){if(!InScrollBar(e.OriginalSource as DependencyObject))return;CancelScroll();followTail=AtBottom;}
+        else if(e is MouseWheelEventArgs wheel){if(AtBottom&&wheel.Delta<0)return;if((scroll?.ScrollableHeight??0)<=2)return;CancelScroll();followTail=false;}
+        UpdateActivelyViewed();UpdateHint();
+    }
+    private void JumpToLatest(object sender,RoutedEventArgs e){followTail=true;RequestScroll();UpdateHint();}
+    private void UpdateHint(){LatestButton.Visibility=!followTail&&subscribed?.History.Count>0?Visibility.Visible:Visibility.Collapsed;LatestButton.Content=subscribed?.UnreadCount>0?"↓ Tin mới":"↓ Cuối cuộc trò chuyện";}
+    public void MarkViewed(){UpdateActivelyViewed();if(followTail&&IsVisible&&panelWindow?.IsActive==true&&subscribed is {UnreadCount:>0})subscribed.MarkViewed();}
+    public void FocusDraft(){if(IsVisible&&DraftEditor.IsEnabled)DraftEditor.Focus();}
+    private void DraftFilePaste(object sender,KeyEventArgs e){
+        if(DirectFiles.Paste(e) is {} paths){
+            if(files is {CanSend:true} recipient)OfferAll(recipient,recipient.Generation,paths);
+            else MessageBox.Show("Kênh truyền tệp chưa sẵn sàng.","3TViewer");
+        }
+    }
+    private void DraftKeyDown(object sender,KeyEventArgs e){
+        if(e.Key==Key.Enter&&DataContext is ChatViewModel model){if(model.Send.CanExecute(null))model.Send.Execute(null);e.Handled=true;}}
+    // Files are chosen locally on the sender; the receiver always picks its own
+    // destination directory, so no sender path is ever trusted or reused.
+    private bool CurrentTransfer(FileTransferViewModel recipient,long stamp)=>ReferenceEquals(files,recipient) && recipient.Ready && recipient.Generation==stamp;
+    private void AttachClick(object sender,RoutedEventArgs e){
+        var recipient=files;
+        if(recipient?.CanSend!=true){recipient?.Note("Kênh truyền tệp chưa sẵn sàng.");return;}
+        var stamp=recipient.Generation;
+        var dialog=new Microsoft.Win32.OpenFileDialog{Title=UiLanguage.Text("Chọn một hoặc nhiều tệp để gửi"),CheckFileExists=true,Multiselect=true,Filter="Tệp an toàn để gửi (*.*)|*.*"};
+        if(dialog.ShowDialog(Window.GetWindow(this))==true)OfferAll(recipient,stamp,dialog.FileNames);
+    }
+    private void OnFileDragOver(object sender,DragEventArgs e){
+        e.Effects=files?.CanSend==true && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;
+        e.Handled=true;
+    }
+    private void OnFileDrop(object sender,DragEventArgs e){
+        var recipient=files;
+        if(recipient?.CanSend!=true||e.Data.GetData(DataFormats.FileDrop) is not string[] paths||paths.Length==0)return;
+        e.Handled=true;
+        OfferAll(recipient,recipient.Generation,paths);
+    }
+    private void OfferAll(FileTransferViewModel recipient,long stamp,IReadOnlyList<string> paths){
+        if(!CurrentTransfer(recipient,stamp))return;
+        var selected=paths.Where(File.Exists).ToList();
+        if(selected.Count==0){recipient.Note("Không có tệp hợp lệ trong lựa chọn.");return;}
+        var confirmed=ConfirmFiles(Window.GetWindow(this),selected,[subscribed?.ConversationTitle??"Đối tác"]);
+        if(!CurrentTransfer(recipient,stamp) || confirmed.Indices.Length!=1)return;
+        foreach(var path in confirmed.Paths)_=recipient.OfferAsync(path);
+    }
+    internal static (string[] Paths,int[] Indices) ConfirmFiles(Window owner,IReadOnlyList<string> selected,IReadOnlyList<string> recipients){
+        try{
+            var preview=new FileOfferPreviewWindow(selected,recipients){
+                Owner=owner,Left=owner.Left,Top=owner.Top,Width=owner.ActualWidth,Height=owner.ActualHeight
+            };
+            if(owner is ViewerWindow){
+                preview.Width=320;preview.Height=420;
+                preview.WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            }
+            if(preview.ShowDialog()!=true || preview.SelectedIndices.Length==0)return ([],[]);
+            var confirmed=preview.SelectedPaths;
+            var executables=confirmed.Count(path=>FileTransferViewModel.IsExecutable(Path.GetFileName(path)));
+            if(executables>0 && MessageBox.Show(owner,$"{executables} tệp thực thi trong lựa chọn. Máy nhận sẽ thấy cảnh báo và phải tự đồng ý từng tệp. Bạn có chắc muốn gửi?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return ([],[]);
+            return (confirmed,preview.SelectedIndices);
+        }catch(Exception error) when(error is IOException or UnauthorizedAccessException){MessageBox.Show(owner,"Không đọc được tệp đã chọn.");return ([],[]);}
+    }
+    private void AcceptRequested(TransferCard card){
+        var recipient=files;
+        if(recipient!=null)ConfirmReceipt(Window.GetWindow(this),recipient,card,()=>ReferenceEquals(files,recipient));
+    }
+    internal static void ConfirmReceipt(Window owner,FileTransferViewModel recipient,TransferCard card,Func<bool> current){
+        if(!recipient.Ready||!card.AwaitingAccept||!recipient.Transfers.Contains(card))return;
+        var stamp=recipient.Generation;
+        if(FileTransferViewModel.IsExecutable(card.Name) &&
+           MessageBox.Show(owner,$"\"{card.Name}\" là tệp thực thi và có thể chạy mã trên máy này. Chỉ nhận nếu bạn tin cậy nguồn gửi. Tiếp tục chọn thư mục lưu?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(!(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
+        var dialog=new Microsoft.Win32.OpenFolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp"),Multiselect=false};
+        if(dialog.ShowDialog(owner)!=true || !(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
+        var directory=dialog.FolderName;
+        var overwrite=false;
+        try{
+            var target=Path.Combine(directory,card.Name);
+            if(File.Exists(target)){
+                if(MessageBox.Show(owner,$"Tệp \"{card.Name}\" đã có trong thư mục này. Ghi đè?","3TViewer — Tệp đã tồn tại",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                overwrite=true;
+            }
+        }catch(Exception error) when(error is ArgumentException or NotSupportedException or PathTooLongException){recipient.Note("Thư mục đã chọn không hợp lệ.");return;}
+        if((current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))_=recipient.AcceptAsync(card,directory,overwrite);
+    }
+    internal static void ShowFileInFolder(string path){
+        try{
+            if(!Path.IsPathFullyQualified(path)||!File.Exists(path))return;
+            Process.Start(new ProcessStartInfo("explorer.exe",$"/select,\"{path}\""){UseShellExecute=true});
+        }catch(Exception error) when(error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception){}
+    }
+}

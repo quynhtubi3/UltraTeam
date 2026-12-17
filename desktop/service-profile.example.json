@@ -1,0 +1,5 @@
+{
+  "url": "wss://signaling.example.invalid/ws",
+  "certificateSha256": "REPLACE_WITH_INDEPENDENTLY_VERIFIED_64_HEX_LEAF_PIN",
+  "development": false
+}

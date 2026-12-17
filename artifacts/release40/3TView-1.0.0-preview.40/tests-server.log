@@ -1,0 +1,12 @@
+﻿  Determining projects to restore...
+  Restored C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\shared\ThreeTView.Endpoint\ThreeTView.Endpoint.csproj (in 141 ms).
+  Restored C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling\ThreeTView.Signaling.csproj (in 157 ms).
+  Restored C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling.Tests\ThreeTView.Signaling.Tests.csproj (in 1,6 sec).
+  ThreeTView.Endpoint -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\shared\ThreeTView.Endpoint\bin\Release\net10.0\ThreeTView.Endpoint.dll
+  ThreeTView.Signaling -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling\bin\Release\net10.0\ThreeTView.Signaling.dll
+  ThreeTView.Signaling.Tests -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling.Tests\bin\Release\net10.0\ThreeTView.Signaling.Tests.dll
+Test run for C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling.Tests\bin\Release\net10.0\ThreeTView.Signaling.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   224, Skipped:     0, Total:   224, Duration: 42 s - ThreeTView.Signaling.Tests.dll (net10.0)
+

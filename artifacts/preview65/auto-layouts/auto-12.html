@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Auto layout — 12 phiên</title>
+<style>
+ html,body{margin:0;background:#141519;color:#e6e9ef;font-family:'Segoe UI',sans-serif}
+ .stage{position:relative;width:1600px;height:900px;background:#17181d;overflow:hidden}
+ .chrome{position:absolute;left:0;right:0;top:0;height:38px;background:#1b1d22;border-bottom:1px solid #2a2d34;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:12px;color:#9aa0ab}
+ .dot{width:9px;height:9px;border-radius:50%;background:#3a3d45}
+ .pane{position:absolute;background:#20232a;border:1px solid #31353d;border-radius:6px;overflow:hidden;box-sizing:border-box}
+ .pane.selected{border-color:#4cc2ff;background:#1d2b36;box-shadow:0 0 0 1px #4cc2ff inset}
+ .pane-head{height:24px;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:600;color:#b9bec9;background:#1a1d23;border-bottom:1px solid #2a2d34}
+ .pane.selected .pane-head{color:#9adcff;background:#173040}
+ .pane-body{padding:9px 10px;display:flex;flex-direction:column;gap:3px}
+ .res{font-size:15px;font-weight:600;color:#e6e9ef}
+ .meta{font-size:10.5px;color:#8d94a0}
+ .caption{position:absolute;left:12px;bottom:10px;font-size:11px;color:#6b7280}
+</style></head>
+<body><div class="stage">
+ <div class="chrome"><span class="dot"></span><span>3TViewer — tự động chia ô · 12 máy</span><span style="margin-left:auto">tự động (thông minh)</span></div>
+ <div style="position:absolute;left:0;right:0;top:38px;bottom:0">
+        <div class="pane" style="left:0px;top:0px;width:759px;height:147px">
+          <div class="pane-head">Máy 1</div>
+          <div class="pane-body">
+            <div class="res">1920×1080</div>
+            <div class="meta">16:9 · ô 759×147</div>
+            <div class="meta">tỉ lệ ô 5.16 / nguồn 1.78</div>
+          </div>
+        </div>
+        <div class="pane" style="left:0px;top:153px;width:378px;height:294px">
+          <div class="pane-head">Máy 2</div>
+          <div class="pane-body">
+            <div class="res">1680×1050</div>
+            <div class="meta">16:10 · ô 378×294</div>
+            <div class="meta">tỉ lệ ô 1.29 / nguồn 1.60</div>
+          </div>
+        </div>
+        <div class="pane" style="left:384px;top:153px;width:375px;height:294px">
+          <div class="pane-head">Máy 3</div>
+          <div class="pane-body">
+            <div class="res">2560×1080</div>
+            <div class="meta">21:9 · ô 375×294</div>
+            <div class="meta">tỉ lệ ô 1.28 / nguồn 2.37</div>
+          </div>
+        </div>
+        <div class="pane" style="left:0px;top:453px;width:251px;height:447px">
+          <div class="pane-head">Máy 4</div>
+          <div class="pane-body">
+            <div class="res">1440×1080</div>
+            <div class="meta">4:3 · ô 251×447</div>
+            <div class="meta">tỉ lệ ô 0.56 / nguồn 1.33</div>
+          </div>
+        </div>
+        <div class="pane" style="left:257px;top:453px;width:502px;height:219px">
+          <div class="pane-head">Máy 5</div>
+          <div class="pane-body">
+            <div class="res">1920×1080</div>
+            <div class="meta">16:9 · ô 502×219</div>
+            <div class="meta">tỉ lệ ô 2.29 / nguồn 1.78</div>
+          </div>
+        </div>
+        <div class="pane" style="left:257px;top:678px;width:502px;height:222px">
+          <div class="pane-head">Máy 6</div>
+          <div class="pane-body">
+            <div class="res">1680×1050</div>
+            <div class="meta">16:10 · ô 502×222</div>
+            <div class="meta">tỉ lệ ô 2.26 / nguồn 1.60</div>
+          </div>
+        </div>
+        <div class="pane selected" style="left:765px;top:0px;width:835px;height:215px">
+          <div class="pane-head">Máy 7 · ĐANG CHỌN</div>
+          <div class="pane-body">
+            <div class="res">2560×1080</div>
+            <div class="meta">21:9 · ô 835×215</div>
+            <div class="meta">tỉ lệ ô 3.88 / nguồn 2.37</div>
+          </div>
+        </div>
+        <div class="pane" style="left:765px;top:221px;width:413px;height:267px">
+          <div class="pane-head">Máy 8</div>
+          <div class="pane-body">
+            <div class="res">1440×1080</div>
+            <div class="meta">4:3 · ô 413×267</div>
+            <div class="meta">tỉ lệ ô 1.55 / nguồn 1.33</div>
+          </div>
+        </div>
+        <div class="pane" style="left:1184px;top:221px;width:416px;height:267px">
+          <div class="pane-head">Máy 9</div>
+          <div class="pane-body">
+            <div class="res">1920×1080</div>
+            <div class="meta">16:9 · ô 416×267</div>
+            <div class="meta">tỉ lệ ô 1.56 / nguồn 1.78</div>
+          </div>
+        </div>
+        <div class="pane" style="left:765px;top:494px;width:273px;height:406px">
+          <div class="pane-head">Máy 10</div>
+          <div class="pane-body">
+            <div class="res">1680×1050</div>
+            <div class="meta">16:10 · ô 273×406</div>
+            <div class="meta">tỉ lệ ô 0.67 / nguồn 1.60</div>
+          </div>
+        </div>
+        <div class="pane" style="left:1044px;top:494px;width:556px;height:199px">
+          <div class="pane-head">Máy 11</div>
+          <div class="pane-body">
+            <div class="res">2560×1080</div>
+            <div class="meta">21:9 · ô 556×199</div>
+            <div class="meta">tỉ lệ ô 2.80 / nguồn 2.37</div>
+          </div>
+        </div>
+        <div class="pane" style="left:1044px;top:698px;width:556px;height:202px">
+          <div class="pane-head">Máy 12</div>
+          <div class="pane-body">
+            <div class="res">1440×1080</div>
+            <div class="meta">4:3 · ô 556×202</div>
+            <div class="meta">tỉ lệ ô 2.76 / nguồn 1.33</div>
+          </div>
+        </div>
+
+ </div>
+ <div class="caption">Bố cục do AutoLayout tính cho vùng 1600×900, khoảng cách 6 px, máy đang chọn có ô lớn nhất.</div>
+</div></body></html>

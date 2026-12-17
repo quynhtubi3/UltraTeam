@@ -1,0 +1,14 @@
+<Project>
+  <!-- Single source of truth for release metadata. Bump ApplicationVersion + FileVersion together,
+       keep app.manifest and the Git tag in sync, and leave the Git commit to the build. -->
+  <PropertyGroup>
+    <ThreeTViewApplicationVersion>1.0.0-preview.161</ThreeTViewApplicationVersion>
+    <ThreeTViewAssemblyVersion>1.0.0.0</ThreeTViewAssemblyVersion>
+    <ThreeTViewFileVersion>1.0.0.161</ThreeTViewFileVersion>
+    <ThreeTViewReleaseChannel>Preview</ThreeTViewReleaseChannel>
+    <ThreeTViewProductName>3TViewer</ThreeTViewProductName>
+    <ThreeTViewPublisher>3TViewer</ThreeTViewPublisher>
+    <ThreeTViewDescription>3TViewer remote desktop</ThreeTViewDescription>
+    <ThreeTViewCopyright>Copyright (C) 2026 3TViewer</ThreeTViewCopyright>
+  </PropertyGroup>
+</Project>

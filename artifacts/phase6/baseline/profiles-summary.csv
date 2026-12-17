@@ -1,0 +1,4 @@
+"profile","frames","actual_fps","p50_source_event_to_present_ms","p95_source_event_to_present_ms","resource_samples"
+"low-latency","352","35.122","19.9949","33.8761","11"
+"balanced","263","26.276","36.6346","70.2903","11"
+"high-quality","261","26.037","39.8298","63.4859","11"

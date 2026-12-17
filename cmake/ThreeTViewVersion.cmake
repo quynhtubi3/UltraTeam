@@ -1,0 +1,28 @@
+# Reads the repository's version.props so native binaries report the same release identity as the .NET app.
+get_filename_component(NOVA_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(NOVA_ICON_FILE "${NOVA_REPO_ROOT}/assets/3TView.ico")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NOVA_REPO_ROOT}/version.props")
+file(READ "${NOVA_REPO_ROOT}/version.props" NOVA_VERSION_PROPS)
+
+function(nova_version_property name output)
+  if(NOT NOVA_VERSION_PROPS MATCHES "<${name}>([^<]*)</${name}>")
+    message(FATAL_ERROR "Missing <${name}> in version.props")
+  endif()
+  set(${output} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+endfunction()
+
+nova_version_property(ThreeTViewApplicationVersion NOVA_APPLICATION_VERSION)
+nova_version_property(ThreeTViewAssemblyVersion NOVA_ASSEMBLY_VERSION)
+nova_version_property(ThreeTViewFileVersion NOVA_FILE_VERSION)
+nova_version_property(ThreeTViewReleaseChannel NOVA_RELEASE_CHANNEL)
+nova_version_property(ThreeTViewProductName NOVA_PRODUCT_NAME)
+nova_version_property(ThreeTViewPublisher NOVA_PUBLISHER)
+nova_version_property(ThreeTViewCopyright NOVA_COPYRIGHT)
+
+if(NOT NOVA_FILE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+  message(FATAL_ERROR "ThreeTViewFileVersion must be four numeric parts: ${NOVA_FILE_VERSION}")
+endif()
+set(NOVA_VERSION_MAJOR "${CMAKE_MATCH_1}")
+set(NOVA_VERSION_MINOR "${CMAKE_MATCH_2}")
+set(NOVA_VERSION_PATCH "${CMAKE_MATCH_3}")
+set(NOVA_VERSION_CSV "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},${CMAKE_MATCH_4}")

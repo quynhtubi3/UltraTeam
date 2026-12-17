@@ -1,0 +1,13 @@
+﻿{
+    "product":  "3TView",
+    "applicationVersion":  "1.0.0-preview.40",
+    "assemblyVersion":  "1.0.0.0",
+    "fileVersion":  "1.0.0.40",
+    "releaseChannel":  "Preview",
+    "gitCommit":  "32d6201e0ab3e850f6a5ce9d9555368edb4d1854",
+    "gitShortCommit":  "32d6201e0ab3",
+    "signed":  false,
+    "publicServiceConfigured":  true,
+    "endpointEnvironment":  "production",
+    "builtUtc":  "2026-11-16T09:12:27.5700220Z"
+}

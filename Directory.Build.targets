@@ -1,0 +1,20 @@
+<Project>
+  <!-- The immutable commit is build input, never part of the product version. Package builds pass
+       -p:ThreeTViewGitCommit=<sha> so the value does not depend on the packaging machine's checkout. -->
+  <Target Name="ThreeTViewResolveBuildMetadata" BeforeTargets="GetAssemblyAttributes" Condition="'$(ThreeTViewGitCommit)'==''">
+    <Exec Command="git rev-parse HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ThreeTViewGitCommitOutput" />
+    </Exec>
+    <PropertyGroup>
+      <ThreeTViewGitCommit>$([System.String]::Copy('$(ThreeTViewGitCommitOutput)').Trim())</ThreeTViewGitCommit>
+      <ThreeTViewGitCommit Condition="'$(ThreeTViewGitCommit)'==''">unknown</ThreeTViewGitCommit>
+    </PropertyGroup>
+  </Target>
+  <Target Name="ThreeTViewAddBuildMetadata" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ThreeTViewResolveBuildMetadata">
+    <ItemGroup>
+      <AssemblyMetadata Include="ApplicationVersion" Value="$(ThreeTViewApplicationVersion)" />
+      <AssemblyMetadata Include="ReleaseChannel" Value="$(ThreeTViewReleaseChannel)" />
+      <AssemblyMetadata Include="GitCommit" Value="$(ThreeTViewGitCommit)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,35 @@
+﻿adapter=Intel(R) HD Graphics vendor=0x8086
+feature_level=0xa100
+capture=1920x1080 output=\\.\DISPLAY1 rotation=1
+profile=high-quality encode_size=1920x1080 target_fps=30 target_bitrate=16000000 max_inflight_frames=1
+hardware_h264_encoder_count=0
+software_h264_encoder_count=1
+  H264 Encoder MFT
+trying_encoder=H264 Encoder MFT
+MF_LOW_LATENCY hr=0x0
+Codec low latency hr=0x0
+B-frame count=0 hr=0x0
+Rate control CBR hr=0x0
+Encoder bitrate hr=0x0
+Keyframe interval hr=0x80004001
+encoder_input=CPU NV12; GPU readback required
+ACTIVE encoder=H264 Encoder MFT hardware_mft=0
+SOFTWARE ENCODING ACTIVE (explicit fallback permission)
+MF_LOW_LATENCY hr=0x0
+MFT D3D11 manager hr=0x0
+Codec low latency hr=0x0
+ACTIVE decoder=Microsoft H264 decoder D3D11_manager=1; actual DXGI outputs counted separately; silicon execution unverified
+GPU_UTILIZATION_UNAVAILABLE status=0x0 (counter missing/no valid process-engine sample; never substituted with zero)
+RESULT frames=248 elapsed_s=10.025 actual_fps=24.738 bitrate_bps=1530215.045 hardware_encoder=0 dxgi_decode_frames=248 decoded_frames=248 not_presented=0 capture_no_update=36 skipped_capture_slots=4 dxgi_coalesced_updates=41
+compositor_passes=248 separate_cursor_frames=248 pointer_only_acquired=0 nv12_reuse=1
+readback_partial_frames=247 readback_full_frames=1 partial_readback_disabled=0
+source_event_to_Present_return_ms p50=38.663 p95=66.187
+encode_output_ms p50=13.979 p95=22.416
+decode_output_ms p50=1.033 p95=1.538
+process_cpu_machine_percent=19.443 private_bytes=258625536 working_set=225304576
+gpu_timestamp_interval_ms p50=2.316 p95=7.888 samples=248 ring_full=0 disjoint=0
+resource_samples=11 valid_gpu_utilization_samples=0
+UNMEASURED: scanout/photon delay, transport metrics (local only). GPU utilization requires valid process-engine counters; missing samples stay empty.
+GPU timestamps bracket VideoProcessorBlt commands; video-engine completion coverage is unverified on legacy drivers.
+LOCAL CODEC/PRESENT RUN COMPLETE; visible-content/hardware/lifecycle verification still required
+

@@ -1,0 +1,14 @@
+﻿  Determining projects to restore...
+  Restored C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop\ThreeTView.Desktop.csproj (in 241 ms).
+  Restored C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop.Tests\ThreeTView.Desktop.Tests.csproj (in 594 ms).
+  2 of 4 projects are up-to-date for restore.
+  ThreeTView.Endpoint -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\shared\ThreeTView.Endpoint\bin\Release\net10.0\ThreeTView.Endpoint.dll
+  ThreeTView.Signaling -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\server\ThreeTView.Signaling\bin\Release\net10.0\ThreeTView.Signaling.dll
+  ThreeTView.Desktop -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop\bin\Release\net10.0-windows\3TView.dll
+C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop.Tests\FocusBurstTests.cs(69,13): warning CS4014: Because this call is not awaited, execution of the current method continues before the call is completed. Consider applying the 'await' operator to the result of the call. [C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop.Tests\ThreeTView.Desktop.Tests.csproj]
+  ThreeTView.Desktop.Tests -> C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop.Tests\bin\Release\net10.0-windows\ThreeTView.Desktop.Tests.dll
+Test run for C:\Users\ABC\Desktop\UltraTeam\.tools\release40-clean\desktop\ThreeTView.Desktop.Tests\bin\Release\net10.0-windows\ThreeTView.Desktop.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   170, Skipped:     0, Total:   170, Duration: 30 s - ThreeTView.Desktop.Tests.dll (net10.0)
+

@@ -1,0 +1,15 @@
+# Edge request limits for ThreeTView signaling. Include this file from the
+# http{} context, e.g. /etc/nginx/conf.d/3tview-limits.conf:
+#   sudo install -o root -g root -m 0644 deploy/nginx/3tview-limits.conf.example \
+#       /etc/nginx/conf.d/3tview-limits.conf
+# These are coarse DoS guards in front of the per-device Kestrel limits
+# (120/min global, 12/min enrollment, 30/min presence). Tune the rates for the
+# expected number of devices behind one NAT; every device on a shared public IP
+# shares these buckets. They do not replace the application limits.
+
+limit_req_zone $binary_remote_addr zone=nova_ws:10m rate=6r/s;
+limit_req_zone $binary_remote_addr zone=nova_api:10m rate=10r/s;
+limit_conn_zone $binary_remote_addr zone=nova_conn:10m;
+
+limit_req_status 429;
+limit_conn_status 429;

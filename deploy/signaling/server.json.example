@@ -1,0 +1,25 @@
+{
+  "port": 8081,
+  "certificateFile": "",
+  "certificatePassword": "",
+  "devices": [],
+  "pendingSeconds": 30,
+  "sessionSeconds": 3600,
+  "renewableSessions": true,
+  "liveControlHandoff": false,
+  "listenAddress": "127.0.0.1",
+  "enableDesktopEnrollment": true,
+  "allowLegacyCredentials": false,
+  "desktopPasswordSeconds": 600,
+  "stateDirectory": "/var/lib/3tview-signaling",
+  "behindProxy": true,
+  "trustedProxies": ["127.0.0.1"],
+  "signedEndpointFile": "/etc/3tview-signaling/signed-endpoint.json",
+  "ice": {
+    "stunUrls": ["stun:turn.example.com:3478"],
+    "turnUrls": ["turn:turn.example.com:3478?transport=udp"],
+    "turnSecret": "REPLACE_WITH_TURN_SHARED_SECRET_AT_LEAST_32_BYTES",
+    "turnRealm": "nova.example.com",
+    "credentialSeconds": 3600
+  }
+}

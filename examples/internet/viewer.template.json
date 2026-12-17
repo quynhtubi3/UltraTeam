@@ -1,0 +1,15 @@
+{
+  "url": "wss://signaling.example.invalid/ws",
+  "certificateSha256": "REPLACE_WITH_INDEPENDENTLY_VERIFIED_64_HEX_LEAF_PIN",
+  "deviceId": "viewer-a",
+  "token": "REPLACE_WITH_64_HEX_VIEWER_TOKEN_REGISTERED_ON_THIS_SIGNALING_SERVER",
+  "role": "viewer",
+  "hostId": "host-a",
+  "icePortBegin": 50000,
+  "icePortEnd": 50009,
+  "relayOnly": true,
+  "diagnosticOwnership": true,
+  "iceServers": [
+    { "url": "turn:relay.example.invalid:3478?transport=udp", "username": "REPLACE_WITH_VIEWER_TEMPORARY_TURN_USERNAME", "password": "REPLACE_WITH_VIEWER_TEMPORARY_TURN_PASSWORD" }
+  ]
+}

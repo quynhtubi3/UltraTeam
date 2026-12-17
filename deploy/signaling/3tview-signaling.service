@@ -1,0 +1,46 @@
+[Unit]
+Description=ThreeTView signaling service
+Documentation=file:///opt/3tview-signaling/deploy/README.vi.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=3tview-signaling
+Group=3tview-signaling
+WorkingDirectory=/opt/3tview-signaling
+EnvironmentFile=/etc/3tview-signaling/3tview-signaling.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_EnableDiagnostics=0
+ExecStart=/opt/3tview-signaling/ThreeTView.Signaling
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+# Kestrel listens on loopback only; TLS and public traffic terminate at the
+# explicitly trusted Nginx proxy. The unit keeps the process unprivileged.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+# MemoryDenyWriteExecute is deliberately NOT enabled: the .NET JIT writes code
+# pages and then flips them to PROT_EXEC, which that option blocks (it is
+# documented as incompatible with JIT engines). Enabling it makes the unit fail
+# at startup. Keep the rest of the sandboxing instead.
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StateDirectory=3tview-signaling
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/3tview-signaling
+UMask=0077
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+3TViewer — bản xem thử chưa ký số
+==================================
+
+Bộ cài 3TViewer này chưa được ký số.
+Windows SmartScreen có thể hiển thị cảnh báo. Chỉ chạy bộ cài nếu bạn nhận được
+nó từ kênh phát hành mà bạn tin cậy và đối chiếu được mã SHA256 công bố kèm bản phát hành.
+
+Cài đặt:
+- Theo từng người dùng (per-user), không cần quyền quản trị.
+- Không tạo dịch vụ nền, tác vụ hẹn giờ hay mục tự khởi động.
+- Không thay đổi tường lửa, DNS hay cấu hình hệ thống.
+- Có lối tắt Start Menu; lối tắt Desktop là tùy chọn.
+- Mở “3TViewer – Nhận hỗ trợ bằng ID và PIN” để cho phép người biết ID và PIN
+  hiện tại điều khiển máy trong lượt mở ứng dụng này. Thoát ứng dụng để kết thúc.
+
+Dữ liệu người dùng:
+- Danh tính thiết bị được bảo vệ bằng DPAPI của tài khoản hiện tại. Cấu hình
+  và lịch sử nằm trong hồ sơ riêng có giới hạn quyền truy cập. Khi nâng cấp,
+  3TViewer có thể tiếp tục sử dụng thư mục hồ sơ cũ.
+- Mật khẩu tạm thời do server cấp khi trực tuyến, không đóng kèm trong bộ cài.
+- Gỡ cài đặt mặc định GIỮ LẠI dữ liệu này. Trình gỡ cài đặt sẽ hỏi riêng nếu bạn
+  muốn xóa.
+
+Phạm vi bản xem thử:
+- Cần máy chủ signaling HTTPS/WSS hợp lệ. Bộ cài có thể đóng kèm profile công
+  khai mặc định hoặc endpoint bootstrap đã ký; profile riêng người dùng đã lưu
+  vẫn được ưu tiên. Không tắt kiểm tra TLS nếu cấu hình không hoạt động.
+- TURN do server cấp sau khi Host chấp thuận. Việc hiện ID hoặc kết nối server
+  thành công chưa chứng minh video Internet đã được kiểm định.
+- Không có tuyên bố sẵn sàng thương mại cho tới khi hoàn tất kiểm định bên ngoài.

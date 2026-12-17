@@ -1,0 +1,59 @@
+3TView — BỘ CÀI THỬ NGHIỆM CHO MÁY KHÁC
+=======================================
+
+1. Giải nén toàn bộ ZIP vào một thư mục riêng.
+2. Đóng bản 3TView đang chạy trên máy cần cài (nếu có).
+3. Mở 3TView-Setup.exe, chọn Tiếng Việt và làm theo trình cài đặt.
+   Cài cho tài khoản Windows hiện tại, không cần chạy bằng Administrator.
+4. Mở 3TView từ Start Menu; chờ trạng thái Trực tuyến — chờ yêu cầu.
+5. Ứng dụng tự đăng ký ID riêng và nhận mật khẩu tạm thời từ máy chủ.
+   Không dùng ID/mật khẩu của máy A làm danh tính cho máy mới.
+6. Muốn thử hai mạng: giữ A ở mạng hiện tại, cho máy B dùng Wi-Fi phát từ
+   điện thoại 4G/5G (ngắt dây mạng trên B trong lượt thử).
+7. Nhập ID và mật khẩu tạm thời của máy cần xem. Người ở máy đó phải tự
+   nhấn Chấp thuận chỉ xem. Chỉ cấp điều khiển nếu thật sự muốn cấp riêng.
+8. Kết thúc bằng Ngắt kết nối hoặc Dừng chia sẻ trên Host.
+   Từ preview.5, Thu gọn hoặc nút X của cửa sổ Đang chia sẻ chỉ thu xuống
+   thanh tác vụ, không ngắt phiên. Bấm biểu tượng trên thanh tác vụ để mở lại.
+
+KHÔNG CẦN
+- Cài .NET SDK, Git, Visual Studio, build source hoặc chạy PowerShell.
+- Chép root.cer/server.cer, PFX, token hay dữ liệu cá nhân từ máy A.
+- Thay đổi trust store hoặc tắt kiểm tra TLS.
+
+CẤU HÌNH ĐÓNG KÈM
+- Máy chủ: wss://3tview.ezsoft.vn/ws
+- TLS: chứng chỉ công cộng, kiểm tra chuỗi/tên miền và SHA256 leaf pin:
+  EEAEC24D52AC712761CE13DD31A129C7EFF711C6CEEAFB108A1CB1D13D0ECF9A
+- STUN/TURN do máy chủ cấp sau approval. Server hiện đã tích hợp Cloudflare
+  TURN UDP. Credential API đã qua kiểm tra; video relay hai máy còn cần thử thật.
+- Cấu hình mặc định nằm trong thư mục ứng dụng (service-profile.json),
+  không phải tài liệu bootstrap đã ký. Không chứa mật khẩu hay private key.
+- Nếu máy đã lưu cấu hình server cũ, ứng dụng giữ ưu tiên cấu hình riêng đó.
+  Khi không trực tuyến, vào Cài đặt và đối chiếu URL/pin ở trên; bỏ Hồ sơ thử
+  nghiệm nội bộ, để CA riêng trống; Lưu và Kết nối lại máy chủ. Không xóa ID
+  hoặc thư mục dữ liệu để sửa lỗi cấu hình.
+
+BẢN THỬ NGHIỆM VÀ GIỚI HẠN
+- Windows 10/11 x64. Windows N/KN có thể cần Media Feature Pack chính thức.
+- Bộ cài chưa ký Authenticode: chỉ nhận từ kênh tin cậy và đối chiếu SHA256
+  được cung cấp độc lập. Nếu Windows/antivirus chặn, gửi ảnh cảnh báo, không
+  tắt phần mềm bảo vệ hoặc bỏ qua cảnh báo không rõ nguồn gốc.
+- Native preview.4 nhận chế độ relay-only từ phiên đã được duyệt để kiểm chứng
+  TURN. Không cần nhập TURN API token trên client. Chưa hỗ trợ TURN TCP/TLS;
+  mạng chặn toàn bộ UDP có thể vẫn không kết nối. STUN không thay TURN.
+- Chưa xác nhận video giữa hai máy vật lý khác mạng; FPS/độ trễ phải đo thật.
+- Không tự chấp thuận, không unattended access; chưa bật chat/truyền file.
+- Không tự mở firewall, cài dịch vụ, scheduled task hoặc tự chạy cùng Windows.
+- Không cài gói này thay cho server IIS trên máy 166. Đây là ứng dụng desktop.
+- Máy chủ cần đang chạy; logout/reboot server có thể làm gián đoạn dịch vụ.
+- Chứng chỉ/pin cần cập nhật có xác thực khi gia hạn, không được tắt validation.
+- WinHTTP/WebIO handle retention và các cổng kiểm định thương mại vẫn còn mở.
+- Khi nâng cấp tại cùng thư mục, rule Windows Firewall đã được cho phép theo
+  đường dẫn engine vẫn trỏ đúng. Không chạy lại công cụ firewall thử nghiệm cũ
+  vì nó được gắn với hash native của preview.3. Không tự xóa rule hoặc đổi profile.
+
+KHI BÁO LỖI
+Gửi trạng thái/ảnh đã che mật khẩu và ID nếu không cần thiết. Không gửi token,
+PFX, khóa riêng hoặc thư mục dữ liệu cá nhân. Không chia sẻ mật khẩu tạm thời
+trong nhóm công khai. Chưa coi Internet được kiểm định chỉ vì đã hiện ID.

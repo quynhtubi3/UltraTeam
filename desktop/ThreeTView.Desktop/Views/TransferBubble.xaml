@@ -1,0 +1,90 @@
+<UserControl x:Class="ThreeTView.Desktop.Views.TransferBubble"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:chatui="clr-namespace:ThreeTView.Desktop.Views">
+ <UserControl.Resources>
+  <BooleanToVisibilityConverter x:Key="VisibleIf"/>
+  <Style x:Key="Action" TargetType="Button">
+   <Setter Property="Height" Value="24"/><Setter Property="MinWidth" Value="24"/>
+   <Setter Property="Padding" Value="5,0"/><Setter Property="FontSize" Value="11"/>
+   <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+   <Setter Property="Background" Value="{DynamicResource Panel}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.75"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="ReceiveAction" TargetType="Button" BasedOn="{StaticResource Action}">
+   <Setter Property="Height" Value="26"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="#0879BF" CornerRadius="13" Padding="9,0">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#005798"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#003E73"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="CancelAction" TargetType="Button" BasedOn="{StaticResource Action}">
+   <Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid Background="Transparent">
+     <Ellipse x:Name="Face" Fill="{DynamicResource Panel}" Stroke="{DynamicResource Line}"/>
+     <Path x:Name="Cross" HorizontalAlignment="Center" VerticalAlignment="Center" Width="12" Height="12" Data="M2.5,2.5 L9.5,9.5 M9.5,2.5 L2.5,9.5" Stroke="{DynamicResource Muted}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="Face" Property="Stroke" Value="Transparent"/>
+      <Setter TargetName="Face" Property="Fill" Value="#C73942"/>
+      <Setter TargetName="Cross" Property="Stroke" Value="White"/>
+      <Setter TargetName="Cross" Property="StrokeThickness" Value="1.45"/>
+     </Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Fill" Value="#962833"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid Height="42" Margin="4,0" AutomationProperties.AutomationId="TransferCard" Background="Transparent">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <Viewbox Width="24" Height="24" HorizontalAlignment="Left"><chatui:FileTypeIcon FileName="{Binding Name}"/></Viewbox>
+  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,5,0">
+   <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="TransferName"/>
+   <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+  </StackPanel>
+  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+   <StackPanel Orientation="Horizontal" Visibility="{Binding AwaitingAccept,Converter={StaticResource VisibleIf}}">
+    <Button Style="{StaticResource ReceiveAction}" Content="{DynamicResource Ui115}" Click="AcceptClicked" ToolTip="{Binding Status,Converter={StaticResource UiTranslator}}" AutomationProperties.Name="{DynamicResource Ui116}" AutomationProperties.AutomationId="AcceptTransfer"/>
+    <Button Style="{StaticResource CancelAction}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" Command="{Binding RejectCommand}" Margin="4,0,0,0" ToolTip="{DynamicResource Ui117}" AutomationProperties.Name="{DynamicResource Ui117}" AutomationProperties.AutomationId="RejectTransfer"/>
+   </StackPanel>
+   <TextBlock Text="{Binding RowStatus,Converter={StaticResource UiTranslator}}" VerticalAlignment="Center" FontSize="11" ToolTip="{Binding Status,Converter={StaticResource UiTranslator}}" AutomationProperties.AutomationId="TransferStatus">
+    <TextBlock.Style><Style TargetType="TextBlock">
+     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding AwaitingAccept}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      <DataTrigger Binding="{Binding Done}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+      <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="Bold"/></DataTrigger>
+     </Style.Triggers>
+    </Style></TextBlock.Style>
+   </TextBlock>
+   <Button Style="{StaticResource CancelAction}" Margin="4,0,0,0" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" Command="{Binding CancelCommand}" ToolTip="{DynamicResource Ui118}" AutomationProperties.Name="{DynamicResource Ui118}" Visibility="{Binding CanCancelActive,Converter={StaticResource VisibleIf}}"/>
+   <Button Margin="4,0,0,0" Content="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Click="FolderClicked" ToolTip="{DynamicResource Ui119}" AutomationProperties.Name="{DynamicResource Ui119}">
+    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Action}"><Style.Triggers>
+     <DataTrigger Binding="{Binding Path}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </Style.Triggers></Style></Button.Style>
+   </Button>
+  </StackPanel>
+  <ProgressBar Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="2" BorderThickness="0" Maximum="100" Value="{Binding Percent,Mode=OneWay}" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" Visibility="{Binding CanCancelActive,Converter={StaticResource VisibleIf}}"/>
+ </Grid>
+</UserControl>

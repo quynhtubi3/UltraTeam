@@ -1,0 +1,45 @@
+<UserControl xmlns:chatui="clr-namespace:ThreeTView.Desktop.Views" x:Class="ThreeTView.Desktop.Views.ChatHoverPreview" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:scm="clr-namespace:System.ComponentModel;assembly=WindowsBase" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Focusable="False" ToolTip="" ToolTipOpening="SuppressTabTip">
+ <Grid x:Name="Anchor" Background="Transparent" MouseEnter="EnterPreview" MouseLeave="LeavePreview">
+  <local:UnreadDisc xmlns:local="clr-namespace:ThreeTView.Desktop.Views" Label="{Binding Chat.BadgeLabel}" AutomationProperties.Name="{Binding Chat.BadgeLabel}" AutomationProperties.AutomationId="SessionUnreadCount"/>
+  <Popup x:Name="Preview" PlacementTarget="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Placement="Bottom" AllowsTransparency="True" Focusable="False" Opened="Opened">
+   <Border x:Name="Card" Width="{Binding PlacementTarget.ActualWidth, ElementName=Preview}" DataContext="{Binding PlacementTarget.DataContext, ElementName=Preview}" MouseEnter="EnterPreview" MouseLeave="LeavePreview" Background="Transparent" Padding="0,4,0,0">
+    <Border Padding="6,4,2,4" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10">
+     <StackPanel>
+      <TextBlock Text="{DynamicResource Ui38}" Foreground="{DynamicResource Muted}">
+       <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Chat.PreviewMessages.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+      </TextBlock>
+      <ScrollViewer x:Name="Transcript" MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" ScrollChanged="TranscriptChanged">
+       <ItemsControl x:Name="Lines">
+        <ItemsControl.Resources>
+         <CollectionViewSource x:Key="RecentFirst" Source="{Binding Chat.PreviewMessages}">
+          <CollectionViewSource.SortDescriptions><scm:SortDescription PropertyName="ArrivalOrder" Direction="Descending"/></CollectionViewSource.SortDescriptions>
+         </CollectionViewSource>
+        </ItemsControl.Resources>
+        <ItemsControl.ItemsSource><Binding Source="{StaticResource RecentFirst}"/></ItemsControl.ItemsSource>
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <Border Padding="7,5">
+          <Border.Style><Style TargetType="Border">
+           <Setter Property="Margin" Value="0,3,6,3"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="CornerRadius" Value="7,7,7,2"/><Setter Property="Background" Value="{DynamicResource Page}"/>
+           <Style.Triggers><DataTrigger Binding="{Binding IsLocal}" Value="True">
+            <Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="CornerRadius" Value="7,7,2,7"/><Setter Property="Margin" Value="6,3,0,3"/><Setter Property="Background" Value="{DynamicResource PanelAlt}"/>
+           </DataTrigger></Style.Triggers>
+          </Style></Border.Style>
+          <StackPanel>
+           <TextBlock chatui:ChatLinks.Message="{Binding Text}" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" FontSize="12"/>
+           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,0,0">
+            <TextBlock Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,3,0"><TextBlock.Style><Style TargetType="TextBlock">
+             <Setter Property="Text" Value="{Binding State}"/><Style.Triggers><DataTrigger Binding="{Binding IsLocal}" Value="False"><Setter Property="Text" Value="↙"/></DataTrigger></Style.Triggers>
+            </Style></TextBlock.Style></TextBlock>
+            <TextBlock Text="{Binding Time}" Foreground="{DynamicResource Muted}" FontSize="11"/>
+           </StackPanel>
+          </StackPanel>
+         </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </ScrollViewer>
+     </StackPanel>
+    </Border>
+   </Border>
+  </Popup>
+ </Grid>
+</UserControl>
