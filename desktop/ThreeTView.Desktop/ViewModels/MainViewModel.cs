@@ -264,6 +264,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
         var settings=new LocalSettings();
         await Task.Run(()=>{store=new(root);identity=new(store);history=new(store);settings=LoadSettings(store!);PruneDiagnostics(store);});
         savedPasswordAccess=settings.PasswordAccessEnabled;
+        #if SUPPORT_SDK
+        savedPasswordAccess=false;
+#endif
         PasswordAccessEnabled=receiveSupport || savedPasswordAccess;Changed(nameof(PasswordAccessNotice));
         DeviceId="Chờ cấp ID";ReloadHistory();
         profile=ServiceProfile.Load(store!);
@@ -302,6 +305,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
         if(profile is null){OpenSettings?.Invoke();return;}
         if(IsActive)throw new InvalidOperationException("Hãy ngắt phiên trước khi đổi mật khẩu.");
         Connecting("Đang kết nối máy chủ…");stayOffline=false;Busy=true;var cancellation=Begin();var epoch=generation;
+#if SUPPORT_SDK
+        using var cancelled=SupportLifetime.Register(operation.Cancel);
+#endif
         try{await CloseRemoteSessionsAsync();await CloseEngineAsync();client?.Dispose();client=new(profile);Status="Đang xác thực thiết bị…";
             Enrollment value;
             try{value=await client.ActivateAsync(identity,cancellation);}
@@ -310,7 +316,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
                 // final error stays explicit instead of looping forever.
                 Status="Máy chủ chưa phản hồi — đang thử lại…";await Task.Delay(TimeSpan.FromSeconds(2),cancellation);value=await client.ActivateAsync(identity,cancellation);
             }
-            if(epoch!=generation)return;enrollment=value;DeviceId=FormatId(value.PublicId??value.DeviceId);password=value.TemporaryPassword;Changed(nameof(PasswordDisplay));Changed(nameof(PasswordExpiryText));Status="Đang kết nối máy chủ…";await StartHostAsync(cancellation);}
+            if(epoch!=generation)return;
+            cancellation.ThrowIfCancellationRequested();
+            enrollment=value;DeviceId=FormatId(value.PublicId??value.DeviceId);password=value.TemporaryPassword;Changed(nameof(PasswordDisplay));Changed(nameof(PasswordExpiryText));Status="Đang kết nối máy chủ…";await StartHostAsync(cancellation);}
         finally{Busy=false;Refresh();}
     }
     // Rejoins signaling with the current enrollment when credentials and password
@@ -350,6 +358,21 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
         FocusPartnerId=true;
         PinHint=LastConnectionError=Status=message;
     }
+#if SUPPORT_SDK
+    internal CancellationToken SupportLifetime {get;set;}
+    internal async Task ConnectSupportAsync(string id,string pin)
+    {
+        if(!CanAddSession || Sessions.Any(s=>!s.IsEnded))throw new InvalidOperationException();
+        RemoteId=id;
+        RemotePassword=pin;
+        try
+        {
+            await ConnectAsync();
+            if(!Sessions.Any(s=>!s.IsEnded))throw new InvalidOperationException();
+        }
+        finally {RemotePassword="";}
+    }
+#endif
     private async Task ConnectAsync(){
         if(client is null || enrollment is null || identity is null)throw new InvalidOperationException("Hãy kích hoạt thiết bị trước.");
         if(connecting || disposing)return;
@@ -381,7 +404,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
             LastConnectionError="";
             session=new RemoteSession(target,FormatId(title),dispatcher,OnSessionRemoved,lifetime.Token);
             latestLogin=session;
+#if !SUPPORT_SDK
             submittedCredentials[session]=secret;
+#endif
             session.PropertyChanged+=RemoteSessionChanged;session.ActivationRequested+=ActivateRemoteSession;session.ReverseHostRequested+=offer=>JoinAsHost(offer,session.Chat);
             AttachViewerRoom(session);
             Sessions.Add(session);SelectedSession=session;Refresh();
@@ -531,6 +556,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
                 PasswordAccessSupported=value.TryGetProperty("passwordAccessSupported",out var passwordSupport)&&passwordSupport.ValueKind==JsonValueKind.True;
                 Changed(nameof(PasswordAccessNotice));
                 int capacity=value.GetProperty("capacity").GetInt32();
+                #if SUPPORT_SDK
+                capacity=1; // One approved support session, no extra incoming slots.
+#endif
                 if(hostPoolStart.IsCompleted && capacity>1)hostPoolStart=StartHostParticipantsAsync(instance,capacity);
                 break;
             case "control-unavailable":hostControl.Release(0);Status="Đã có người điều khiển. Bạn có thể chọn Cho xem + nhắn tin.";IsPending=true;break;

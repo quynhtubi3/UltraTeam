@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Description>WPF panel for ThreeTViewer.Sdk and the matching 3TViewer runtime.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ThreeTViewer.Sdk/ThreeTViewer.Sdk.csproj"/>
+  </ItemGroup>
+</Project>

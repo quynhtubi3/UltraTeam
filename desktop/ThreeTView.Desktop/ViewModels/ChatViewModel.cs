@@ -300,7 +300,11 @@ public sealed class ChatViewModel:Observable {
         }else Ready=true;
         Send.Refresh();Status=value?"":"Chat chưa sẵn sàng hoặc phiên đã tạm dừng.";
     }
-    public void Add(bool local,string text,long sequence=0){if(!Ready||!ValidText(text))return;while(Messages.Count>=MaximumHistory)Messages.RemoveAt(0);Messages.Add(new(local?"Bạn":RemoteName,text,local,sequence));if(local){if(pending&&pendingText==text){attempt?.Sent(sequence);if(attempt is not null&&sequence>0){TrackAck(sequence,attempt);}pending=false;pendingText="";if(Draft==text)Draft="";Send.Refresh();}Status="Đã gửi · chưa xác nhận đã đọc.";}else NotifyArrival();}
+    public void Add(bool local,string text,long sequence=0){
+        if(!Ready||!ValidText(text))return;
+        AppendText(local,text,sequence,null,true);
+    }
+    internal void AppendText(bool local,string text,long sequence,string? time,bool notify){while(Messages.Count>=MaximumHistory)Messages.RemoveAt(0);Messages.Add(new(local?"Bạn":RemoteName,text,local,sequence,time));if(local){if(pending&&pendingText==text){attempt?.Sent(sequence);if(attempt is not null&&sequence>0){TrackAck(sequence,attempt);}pending=false;pendingText="";if(Draft==text)Draft="";Send.Refresh();}Status="Đã gửi · chưa xác nhận đã đọc.";}else if(notify)NotifyArrival();}
     private void TrackAck(long sequence,ChatSendAttempt attempt){while(acknowledgements.Count>=MaximumHistory){var old=acknowledgements.Keys.First();acknowledgements[old].Fail();acknowledgements.Remove(old);}acknowledgements[sequence]=attempt;}
     private void NotifyArrival(){if(ActivelyViewed){notifyIncoming();return;}unread=Math.Min(MaximumHistory,unread+1);Changed(nameof(ButtonText));Changed(nameof(UnreadCount));Changed(nameof(BadgeCount));Changed(nameof(BadgeLabel));notifyIncoming();}
     // A chat-ack acknowledges one received sequence; only that local bubble gains

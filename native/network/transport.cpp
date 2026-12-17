@@ -811,7 +811,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 throw std::runtime_error("Session password rejected");
             } else if(type=="pending") {
                 if(!host && config.contains("reverseJoin") && (reverseJoin.is_null() || microseconds()>=joinDeadline ||
-                    m.value("previousSessionId",std::string{})!=reverseJoin.at("sessionId") || m.at("hostId")!=config.at("hostId")))
+                    m.value("previousSessionId",std::string{})!=reverseJoin.at("sessionId").get<std::string>() || m.at("hostId")!=config.at("hostId")))
                     throw std::runtime_error("Reverse session request mismatch");
                 pending=m.at("sessionId");std::cout<<"SESSION_PENDING no media/capture permitted\n";
             }

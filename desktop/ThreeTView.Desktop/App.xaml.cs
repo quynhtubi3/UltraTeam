@@ -11,11 +11,26 @@ public partial class App:Application {
         UIElement.SnapsToDevicePixelsProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(true));
         TextOptions.TextFormattingModeProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(TextFormattingMode.Display));
     }
+#if !SUPPORT_SDK
     private DesktopUpdates? updates;
     private Mutex? instance;
-    private static string? settingsRoot;
+#endif
+    private static string? settingsRoot=null;
+    internal static Uri IconUri=>new($"pack://application:,,,/{typeof(App).Assembly.GetName().Name};component/Assets/3TViewer.ico");
+    public static ImageSource ProductIcon=>System.Windows.Media.Imaging.BitmapFrame.Create(IconUri);
     public static bool IsLight {get;private set;}
     internal static string InstanceName(string root)=>"Local\\NovaRemote-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..24];
+#if SUPPORT_SDK
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        if(e.Args is not ["--support-list"] || !Console.IsInputRedirected){Shutdown();return;}
+        base.OnStartup(e);
+        System.Windows.Forms.Application.EnableVisualStyles();
+        using(var form=new SupportListForm()) form.ShowDialog();
+        Shutdown();
+    }
+#else
     private static bool TryOpenRenamedApp(string[] args){
         var source=Environment.ProcessPath;
         if(source is null || !string.Equals(Path.GetFileName(source),"3TView.exe",StringComparison.OrdinalIgnoreCase))return false;
@@ -31,6 +46,7 @@ public partial class App:Application {
         }catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){return false;}
     }
     protected override void OnStartup(StartupEventArgs e){
+        if(e.Args is ["--sdk-v1", ..]){base.OnStartup(e);ShutdownMode=ShutdownMode.OnExplicitShutdown;_=RunPluginAsync(e.Args);return;}
         if(e.Args is ["--apply-zip", ..]){
             Shutdown(ZipUpdate.Apply(e.Args));
             return;
@@ -66,5 +82,6 @@ public partial class App:Application {
     protected override void OnExit(ExitEventArgs e){if(e.ApplicationExitCode==0)updates?.InstallOnExit();
         updates?.Dispose();instance?.Dispose();base.OnExit(e);}
     private static bool ReadTheme(string root){try{var path=Path.Combine(root,"theme.txt");return !File.Exists(path) || File.ReadAllText(path).Trim()=="light";}catch(IOException){return true;}}
+#endif
     public static void Theme(bool light,bool persist=true){IsLight=light;var values=light?new[]{"#F5F6F8","#FFFFFF","#EBF6FC","#D3DEE8","#213547","#566B7E","#0879BF","#FFFFFF","#DEE1E6","#FFFFFF","#5F6368","#E8EAED","#C7CBD1","#1E8E3E","#D99A00","#D93025","#D6E8E5","#294E4B"}:new[]{"#0B1220","#121D2F","#17253B","#26374F","#ECF3FC","#98ABC5","#63BCF1","#09253A","#1A2536","#26334A","#A7B4C6","#202D42","#34445E","#3DDC97","#F5C451","#FF6B6B","#294542","#D0E8E4"};var keys=new[]{"Page","Panel","PanelAlt","Line","Ink","Muted","Accent","AccentInk","TabStrip","TabActiveBg","TabInactiveInk","TabHoverBg","TabOutline","StatusOk","StatusWait","StatusBad","ParkedTabBg","ParkedTabInk"};for(int i=0;i<keys.Length;i++)Current.Resources[keys[i]]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(values[i]));Current.Resources["TabAddHover"]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(light?"#A8C7FA":"#415D84"));if(!persist || settingsRoot is null)return;try{Directory.CreateDirectory(settingsRoot);File.WriteAllText(Path.Combine(settingsRoot,"theme.txt"),light?"light":"dark");}catch(IOException){ }}
 }

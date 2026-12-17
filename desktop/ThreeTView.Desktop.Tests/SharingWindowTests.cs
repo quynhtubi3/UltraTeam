@@ -65,6 +65,9 @@ public sealed class SharingWindowTests {
                 Assert.NotNull(sourceRoot);XNamespace presentation="http://schemas.microsoft.com/winfx/2006/xaml/presentation";
                 var appSource=XDocument.Load(Path.Combine(sourceRoot!.FullName,"desktop","ThreeTView.Desktop","App.xaml"));
                 var dictionary=new XElement(presentation+"ResourceDictionary",new XAttribute(XNamespace.Xmlns+"x","http://schemas.microsoft.com/winfx/2006/xaml"),appSource.Root!.Element(presentation+"Application.Resources")!.Elements());
+                // Loose XAML needs the assembly qualifier and namespace from the enclosing Application.
+                dictionary.SetAttributeValue(XNamespace.Xmlns+"desktop",
+                    appSource.Root!.GetNamespaceOfPrefix("desktop")!.NamespaceName+";assembly="+typeof(App).Assembly.GetName().Name);
                 application.Resources=(ResourceDictionary)XamlReader.Parse(dictionary.ToString());
                 UiLanguage.Apply(0);
                 // No InitializeAsync: no device, native engine, network, capture or input.

@@ -56,6 +56,9 @@ public partial class ViewerWindow:Window {
 
     public ViewerWindow(MainViewModel model,Func<ViewerWindow,SharingWindow>? dockFactory=null){
         InitializeComponent();this.model=model;this.dockFactory=dockFactory;DataContext=model;Focusable=true;
+#if SUPPORT_SDK
+        AddTabButton.Visibility=Visibility.Collapsed;
+#endif
         Closing+=OnClosing;Closed+=OnClosed;
         PreviewMouseDown+=(_,_)=>CancelPaste();
         PreviewKeyDown+=(_,e)=>OnKey(e,true);PreviewKeyUp+=(_,e)=>OnKey(e,false);
@@ -792,6 +795,17 @@ public partial class ViewerWindow:Window {
         try{await session.SendTextAsync(text);}catch(Exception error) when(error is InvalidOperationException or TimeoutException or System.IO.IOException or ObjectDisposedException or OperationCanceledException){}
     }
     private void Fullscreen(object sender,RoutedEventArgs e){CloseMenus(sender,e);Toggle();}
+    internal bool PluginFullscreen => fullscreen;
+    private bool videoOnly;
+    internal void SetVideoOnly(bool value)
+    {
+        videoOnly = value;
+        TabStripHost.Visibility = MinimizedStrip.Visibility =
+            fullscreen || value ? Visibility.Collapsed : Visibility.Visible;
+        SyncAfterLayout();
+    }
+    internal void TogglePluginFullscreen() => Toggle();
+    internal void CapturePluginFrame() => TakeScreenshot(this, new RoutedEventArgs());
     private WindowState beforeFullscreen;
     private bool beforeTopmost;
     private Rect beforeBounds;
@@ -820,7 +834,7 @@ public partial class ViewerWindow:Window {
             }
             WindowState=beforeFullscreen;
         }
-        TabStripHost.Visibility=MinimizedStrip.Visibility=fullscreen?Visibility.Collapsed:Visibility.Visible;
+        TabStripHost.Visibility=MinimizedStrip.Visibility=fullscreen||videoOnly?Visibility.Collapsed:Visibility.Visible;
         sessionDock?.SuppressForFullscreen(this,fullscreen);
         SyncAfterLayout();
         UpdateLayout();

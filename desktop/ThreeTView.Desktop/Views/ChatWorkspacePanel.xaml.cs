@@ -126,7 +126,12 @@ public partial class ChatWorkspacePanel:UserControl {
                 subscribed.MarkRoomViewed(room);
         }else PrivateChat.MarkViewed();
     }
-    public void SetViewing(bool viewing)=>RecipientsLabel.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty,viewing?"Ui160":"Ui161");
+    internal string? RecipientsHeading {get;set;}
+    public void SetViewing(bool viewing)
+    {
+        if(RecipientsHeading is {} label)RecipientsLabel.Text=label;
+        else RecipientsLabel.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty,viewing?"Ui160":"Ui161");
+    }
     public void FocusDraft(){if(DataContext is ChatWorkspaceViewModel{IsAll:true})BroadcastEditor.Focus();else PrivateChat.FocusDraft();}
     private void DraftKeyDown(object sender,KeyEventArgs e){if(e.Key!=Key.Enter||DataContext is not ChatWorkspaceViewModel model)return;if(model.SendAll.CanExecute(null))model.SendAll.Execute(null);e.Handled=true;}
 }

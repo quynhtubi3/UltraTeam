@@ -9,6 +9,23 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using ThreeTView.Signaling;
 
+if (args.Length == 2 && args[0] is ("--check-support-db" or "--check-desk"))
+{
+    try
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        await new SqlStaffLookup(args[1]).Check(timeout.Token);
+        if(args[0]=="--check-desk") await SupportDirectory.CheckDesk(args[1],timeout.Token);
+        Console.WriteLine(args[0]=="--check-desk"?"SUPPORT_DESK_OK":"SUPPORT_SQL_OK");
+    }
+    catch(Exception e)
+    {
+        Console.Error.WriteLine("SUPPORT_SQL_FAILED: " + e.GetType().Name +
+            (e is Microsoft.Data.SqlClient.SqlException sql ? " " + sql.Number : ""));
+        Environment.ExitCode=1;
+    }
+    return;
+}
 if (args.Length == 2 && args[0] == "--probe-cloudflare") {
     try {
         var probe=JsonSerializer.Deserialize<ServerSettings>(File.ReadAllText(args[1]),Json.Options) ?? throw new InvalidOperationException();
@@ -41,6 +58,9 @@ if (args.Length is 5 or 6 && args[0] == "--provision-lan") { Provision.CreateLan
 var configurationPath = Environment.GetEnvironmentVariable("NOVA_SIGNAL_CONFIG") ?? throw new InvalidOperationException("NOVA_SIGNAL_CONFIG is required");
 var settings = JsonSerializer.Deserialize<ServerSettings>(File.ReadAllText(configurationPath), Json.Options) ?? throw new InvalidOperationException("Invalid server configuration");
 ServerConfiguration.Validate(settings);
+var staffConfig = Environment.GetEnvironmentVariable("NOVA_SUPPORT_CONFIG") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configurationPath))!, "support-settings.json");
+var support = File.Exists(staffConfig) ? new SupportDirectory(new SqlStaffLookup(staffConfig),TimeProvider.System) : null;
+support?.ConfigureDesk(staffConfig);
 var builder = WebApplication.CreateBuilder(args);
 if(settings.BehindProxy) {
     builder.Services.Configure<ForwardedHeadersOptions>(options => {
@@ -141,7 +161,7 @@ if(settings.SignedEndpointFile is not null) {
         }catch(IOException){return Results.StatusCode(503);}
     });
 }
-app.MapGet("/health", (HttpContext context) => {context.Response.Headers.CacheControl="no-store";return Results.Ok(new {service="ThreeTView signaling", status="ok", protocol=2});});
+app.MapGet("/health", (HttpContext context) => {context.Response.Headers.CacheControl="no-store";return Results.Ok(new {service="ThreeTView signaling", status="ok", protocol=2, supportPresence=support is null ? 0 : 1, supportDesk=support?.DeskEnabled==true ? 1 : 0});});
 app.MapGet("/ready", () => {
     var persistence=desktop is null?"disabled":desktop.PersistenceError is not null?"error":desktop.Persistent?"persistent":"memory";
     var ready=Volatile.Read(ref shuttingDown)==0 && desktop?.PersistenceError is null;
@@ -158,6 +178,12 @@ app.Map("/ws", async context => {
         using var authenticationTimeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         authenticationTimeout.CancelAfter(TimeSpan.FromSeconds(5));
         var registration = await Json.Receive(socket, authenticationTimeout.Token);
+        if (Json.Text(registration,"type",32) == "support-v1")
+        {
+            if (support != null && !context.Request.Headers.ContainsKey("Origin"))
+                await support.Run(socket,Json.Text(registration,"mode",12),ClientKey(context),context.RequestAborted);
+            return;
+        }
         if(Json.Text(registration,"type",32)=="lease-proof"){
             hub.ProveRenewal(registration);
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"",authenticationTimeout.Token);
@@ -181,7 +207,7 @@ app.Map("/ws", async context => {
 using var timerCancellation = new CancellationTokenSource();
 var expiration = Task.Run(async () => {
     using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-    try { while(await timer.WaitForNextTickAsync(timerCancellation.Token)) {hub.Expire();desktop?.Expire();} }
+    try { while(await timer.WaitForNextTickAsync(timerCancellation.Token)) {hub.Expire();desktop?.Expire();support?.Expire();} }
     catch(OperationCanceledException) { }
 });
 // Keep provider latency off the heartbeat loop and signaling readers.

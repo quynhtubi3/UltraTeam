@@ -42,10 +42,10 @@ int main(){
         // Deliberately never feed the first captured IDR to this fresh decoder.
         // Recover only from the owned, real NV12 surface; no new DXGI acquisition.
         nova::net::ViewerMedia viewer(window,host.options);
-        for(in"Recovery must emit a real H264 IDR");
-            require(recovery->capturedUs==first->capturedUs,"Retainedt i=0;i<3;i++){
+        for(int i=0;i<3;i++){
             pump();auto recovery=host.repeatLast(stopped);
-            require(recovery&&recovery->idr&&recovery->recoveryReplay, content must keep its original capture time");
+            require(recovery&&recovery->idr&&recovery->recoveryReplay,"Recovery must emit a real H264 IDR");
+            require(recovery->capturedUs==first->capturedUs,"Retained content must keep its original capture time");
             require(viewer.consume(*recovery,stopped),"Recovered IDR with SPS/PPS failed to decode");
         }
         require(host.captured==captured&&host.submitted==submitted+3&&host.recoveryReplays==3,"Recovery must not count synthetic new captures");

@@ -170,7 +170,7 @@ public partial class SharingWindow:Window {
     private void HideChatInTray(){
         if(closed)return;
         if(trayIcon is null){
-            using var resource=Application.GetResourceStream(new Uri("/3TViewer;component/Assets/3TViewer.ico",UriKind.Relative))!.Stream;
+            using var resource=Application.GetResourceStream(App.IconUri)!.Stream;
             trayImage=new System.Drawing.Icon(resource,16,16);
             trayIcon=new System.Windows.Forms.NotifyIcon{Icon=trayImage,Text="3TViewer – Mở chat"};
             trayIcon.MouseClick+=(_,e)=>{if(e.Button==System.Windows.Forms.MouseButtons.Left)Dispatcher.BeginInvoke(new Action(ExpandChat));};

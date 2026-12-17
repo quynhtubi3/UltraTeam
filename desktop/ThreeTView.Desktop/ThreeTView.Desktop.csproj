@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><Compile Include="../../shared/DeskContracts.cs" Link="DeskContracts.cs" /></ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
@@ -7,8 +8,25 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(SupportSdk)'=='true'">
+    <AssemblyName>3TViewer.Support</AssemblyName>
+    <AssemblyTitle>3TViewer Support SDK</AssemblyTitle>
+    <Product>3TCloud Support</Product>
+    <DefineConstants>$(DefineConstants);SUPPORT_SDK</DefineConstants>
+    <OutputPath>bin/SupportSdk/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/SupportSdk/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SupportSdk)'=='true'">
+    <Page Remove="MainWindow.xaml" />
+    <Compile Remove="MainWindow.xaml.cs;LanguagePicker.cs;SdkHost.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SupportSdk)'!='true'">
+    <Compile Remove="SupportListForm.cs;DeskLink.cs;ReviewForm.cs;SupportScreen.cs;SupportConversation.cs;../../shared/DeskContracts.cs" />
+  </ItemGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Compile Include="../../shared/ViewerProtocol.cs" Link="ViewerProtocol.cs"/>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" Condition="'$(SupportSdk)'!='true'" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'$(SupportSdk)'=='true'" />
     <InternalsVisibleTo Include="ThreeTView.Desktop.Tests" />
     <ProjectReference Include="../../shared/ThreeTView.Endpoint/ThreeTView.Endpoint.csproj" />
     <Resource Include="Assets/Reference3TSoft.png" />

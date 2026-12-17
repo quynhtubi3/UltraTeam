@@ -1,7 +1,7 @@
 using ThreeTView.Desktop.ViewModels;
 namespace ThreeTView.Desktop.Views;
 // A session's native parent is chosen before startup and never moved live.
-public sealed class ViewerWindowSet(MainViewModel model,Func<ViewerWindow,SharingWindow> dock) {
+public sealed class ViewerWindowSet(MainViewModel model,Func<ViewerWindow,SharingWindow>? dock) {
     private readonly Dictionary<RemoteSession,ViewerWindow> owners=new();
     private readonly HashSet<ViewerWindow> windows=[];
     private ViewerWindow? group;
