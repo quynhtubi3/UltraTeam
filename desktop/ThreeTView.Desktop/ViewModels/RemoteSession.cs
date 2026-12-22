@@ -158,7 +158,8 @@ public sealed class RemoteSession:Observable {
     }
     private void OnEngineEvent(NativeEngine instance,JsonElement value){
         if(closed || !ReferenceEquals(engine,instance))return;
-        incomingRolePrompt.Observe(instance,value,DisplayTitle,viewer:true);
+        Chat.Tools.Observe(instance,value,Chat,this);
+        incomingRolePrompt.Observe(instance,value,DisplayTitle,Chat,viewer:true);
         if(value.GetProperty("type").GetString()=="role-invited")Chat.RememberSwap(value);
         switch(value.GetProperty("type").GetString()){
             case "role-join-ready":ReverseHostRequested?.Invoke(value.Clone());break;

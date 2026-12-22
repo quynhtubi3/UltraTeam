@@ -4,6 +4,7 @@ using System.Text;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 using ThreeTView.Support;
+using ThreeTView.SupportUI;
 
 
 namespace ThreeTView.Desktop;
@@ -14,17 +15,23 @@ internal sealed class SupportListForm : DeskForm
     private readonly CancellationTokenSource stop=new();
     private readonly System.Windows.Forms.Timer timer=new(){Interval=1000};
     private readonly DataGridView grid=Table();
+    private readonly Label sectionIcon;
     private readonly Label info=Caption("Đang kết nối…"), heading=Caption("3TViewer");
     private readonly TextBox body=new(){Multiline=true,Height=86,Dock=DockStyle.Fill,MaxLength=2000,ScrollBars=ScrollBars.Vertical,
         PlaceholderText="Mô tả vấn đề cần hỗ trợ. Không nhập mật khẩu hoặc mã xác thực."};
     private SupportConversation? conversation;
-    private readonly Label summary=new(){Dock=DockStyle.Fill,Tag="fill",Padding=new Padding(12),UseMnemonic=false,AutoEllipsis=true};
+    private readonly Label summary=new(){AutoSize=true,UseMnemonic=false,ForeColor=Kit.Ink};
+    private readonly Label elapsed=new(){AutoSize=true,Anchor=AnchorStyles.Right,ForeColor=Kit.Blue,Font=new Font("Consolas",13,FontStyle.Bold)};
+    private Rectangle fullBounds;
+    private Size fullMinimum;
+    private bool compact,wasMaximized;
+    internal Action<Job[]>? QueueChanged;
     private readonly ComboBox choice=new(){Width=260,DropDownStyle=ComboBoxStyle.DropDownList};
     private readonly Panel center=new(){Dock=DockStyle.Fill,Tag="fill"};
-    private readonly Button send,openChat,rate,end;
+    private readonly Button send,rate,end;
     private readonly TableLayoutPanel listing,chat,request;
     private string role="",proof="",lastGrid="",selectedNonce="";
-    private bool busy,closing,showQueue;
+    private bool busy,closing,showQueue,hostClosing;
     private readonly Button toggle;
     private DeskView? state;
     private DateTimeOffset fetched;
@@ -37,45 +44,181 @@ internal sealed class SupportListForm : DeskForm
     private bool staff=>role=="staff";
     private bool customer=>role=="customer";
     private bool admin=>role=="admin";
-    private sealed record Choice(int Id,string Title){public override string ToString()=>Title;}
+    internal sealed record Choice(int Id,string Title,string? Avatar=null){public override string ToString()=>Title;}
 
     public SupportListForm()
     {
         Text="3TViewer • Hỗ trợ trực tuyến";
-        ClientSize=new Size(915,660);MinimumSize=new Size(800,580);
-        heading.Font=new Font("Segoe UI",15,FontStyle.Bold);
-        info.ForeColor=Teal;
+        ClientSize=new Size(930,620);MinimumSize=new Size(850,570);
+        info.ForeColor=Kit.Muted;
         grid.Tag="fill";
-        grid.CellContentClick+=GridAction;
-        grid.CellDoubleClick+=(_,e)=>{if(customer && e.RowIndex>=0 && e.ColumnIndex==0) Reviews(e.RowIndex);};
-        send=ActionButton("Gửi yêu cầu",()=>Run(new("create",StaffId:(choice.SelectedItem as Choice)?.Id??0,Text:body.Text.Trim(),Machine:Environment.MachineName)),true);
-        openChat=ActionButton("Mở trò chuyện",()=>conversation?.Show(),true);
+        grid.CellClick+=GridAction;
+        grid.CellDoubleClick+=(_,e)=>{if((customer||admin) && e.RowIndex>=0 && e.ColumnIndex==0) Reviews(e.RowIndex);};
+        send=ActionButton("Gửi yêu cầu",()=>Run(new("create",StaffId:(choice.SelectedItem as Choice)?.Id??0,Text:body.Text.Trim(),Machine:Environment.MachineName)),true,"\uE724");
         rate=ActionButton("Đánh giá phiên vừa kết thúc",()=>{if(state?.Jobs.FirstOrDefault(j=>j.Ended!=null) is {} j)Rate(j);});
         end=ActionButton("Kết thúc hỗ trợ",Finish);
-        chat=LayoutRows(summary,Bar(openChat,end));
-        request=LayoutRows(Bar(Caption("Người hỗ trợ"),choice,send,rate),body);
-        request.AutoSize=true;
-        body.MinimumSize=new Size(0,86);
-        listing=LayoutRows(grid,request);
+        ((ViewerButton)end).Danger=true;
+        var title=Caption("Nội dung yêu cầu");title.ForeColor=Kit.Ink;title.Font=Kit.Font(10,true);
+        var top=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,ColumnCount=2,RowCount=1};
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.Controls.Add(title,0,0);top.Controls.Add(elapsed,1,0);
+        var detail=new Panel{Dock=DockStyle.Fill,Tag="fill",AutoScroll=true};
+        detail.Controls.Add(summary);
+        detail.Resize+=(_,_)=>summary.MaximumSize=new Size(Math.Max(1,detail.Width-SystemInformation.VerticalScrollBarWidth-4),0);
+        chat=LayoutRows(Card(LayoutRows(top,detail),true,12),Bar(end));
+        var selector=DeskControls.Select(choice);selector.Width=260;
+        var input=Kit.Field(body,78);input.Dock=DockStyle.Top;
+        var label=Caption("Nội dung yêu cầu");label.ForeColor=Kit.Ink;label.Font=Kit.Font(10,true);
+        label.Margin=new Padding(4,1,4,4);
+        var actions=Bar(send,rate);actions.FlowDirection=FlowDirection.RightToLeft;
+        var line=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=1,ColumnCount=2,Margin=Padding.Empty,AutoSize=true};
+        line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        var picker=Bar(Caption("Hỗ trợ viên"),selector);
+        picker.WrapContents=false;
+        line.Controls.Add(picker,0,0);line.Controls.Add(actions,1,0);
+        request=LayoutRows(label,input,line);request.AutoSize=true;
+        var compose=Card(request,false,12);
+        listing=LayoutRows(Card(grid,true,7),compose);
         center.Controls.AddRange([listing,chat]);chat.Visible=false;
         toggle=ActionButton("Xem hàng chờ",()=>{
             if(state==null||active==null)return;
             showQueue=!showQueue;Display(state);if(!showQueue)conversation?.Show();
         });
         toggle.Visible=false;
-        Controls.Add(LayoutRows(heading,Bar(info,toggle),center));
+        var header=Header("\uE7F4",heading,info,toggle);
+        sectionIcon=(Label)header.Controls[0];
+        Controls.Add(LayoutRows(header,center));
         timer.Tick+=(_,_)=>{
             if(state!=null) Times();
             if(!busy && role.Length>0 && DateTimeOffset.UtcNow-fetched>=TimeSpan.FromSeconds(3)) Run(new(admin?"admin":"sync"));
         };
-        Shown+=(_,_)=>{timer.Start();_=Task.Run(ReadOwner);};
+        Shown+=(_,_)=>{timer.Start();if(proof.Length==0)_=Task.Run(ReadOwner);else if(state==null)Run(new(admin?"admin":"sync"));};
         FormClosing+=async (_,e)=>{
             if(closing){e.Cancel=!stopping.IsCompleted;return;}
-            closing=true;timer.Stop();stop.Cancel();link.Dispose();key?.Dispose();
+            if(!hostClosing&&hub!=null&&staff&&e.CloseReason==CloseReason.UserClosing){
+                e.Cancel=true;OpenHub();return;
+            }
+            if(!hostClosing && staff && showQueue && conversation!=null && e.CloseReason==CloseReason.UserClosing)
+            {
+                e.Cancel=true;
+                showQueue=false;
+                Hide();
+                conversation.Show();
+                return;
+            }
+            hub?.Stop();hub=null;closing=true;timer.Stop();stop.Cancel();link.Dispose();key?.Dispose();
             CloseScreen();CloseConversation();
             if(!stopping.IsCompleted){e.Cancel=true;await stopping;if(!IsDisposed)BeginInvoke(new Action(Close));}
         };
         FormClosed+=(_,_)=>{timer.Dispose();};
+    }
+
+    internal SupportListForm(string role,string proof):this()
+    {
+        this.role=role;this.proof=proof;link.SetProof(proof);
+        center.Visible=false;Setup();
+    }
+
+    internal void CloseFromHost()
+    {
+        hostClosing=true;
+        Close();
+    }
+
+    internal async void AcceptRequest(Guid id)
+    {
+        while(busy&&!closing)await Task.Delay(60);
+        if(closing||!staff)return;
+        // The notification carries the exact request ID. The server validates ownership
+        // and pending state atomically, even before this form's first refresh.
+        if(active!=null || (state!=null && !state.Jobs.Any(j=>j.Id==id&&j.Started==null&&j.Ended==null&&!j.Cancelled)))
+        {
+            Reveal();
+            MessageBox.Show(this,"Yêu cầu không còn chờ hoặc bạn đang hỗ trợ một phiên khác.",Text);
+            return;
+        }
+        // A toast may create the queue without showing the list. Keep its poller alive.
+        _=Handle;
+        timer.Start();
+        await RunAsync(new("accept",id));
+        if(!closing && conversation==null)Reveal();
+    }
+
+    ChatHub? hub;
+    bool showList;
+    async Task<DeskView> Fetch(DeskCommand command)
+    {
+        try{
+            using var channel=new DeskLink();channel.SetProof(proof);
+            return await channel.Call(command,stop.Token);
+        }catch(Exception e) when(e is not OutOfMemoryException){
+            return new(DateTimeOffset.UtcNow,[],[],[],Error:"Không thể tải dữ liệu. Vui lòng thử lại.");
+        }
+    }
+    internal void OpenHub()
+    {
+        if(closing||admin)return;
+        _=Handle;timer.Start();showList=false;showQueue=false;Hide();
+        hub??=new ChatHub(staff,Fetch,Compose,ShowReviews,Reveal){CancelPending=Finish,Exit=CloseFromHost};
+        if(state!=null)hub.Sync(active,conversation,state.Agents,false);
+        else if(!busy)Run(new("sync"));
+        hub.Open();
+    }
+    async void ShowReviews(Agent agent){
+        var reply=await Fetch(new("reviews",StaffId:agent.Id));
+        if(closing)return;
+        if(reply.Error!=null){MessageBox.Show(reply.Error);return;}
+        using var form=new ReviewForm(agent,reply.Reviews??[]);
+        form.ShowDialog();
+    }
+    async void Compose(Agent? person){
+        if(active!=null){MessageBox.Show("Bạn đang có yêu cầu chưa kết thúc.",Text);return;}
+        using var dialog=new Form{Text=person==null?"Tạo yêu cầu hỗ trợ":"Yêu cầu hỗ trợ • "+person.Name,
+            ClientSize=new Size(480,232),BackColor=Color.White,Font=Kit.Font(10),StartPosition=FormStartPosition.CenterScreen,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false};
+        var input=new TextBox{Multiline=true,MaxLength=2000,PlaceholderText=body.PlaceholderText,ScrollBars=ScrollBars.Vertical};
+        var field=Kit.Field(input,104);field.Dock=DockStyle.None;field.SetBounds(18,52,444,108);
+        var title=Caption(person==null?"Gửi cho tất cả hỗ trợ viên":person.Name);title.SetBounds(18,15,444,30);
+        var submit=ActionButton("Gửi yêu cầu",()=>{if(!string.IsNullOrWhiteSpace(input.Text))dialog.DialogResult=DialogResult.OK;},true);
+        submit.AutoSize=false;submit.SetBounds(315,174,147,38);
+        var cancel=ActionButton("Hủy",()=>dialog.DialogResult=DialogResult.Cancel);cancel.AutoSize=false;cancel.SetBounds(210,174,95,38);
+        dialog.Controls.AddRange([title,field,submit,cancel]);dialog.CancelButton=cancel;
+        if(dialog.ShowDialog()!=DialogResult.OK)return;
+        while(busy&&!closing)await Task.Delay(60);
+        if(!closing&&active==null)await RunAsync(new("create",StaffId:person?.Id??0,Text:input.Text.Trim(),Machine:Environment.MachineName));
+    }
+    internal void Reveal()
+    {
+        showList=true;
+        if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        if(staff&&active!=null&&state!=null){showQueue=true;Display(state);}
+        if(!Visible)Show();
+        Activate();
+    }
+
+    private void SetCompact(bool value)
+    {
+        if(compact==value)return;
+        compact=value;
+        if(value)
+        {
+            wasMaximized=WindowState==FormWindowState.Maximized;
+            fullBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+            fullMinimum=MinimumSize;
+            if(wasMaximized)WindowState=FormWindowState.Normal;
+            var area=Screen.FromRectangle(fullBounds).WorkingArea;
+            MinimumSize=LogicalToDeviceUnits(new Size(540,280));
+            var size=LogicalToDeviceUnits(new Size(640,322));
+            Bounds=new Rectangle(Math.Clamp(fullBounds.X+(fullBounds.Width-size.Width)/2,area.Left,Math.Max(area.Left,area.Right-size.Width)),
+                Math.Clamp(fullBounds.Y+(fullBounds.Height-size.Height)/2,area.Top,Math.Max(area.Top,area.Bottom-size.Height)),size.Width,size.Height);
+        }
+        else
+        {
+            MinimumSize=fullMinimum;Bounds=fullBounds;
+            if(wasMaximized)WindowState=FormWindowState.Maximized;
+        }
     }
 
     private async Task ReadOwner()
@@ -86,7 +229,7 @@ internal sealed class SupportListForm : DeskForm
             while(await reader.ReadLineAsync() is { Length: <= 4140 } line)
             {
                 var pair=line.Split('|',2);
-                if(pair.Length!=2 || pair[0] is not ("staff" or "admin" or "customer"))break;
+                if(pair.Length!=2 || pair[0]!="customer")break;
                 BeginInvoke(new Action(()=>{
                     if(proof!=pair[1])
                     {
@@ -94,7 +237,7 @@ internal sealed class SupportListForm : DeskForm
                         proof=pair[1];role=pair[0];link.SetProof(proof);
                         center.Visible=false;Setup();Run(new(admin?"admin":"sync"));
                     }
-                    WindowState=FormWindowState.Normal;Activate();
+                    OpenHub();
                 }));
             }
         }
@@ -106,38 +249,65 @@ internal sealed class SupportListForm : DeskForm
     {
         heading.Text=customer?"Yêu cầu nhân viên hỗ trợ":admin?"Hỗ trợ viên đang hoạt động":"Danh sách yêu cầu hỗ trợ";
         grid.Columns.Clear();lastGrid="";state=null;
-        request.Visible=customer;rate.Visible=false;
+        request.Parent!.Visible=customer;rate.Visible=false;
+        sectionIcon.Text=customer?"\uE8F2":admin?"\uE716":"\uE8FD";
+        ((DeskGrid)grid).EmptyText=staff?"Không có yêu cầu đang chờ.":"Hiện chưa có hỗ trợ viên trực tuyến.";
         void Col(string name,int width,bool button=false)
         {
             DataGridViewColumn column=button?new DataGridViewButtonColumn():new DataGridViewTextBoxColumn();
+            if(button && name!="Đánh giá")column.HeaderCell.Style.Alignment=DataGridViewContentAlignment.MiddleCenter;
             column.HeaderText=name;column.FillWeight=width;column.SortMode=DataGridViewColumnSortMode.NotSortable;
             grid.Columns.Add(column);
         }
-        if(staff){Col("TK 3TCloud",19);Col("Người yêu cầu",19);Col("Nội dung",36);Col("Đã chờ",13);Col("Thao tác",22,true);}
+        if(staff)
+        {
+            Col("",6);Col("Tài khoản",17);Col("Người yêu cầu",19);Col("Nội dung",31);
+            Col("Đã chờ",12);Col("Tiếp nhận",23,true);Col("Từ chối",14,true);
+            Col("Nguồn",13);
+            grid.Columns[0].Name="requestKind";
+            grid.Columns[0].HeaderCell.Style.Alignment=DataGridViewContentAlignment.MiddleCenter;
+            grid.Columns[6].Name="decline";
+        }
         else
         {
-            Col("Hỗ trợ viên",25);Col("Đánh giá",23,customer);Col("Trạng thái",18);
-            if(admin){Col("Đang hỗ trợ",28);Col("Thời gian",18);}
-            else {Col("Chờ",9);Col("Nhận xét",18,true);Col("Chọn",14,true);}
+            Col("Hỗ trợ viên",25);Col("Đánh giá",22,true);Col("Trạng thái",21);
+            if(admin){Col("Đang hỗ trợ",28);Col("Thời gian",18);Col("Nhận xét",21,true);}
+            else {Col("Chờ riêng",12);Col("Nhận xét",19,true);Col("Chọn",12,true);}
         }
         grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
         grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCells;
+        if(customer)grid.Columns[3].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
     }
 
     private void GridAction(object? sender,DataGridViewCellEventArgs e)
     {
-        if(busy||e.RowIndex<0)return;
+        if(busy||e.RowIndex<0||e.ColumnIndex<0)return;
         var item=grid.Rows[e.RowIndex].Tag;
+        if(admin && item is Agent && e.ColumnIndex is 1 or 5)Reviews(e.RowIndex);
         if(customer && item is Agent a)
         {
             if(e.ColumnIndex==1||e.ColumnIndex==4)Reviews(e.RowIndex);
             if(e.ColumnIndex==5){choice.SelectedItem=choice.Items.Cast<Choice>().FirstOrDefault(x=>x.Id==a.Id);body.Focus();}
         }
-        if(staff && item is Job job && e.ColumnIndex==4)
+        if(staff && item is Job pending && e.ColumnIndex==6)
+        {
+            using var dialog=new DeclineForm(pending.Requester,pending.Automatic);
+            if(dialog.ShowDialog(this)==DialogResult.OK && !closing)
+                _=DeclineAsync(pending.Id,dialog.Reason);
+            return;
+        }
+        if(staff && item is Job job && e.ColumnIndex==5)
         {
             if(active!=null)MessageBox.Show(this,"Hãy kết thúc phiên hiện tại trước khi nhận yêu cầu khác.",Text);
             else Run(new("accept",job.Id));
         }
+    }
+
+    private async Task DeclineAsync(Guid id,string reason)
+    {
+        // A refresh can start while the modal dialog is open. Never drop a confirmed decision.
+        while(busy&&!closing)await Task.Delay(60);
+        if(!closing)await RunAsync(new("decline",id,Text:reason));
     }
 
     private void Reviews(int row)
@@ -153,6 +323,39 @@ internal sealed class SupportListForm : DeskForm
         await RunAsync(new("chat",id,Text:text));
     }
 
+    private void Transfer(){
+        if(active==null||state==null||!staff)return;
+        var job=active;
+        using var form=new Form{Text="Chuyển người hỗ trợ",ClientSize=new Size(390,155),FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,MinimizeBox=false,Font=Kit.Font(10),BackColor=Color.White};
+        var list=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=340};
+        foreach(var a in state.Agents.Where(a=>a.Started==null&&a.Id!=state.Self))
+            list.Items.Add(new Choice(a.Id,a.Name,a.Avatar));
+        if(list.Items.Count==0){MessageBox.Show("Chưa có nhân viên khác sẵn sàng.",Text);return;}
+        list.SelectedIndex=0;
+        var field=DeskControls.Select(list);field.SetBounds(20,34,350,38);
+        var sendInvite=ActionButton("Gửi lời mời",()=>form.DialogResult=DialogResult.OK,true);
+        sendInvite.AutoSize=false;sendInvite.SetBounds(225,95,145,38);
+        form.Controls.AddRange([new Label{Text="Chọn nhân viên đang trực tuyến",AutoSize=true,Location=new Point(20,9)},field,sendInvite]);
+        if(form.ShowDialog()==DialogResult.OK&&active?.Id==job.Id&&list.SelectedItem is Choice chosen)
+            _=InviteAsync(job.Id,chosen.Id);
+    }
+    private async Task InviteAsync(Guid id,int target){
+        while(busy&&!closing)await Task.Delay(50);
+        if(!closing&&active?.Id==id)await RunAsync(new("transfer",id,StaffId:target));
+    }
+    private Guid audioGrant;
+    private async void MediaCommand(DeskCommand command){
+        while(busy&&!closing&&active?.Id==command.Id)await Task.Delay(50);
+        if(closing||active?.Id!=command.Id||conversation==null)return;
+        if(command.Action=="media" && (screen!=null || active.StaffId!=command.StaffId || !stopping.IsCompleted)){
+            conversation.ClearOffer("Phiên đã thay đổi");return;
+        }
+        if(command.Action=="share"){
+            if(screen==null&&state?.Media?.Token==command.OfferId&&stopping.IsCompleted)Share(command);
+            return;
+        }
+        await RunAsync(command);
+    }
     private async void RequestShare(Guid id)
     {
         while(busy&&!closing && active?.Id==id)await Task.Delay(60);
@@ -173,17 +376,42 @@ internal sealed class SupportListForm : DeskForm
         if(!closing&&active?.Id==job.Id)Run(new("end",job.Id));
     }
 
-    private void Rate(Job job)
+    private bool ratingOpen;
+    private async void Rate(Job job)
     {
+        if(ratingOpen||closing)return;
+        ratingOpen=true;
+        while(busy&&!closing)await Task.Delay(50);
+        if(closing||state?.Jobs.Any(x=>x.Id==job.Id && x.Ended!=null && x.Stars==null)!=true){
+            ratingOpen=false;return;
+        }
         prompted=job.Id;
-        if(busy)return;
         timer.Stop();
         try
         {
-            using var form=new RatingForm(job.StaffName);
-            if(form.ShowDialog(this)==DialogResult.OK)Run(new("rate",job.Id,Text:form.Comment,Stars:form.Stars));
+            DeskView? saved=null;
+            using var form=new RatingForm(job.StaffName,async (stars,comment)=>{
+                // The user may spend longer in the dialog than the socket idle timeout.
+                var result=await Fetch(new("rate",job.Id,Text:comment,Stars:stars));
+                if(result.Error!=null)return result.Error;
+                if(result.RatedRequest!=job.Id){
+                    var page=await Fetch(new("history"));
+                    if(page.History?.Any(r=>r.Id==job.Id&&r.Stars==stars)!=true)
+                        return "Chưa nhận được xác nhận từ máy chủ. Hãy kiểm tra phiên bản Chat166 và thử lại.";
+                }
+                saved=result;
+                return null;
+            });
+            if(form.ShowDialog()!=DialogResult.OK || saved==null || closing)return;
+            state=saved;
+            fetched=DateTimeOffset.UtcNow;
+            hub?.SetUnrated(null,null);
+            hub?.RefreshHistory();
+            hub?.Sync(active,conversation,saved.Agents,false);
+            rate.Visible=false;
+            MessageBox.Show("Đã lưu đánh giá "+form.Stars+" sao. Cảm ơn bạn!","3TViewer",MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
-        finally{if(!closing)timer.Start();}
+        finally{ratingOpen=false;if(!closing)timer.Start();}
     }
 
     private void Run(DeskCommand cmd,Agent? agent=null)=>_=RunAsync(cmd,agent);
@@ -194,13 +422,23 @@ internal sealed class SupportListForm : DeskForm
         busy=true;
         try
         {
+            if(customer && cmd.Action=="sync" && active is {Started:null} pending)cmd=cmd with {Id=pending.Id};
             if(staff && cmd.Action=="sync")cmd=cmd with {Nonce=challenge};
+            if(cmd.Action=="sync" && conversation is {ReadThrough:>0} viewed)
+                cmd=cmd with {ReadJob=viewed.Id,ReadThrough=viewed.ReadThrough};
             var result=await link.Call(cmd,stop.Token);
             if(closing)return;
             fetched=DateTimeOffset.UtcNow;
             if(result.Error is {} message)
             {
                 info.Text=message;
+                if(cmd.Action=="media"){conversation?.ClearOffer("Không gửi được");MessageBox.Show(message,Text);}
+                if(cmd.Action=="create")MessageBox.Show(message,Text);
+                if(cmd.Action=="sync" && hub!=null){hub.Stop();hub=null;}
+                if(!Visible && (cmd.Action is "sync" or "end"))Show();
+                if(cmd.Action is "accept" or "decline")fetched=DateTimeOffset.MinValue;
+                if(cmd.Action=="accept"&&!Visible)Show();
+                if(cmd.Action is "accept" or "decline" or "transfer" or "share")MessageBox.Show(this,message,cmd.Action=="accept"?"Không thể tiếp nhận":"Không thể từ chối yêu cầu",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 if(cmd.Action=="chat")conversation?.Chat.Rejected();
                 if(cmd.Action is "sync" or "admin"){center.Visible=false;CloseScreen();CloseConversation();}
                 return;
@@ -212,30 +450,31 @@ internal sealed class SupportListForm : DeskForm
             }
             
             if(cmd.Action=="create")body.Clear();
+            bool ratingsChanged=staff && state!=null && state.RatingRevision!=result.RatingRevision;
             state=result;center.Visible=true;
             Display(result);
-            if(cmd.Action=="rate")info.Text="Đã lưu đánh giá. Cảm ơn bạn!";
+            if(ratingsChanged)hub?.RefreshHistory();
+            if(cmd.Action=="transfer")MessageBox.Show("Đã gửi lời mời tham gia phiên hỗ trợ.",Text);
+            if(cmd.Action=="accept"&&active?.Members?.Length>1)RequestShare(active.Id);
+            if(result.Declined)
+                MessageBox.Show(this,"Hỗ trợ viên đã từ chối yêu cầu. Bạn có thể chọn nhân viên khác và gửi lại.","3TViewer",MessageBoxButtons.OK,MessageBoxIcon.Information);
             if(customer && result.ShareKey!=null && result.ShareNonce!=selectedNonce && active!=null)
             {
                 selectedNonce=result.ShareNonce!;
                 var job=active;
-                string box="";
-                if(MessageBox.Show(this,$"Xác nhận chia sẻ màn hình?\n\nHỗ trợ viên: {job.StaffName}\nĐồng ý sẽ bật nhận hỗ trợ bằng ID và PIN tạm thời. Người có ID và PIN có thể xem và điều khiển máy. Chỉ đồng ý nếu bạn tin tưởng hỗ trợ viên. Nhấn “Dừng chia sẻ” bất cứ lúc nào để ngắt kết nối.",
-                    Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
-                {
-                    var sdk=await OpenScreenAsync();
-                    box=await sdk.ShareAsync(job.Id,selectedNonce,result.ShareKey,job.StaffName);
-                }
-                var reply=await link.Call(new("answer",job.Id,Text:box,Nonce:selectedNonce),stop.Token);
-                info.Text=reply.Error??(box==""?"Bạn đã từ chối chia sẻ.":"Chờ yêu cầu kết nối của hỗ trợ viên.");
-                if(reply.Error!=null)CloseScreen();
+                var nonce=selectedNonce;
+                if(result.Media?.Challenge==nonce){
+                    var consent=screen==null?conversation?.ConsumeOffer(result,nonce):null;
+                    _=RespondToScreen(job.Id,nonce,result.ShareKey,consent!=null,consent);
+                }else conversation?.AskScreen(result.ShareBy??job.StaffName,yes=>_=RespondToScreen(job.Id,nonce,result.ShareKey,yes));
             }
-            if(staff && result.ShareBox!=null && result.ShareNonce==challenge && key!=null && active!=null)
+            if(staff && screen==null && result.ShareBox!=null && result.ShareNonce==challenge && key!=null && active!=null)
             {
                 using var sessionKey=key;
                 key=null;
                 var jobId=active.Id;
-                var sdk=await OpenScreenAsync();
+                var audio=audioGrant;audioGrant=default;
+                var sdk=await OpenScreenAsync(audio);
                 await sdk.ConnectAsync(jobId,challenge,sessionKey,result.ShareBox,async ()=>{
                     var fresh=await link.Call(new("sync"),stop.Token);
                     return fresh.Error==null && fresh.Jobs.Any(j=>j.Id==jobId&&j.Ended==null);
@@ -246,11 +485,13 @@ internal sealed class SupportListForm : DeskForm
         {
             if(!closing)
             {
+                if(cmd.Action=="media"){conversation?.ClearOffer("Không gửi được");MessageBox.Show("Không gửi được lời mời. Vui lòng thử lại.",Text);}
+                if(cmd.Action=="create")MessageBox.Show("Không thể gửi yêu cầu. Kiểm tra lại kết nối.",Text);
                 if(cmd.Action=="chat")conversation?.Chat.Rejected();
                 info.Text="Không thể hoàn tất thao tác. Đang kiểm tra lại kết nối…";
                 fetched=DateTimeOffset.UtcNow;
                 if(cmd.Action is "sync" or "admin")center.Visible=false;
-                CloseScreen();
+                if(cmd.Action is "sync" or "admin")CloseScreen();
             }
         }
         finally{busy=false;}
@@ -258,6 +499,7 @@ internal sealed class SupportListForm : DeskForm
 
     private void Display(DeskView data)
     {
+        if(staff)QueueChanged?.Invoke(data.Jobs);
         var previous=active;
         active=admin?null:data.Jobs.FirstOrDefault(j=>j.Ended==null&&(customer||j.Started!=null));
         if(previous?.Id!=active?.Id)
@@ -270,19 +512,39 @@ internal sealed class SupportListForm : DeskForm
         {
             var first=conversation==null;
             conversation??=new SupportConversation(acceptedJob,staff,
-                text=>PostAsync(acceptedJob.Id,text),()=>RequestShare(acceptedJob.Id),Finish);
-            conversation.Sync(data.Lines);
+                text=>PostAsync(acceptedJob.Id,text),()=>RequestShare(acceptedJob.Id),Finish,Reveal);
+            conversation.StopScreen=CloseScreen;
+            conversation.Self=data.Self;
+            conversation.MediaCommand=MediaCommand;
+            conversation.UpdateMedia(acceptedJob,data);
+            conversation.Group=acceptedJob.Members?.Length>1;
+            conversation.Transfer=Transfer;
+            conversation.Sync(data.Lines,data.LastSequence,data.PeerReadThrough);
             conversation.Sharing(data.ShareNonce!=null,screen!=null||!stopping.IsCompleted);
-            if(first)conversation.Show();
+            if(first){showList=false;OpenHub();}
+            hub?.Sync(active,conversation,data.Agents,false);
+            if(!showQueue)
+            {
+                if(Visible)Hide();
+                Times();
+                return;
+            }
         }
+        if(hub!=null && conversation==null){
+            hub.Sync(active,null,data.Agents,previous!=null&&active==null);
+            if(!showList){
+                if(Visible)Hide();
+                CheckRating(data);return;
+            }
+        }
+        SetCompact(active!=null&&!showQueue);
+        if(!Visible)Show();
         listing.Visible=active==null||showQueue;chat.Visible=active!=null&&!showQueue;
         if(!showQueue && active is {} job)
         {
-            bool accepted=job.Started!=null;
-            heading.Text=accepted?"Trao đổi với "+(staff?job.Requester:job.StaffName):"Đang chờ "+job.StaffName+" tiếp nhận";
-            end.Text=accepted?"Kết thúc hỗ trợ":"Hủy yêu cầu";
-            openChat.Visible=accepted;
-            summary.Text=job.Content;
+            heading.Text=job.Automatic?"Đang chờ hỗ trợ viên tiếp nhận":"Đang chờ "+job.StaffName+" tiếp nhận";
+            end.Text="Hủy yêu cầu";
+            if(summary.Text!=job.Content)summary.Text=job.Content;
             Times();return;
         }
         heading.Text=customer?"Yêu cầu nhân viên hỗ trợ":admin?"Hỗ trợ viên đang hoạt động":"Danh sách yêu cầu hỗ trợ";
@@ -292,31 +554,39 @@ internal sealed class SupportListForm : DeskForm
         {
             lastGrid=signature;grid.Rows.Clear();
             if(staff)
-                foreach(var row in data.Jobs.Where(j=>j.Started==null))
+                foreach(var row in data.Jobs.Where(j=>j.Started==null).OrderBy(j=>j.Automatic).ThenBy(j=>j.Requested))
                 {
-                    int i=grid.Rows.Add(row.Account,row.Requester,row.Content,"","Tiếp nhận hỗ trợ");
+                    int i=grid.Rows.Add(row.Automatic?"Chung":"Cá nhân",row.Account,row.Requester,row.Invite!=0?"Lời mời từ "+(row.Members?.FirstOrDefault(m=>m.Id==row.Inviter)?.Name??row.StaffName)+" · "+row.Content:row.Content,"",row.Invite!=0?"Chấp nhận":"Tiếp nhận hỗ trợ","Từ chối",row.Source);
+                    grid.Rows[i].Cells[0].ToolTipText=row.Automatic?"Chung":"Cá nhân";
                     grid.Rows[i].Tag=row;
                 }
             else
             {
-                int selected=(choice.SelectedItem as Choice)?.Id??0;
-                choice.Items.Clear();choice.Items.Add(new Choice(0,"Tự động phân công"));
+                var selected=choice.SelectedItem as Choice;
+                choice.Items.Clear();choice.Items.Add(new Choice(0,"Tất cả"));
                 foreach(var a in data.Agents)
                 {
                     var score=a.Votes==0?"Chưa đánh giá":$"★ {a.Average:0.0} / 5  ({a.Votes})";
                     string status=a.Started==null?"Sẵn sàng":"Đang hỗ trợ";
-                    int i=admin?grid.Rows.Add(a.Name,score,status,a.Customer??"—","—"):
+                    int i=admin?grid.Rows.Add(a.Name,score,status,a.Customer??"—","—","Xem đánh giá"):
                         grid.Rows.Add(a.Name,score,status,a.Waiting,"Xem đánh giá","Chọn");
                     grid.Rows[i].Tag=a;
-                    choice.Items.Add(new Choice(a.Id,a.Name));
+                    choice.Items.Add(new Choice(a.Id,a.Name,a.Avatar));
                 }
-                choice.SelectedItem=choice.Items.Cast<Choice>().FirstOrDefault(a=>a.Id==selected)??choice.Items[0];
+                // Never turn a private request into a public one when its recipient goes offline.
+                if(selected is {Id:>0} && !data.Agents.Any(a=>a.Id==selected.Id))
+                    choice.Items.Add(new Choice(selected.Id,"Đã ngoại tuyến · Chọn lại"));
+                choice.SelectedItem=choice.Items.Cast<Choice>().FirstOrDefault(a=>a.Id==selected?.Id)??choice.Items[0];
                 send.Enabled=data.Agents.Length>0;
             }
         }
         Times();
+        CheckRating(data);
+    }
+    private void CheckRating(DeskView data){
         var ended=data.Jobs.FirstOrDefault(j=>j.Ended!=null);
         rate.Visible=customer&&ended!=null;
+        if(customer)hub?.SetUnrated(ended?.Id,ended==null?null:()=>Rate(ended));
         if(customer&&ended!=null&&prompted!=ended.Id)
         {
             prompted=ended.Id;
@@ -333,31 +603,84 @@ internal sealed class SupportListForm : DeskForm
             var elapsed=now-since;
             return $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
         }
-        if(active!=null&&!showQueue){info.Text=(active.Started==null?"Đã chờ ":"Thời gian hỗ trợ ")+Duration(active.Started??active.Requested);return;}
+        if(active?.Started is {} started)
+            conversation?.UpdateSession(Duration(started),state.Jobs.Count(j=>j.Started==null));
+        if(active!=null&&!showQueue)
+        {
+            if(active.Started==null){info.Text="Thời gian chờ";elapsed.Text=Duration(active.Requested);}
+            return;
+        }
         foreach(DataGridViewRow row in grid.Rows)
         {
-            if(row.Tag is Job j)row.Cells[3].Value=$"{(int)(now-j.Requested).TotalMinutes} phút";
+            if(row.Tag is Job j)row.Cells[4].Value=$"{(int)(now-j.Requested).TotalMinutes} phút";
             if(admin && row.Tag is Agent {Started:{} start})row.Cells[4].Value=Duration(start);
         }
     }
 
-    private void Share()
+    private async Task RespondToScreen(Guid id,string nonce,string publicKey,bool yes,MediaOffer? issued=null)
+    {
+        while(busy&&!closing)await Task.Delay(50);
+        if(closing||active?.Id!=id||conversation==null||state?.ShareNonce!=nonce)return;
+        var existing=screen;
+        busy=true;
+        SupportScreen? opened=null;
+        string stage="kiểm tra lời mời";
+        try
+        {
+            string box="";
+            if(yes)
+            {
+                var fresh=await link.Call(new("sync"),stop.Token);
+                if(fresh.Error!=null||fresh.ShareNonce!=nonce||fresh.ShareKey!=publicKey||closing||screen!=existing)return;
+                if(issued!=null&&(existing!=null||fresh.Media?.Token!=issued.Token||fresh.Media.Challenge!=nonce||
+                    fresh.Media.StaffId!=issued.StaffId||fresh.Media.Audio!=issued.Audio||fresh.Media.Until<=fresh.Now||
+                    issued.Until<=DateTimeOffset.UtcNow||!fresh.Jobs.Any(j=>j.Id==id&&j.StaffId==issued.StaffId&&j.Ended==null)))return;
+                stage="mở phiên";
+                opened=existing??await OpenScreenAsync(issued is {Audio:true}?issued.Token:default);
+                box=existing==null?await opened.ShareAsync(id,nonce,publicKey,fresh.ShareBy??active.StaffName):await opened.InviteMore(id,nonce,publicKey);
+                if(closing||screen!=opened||active?.Id!=id)return;
+            }
+            stage="gửi phản hồi";
+            var reply=await link.Call(new("answer",id,Text:box,Nonce:nonce),stop.Token);
+            if(reply.Error!=null)throw new InvalidDataException();
+            state=reply;
+            conversation?.Sharing(false,screen!=null);
+        }
+        catch(Exception ex) when(ex is not OutOfMemoryException)
+        {
+            if(closing||active?.Id!=id||screen!=(opened??existing))return;
+            if(stage=="mở phiên" && opened!=null)stage=opened.Stage;
+            if(opened!=null&&existing==null)CloseScreen();
+            // Only release the exact failed invitation. Never replay an approval.
+            try{
+                var fresh=await link.Call(new("sync"),stop.Token);
+                if(fresh.ShareNonce==nonce && fresh.ShareKey==publicKey)
+                    await link.Call(new("answer",id,Nonce:nonce),stop.Token);
+            }catch(Exception failure) when(failure is not OutOfMemoryException){}
+            selectedNonce="";
+            if(!closing)MessageBox.Show(opened?.Failure ?? $"Chưa hoàn tất bước {stage} ({ex.GetType().Name}). Vui lòng yêu cầu chia sẻ lại.","3TViewer");
+        }
+        finally{busy=false;fetched=DateTimeOffset.MinValue;}
+    }
+
+    private void Share(DeskCommand? accepted=null)
     {
         if(busy||active==null)return;
         key?.Dispose();key=RSA.Create(3072);
+        audioGrant=accepted is {WithAudio:true}?accepted.OfferId:default;
         challenge=Guid.NewGuid().ToString("N");
         conversation?.Sharing(true,false);
-        Run(new("share",active.Id,Text:Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),Nonce:challenge));
+        Run(new("share",active.Id,Text:Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),Nonce:challenge,OfferId:accepted?.OfferId??default));
     }
 
-    private async Task<SupportScreen> OpenScreenAsync()
+    private async Task<SupportScreen> OpenScreenAsync(Guid audio=default)
     {
         CloseScreen();
         await stopping;
         stop.Token.ThrowIfCancellationRequested();
         var current=conversation??throw new InvalidOperationException();
         current.Sharing(false,true);
-        return screen=new SupportScreen(customer,link.Leaf!,Handle,CloseScreen,current);
+        return screen=new SupportScreen(customer,link.Leaf!,CloseScreen,current,audio);
     }
 
     private void CloseScreen()
@@ -365,7 +688,7 @@ internal sealed class SupportListForm : DeskForm
         var current=screen;
         if(current==null)return;
         screen=null;
-        if(conversation!=null){conversation.Chat.Files=null;conversation.ReleaseInput=null;}
+        if(conversation!=null){conversation.SetStreaming(false);conversation.Chat.BindTools(null);conversation.Chat.Files=null;conversation.ReleaseInput=null;}
         stopping=StopScreenAsync(current);
     }
 

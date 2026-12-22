@@ -1,0 +1,174 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using ThreeTView.Desktop.Services;
+using ThreeTView.Desktop.Views;
+namespace ThreeTView.Desktop.ViewModels;
+
+public sealed class SessionTools : Observable
+{
+    private NativeEngine? engine;
+    private long epoch;
+    private string? grant;
+    private bool live;
+#if SUPPORT_SDK
+    Guid initialAudio;
+    long audioDeadline;
+    internal void PrepareAudio(Guid token){
+        initialAudio=token;audioDeadline=Environment.TickCount64+90000;
+        if(Available)StartInitialAudio();
+    }
+    private void StartInitialAudio(){
+        var token=initialAudio;initialAudio=default;
+        if(token==default||Environment.TickCount64>=audioDeadline||grant!=null||invitation!=null)return;
+        grant=token.ToString("N");Changed(nameof(Hint));_=Send("on:"+grant);
+    }
+#endif
+    private ChatInvitation? invitation;
+    internal ChatViewModel? Target;
+    public bool Live {get=>live;private set=>Set(ref live,value);}
+    public bool Available=>engine!=null&&epoch>0;
+    public string Hint=>Live?"Dừng chia sẻ âm thanh":grant!=null?"Hủy âm thanh":"Yêu cầu mic hai chiều và âm thanh máy được điều khiển";
+    public ActionCommand Audio {get;}
+
+    public SessionTools(){
+        Audio=new(Toggle);
+
+    }
+    private void Reset(){
+        invitation?.End();invitation=null;grant=null;Live=false;Changed(nameof(Hint));
+    }
+    private async Task Send(string signal){
+        var current=engine;
+        if(current==null||epoch<=0)return;
+        try{await current.SendAsync(new JsonObject{["type"]="session-tool",["chatEpoch"]=epoch,["signal"]=signal});}
+        catch(Exception ex) when(ex is not OutOfMemoryException){if(engine==current)Reset();}
+    }
+    private async void Toggle(){
+        if(!Available||!LocalConsentInput.IsLocalGesture())return;
+        if(grant!=null){Reset();await Send("off");return;}
+        if(invitation!=null)return;
+        var id=Guid.NewGuid().ToString("N");
+        grant=id;Changed(nameof(Hint));
+        await Send("ask:"+id);
+        if(grant!=id)return;
+        await Send("on:"+id);
+        await Task.Delay(30000);
+        if(grant==id&&!Live){Reset();await Send("off");}
+    }
+    internal bool DirectPaste {get;private set;}
+    private long copyUntil;
+    private string? pasteId;
+    private TaskCompletionSource<bool>? ack;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint GetClipboardOwner();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window,out uint pid);
+    private readonly ClipboardParts incoming=new();
+    internal void ExpectCopy(){incoming.Clear();copyUntil=Environment.TickCount64+2200;}
+    private void ClearClipboardState(){
+        incoming.Clear();DirectPaste=false;copyUntil=0;ack?.TrySetResult(false);ack=null;pasteId=null;
+    }
+    internal Task<bool> PasteAsync(string text)=>DirectPaste?Transmit(text,false):Task.FromResult(false);
+    private async Task<bool> Transmit(string text,bool returning){
+        if(!Available||text.Length==0)return false;
+        string transfer=Guid.NewGuid().ToString("N");
+        int index=0;
+        foreach(var piece in ClipboardParts.Split(text)){
+            bool single=index==0 && piece.Last;
+            if(single && returning){await Send("clip:r:"+piece.Data);return true;}
+            ack?.TrySetResult(false);
+            var pending=ack=new(TaskCreationOptions.RunContinuationsAsynchronously);
+            pasteId=single?transfer:transfer+":"+index;
+            await Send(single?"clip:p:"+transfer+":"+piece.Data:
+                "clip:b:"+pasteId+":"+(piece.Last?"1":"0")+":"+piece.Data);
+            await Task.WhenAny(pending.Task,Task.Delay(10000));
+            if(ack!=pending)return false;
+            ack=null;pasteId=null;
+            if(!pending.Task.IsCompletedSuccessfully||!pending.Task.Result)return false;
+            index++;
+        }
+        return true;
+    }
+    private async Task ReturnCopy(NativeEngine source,long id,uint before,uint pid){
+        // Only read a fresh copy owned by the foreground app that received Ctrl+C.
+        for(int i=0;i<32;i++){
+            await Task.Delay(25);
+            if(engine!=source||epoch!=id)return;
+            uint current=GetClipboardSequenceNumber();
+            if(current==0||current==before)continue;
+            GetWindowThreadProcessId(GetClipboardOwner(),out var owner);
+            if(owner!=pid)return;
+            try{
+                var text=Clipboard.GetText(TextDataFormat.UnicodeText);
+                if(current!=GetClipboardSequenceNumber()||text.Length==0)return;
+                await Transmit(text,true);
+                return;
+            }catch(System.Runtime.InteropServices.ExternalException){}
+        }
+    }
+    internal void Observe(NativeEngine source,JsonElement e,ChatViewModel owner,RemoteSession? viewer=null){
+        var kind=e.GetProperty("type").GetString();
+        if(kind is "ended" or "failure" or "session-ended" or "exited" or "chat-state" or "interruption"){
+            ClearClipboardState();Reset();engine=null;epoch=0;Changed(nameof(Available));return;
+        }
+        if(kind!="session-tool"||!e.TryGetProperty("chatEpoch",out var field)||!field.TryGetInt64(out var id)||id<=0)return;
+        var msg=e.GetProperty("signal").GetString()??"";
+        if(msg=="closed"){ClearClipboardState();Reset();engine=null;epoch=0;Changed(nameof(Available));return;}
+        if(msg=="ready"){engine=source;epoch=id;Changed(nameof(Available));
+#if SUPPORT_SDK
+            StartInitialAudio();
+#endif
+            if(viewer==null)_=Send("clip:cap");
+            else _=Send("clip:query");
+            return;}
+        if(source!=engine||epoch!=id)return;
+        var chat=Target??owner;
+        if(msg=="off"){Reset();return;}
+        if(msg is "live" or "quiet"){Live=grant!=null&&msg=="live";Changed(nameof(Hint));return;}
+        if(msg.StartsWith("ask:",StringComparison.Ordinal)&&Guid.TryParseExact(msg[4..],"N",out _)){
+            if(grant!=null||invitation!=null){Reset();_=Send("off");return;}
+            invitation=new ChatInvitation(chat,"Chia sẻ mic hai chiều và tiếng thiết bị của máy được điều khiển?",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{
+                invitation=null;
+                if(engine!=source||epoch!=id)return;
+                if(yes){grant=msg[4..];Changed(nameof(Hint));_=Send("on:"+grant);}
+                else _=Send("off");
+            });
+        }
+        if(viewer==null && msg=="remote-copy"){
+            _=ReturnCopy(source,id,e.GetProperty("sequence").GetUInt32(),e.GetProperty("owner").GetUInt32());return;
+        }
+        if(viewer==null && msg=="clip:query"){_=Send("clip:cap");return;}
+        if(viewer!=null && msg=="clip:cap"){DirectPaste=true;return;}
+        if(pasteId!=null && msg=="clip:a:"+pasteId){ack?.TrySetResult(true);return;}
+        if(!msg.StartsWith("clip:",StringComparison.Ordinal)||msg.Length>8040)return;
+        try{
+            if(msg.StartsWith("clip:b:",StringComparison.Ordinal)){
+                if(viewer!=null && (copyUntil<Environment.TickCount64 || !viewer.HasInputFocus ||
+                   !viewer.CanControl || viewer.ClipboardAtRemoteCopy!=GetClipboardSequenceNumber()))return;
+                if(!incoming.Add(msg,out var receipt,out var complete))return;
+                if(complete!=null){
+                    Clipboard.SetText(complete);
+                    if(viewer!=null){copyUntil=0;viewer.ClipboardAtRemoteCopy=GetClipboardSequenceNumber();}
+                }else if(viewer!=null)copyUntil=Environment.TickCount64+10000;
+                _=Send("clip:a:"+receipt);
+                return;
+            }
+            if(viewer==null && msg.StartsWith("clip:p:",StringComparison.Ordinal) && msg.Length>40 &&
+                msg[39]==':' && Guid.TryParseExact(msg.Substring(7,32),"N",out _)){
+                var text=Encoding.UTF8.GetString(Convert.FromBase64String(msg[40..]));
+                if(text.Length==0||text.Contains('\0'))return;
+                Clipboard.SetText(text);
+                _=Send("clip:a:"+msg.Substring(7,32));
+            }else if(viewer!=null && msg.StartsWith("clip:r:",StringComparison.Ordinal) &&
+                copyUntil>=Environment.TickCount64 && viewer.HasInputFocus && viewer.CanControl &&
+                viewer.ClipboardAtRemoteCopy==GetClipboardSequenceNumber()){
+                copyUntil=0;
+                var text=Encoding.UTF8.GetString(Convert.FromBase64String(msg[7..]));
+                if(text.Length==0||text.Contains('\0'))return;
+                Clipboard.SetText(text);
+                viewer.ClipboardAtRemoteCopy=GetClipboardSequenceNumber();
+            }
+        }catch(Exception ex) when(ex is FormatException or System.Runtime.InteropServices.ExternalException){}
+    }
+}

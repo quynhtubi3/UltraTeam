@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "shared.h"
 #include "input.h"
 #include "chat.h"
@@ -84,6 +84,13 @@ public:
                     reject("invalid-role-invitation");continue;
                 }
                 if(!ui.roleInvitations.push(std::move(*value)))reject("role-invitation-busy");
+                continue;
+            }
+            if(type=="session-tool"){
+                if(!value->contains("chatEpoch") || !value->at("chatEpoch").is_number_unsigned() ||
+                   !value->contains("signal") || !value->at("signal").is_string() ||
+                   value->at("signal").get_ref<const std::string&>().size()>8192 ||
+                   !ui.sessionTools.push(std::move(*value)))reject("invalid-session-tool");
                 continue;
             }
             if(type=="playback"){

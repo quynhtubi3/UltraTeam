@@ -112,17 +112,17 @@ internal static class TiledViewerChecks {
         }
     }
     private static void CheckHostInvitation(NativeEngine engine){
-        var prompt=new RoleInvitePrompt();
+        var prompt=new RoleInvitePrompt();var invitations=new ChatViewModel(_=>Task.CompletedTask);
         try{
-            void Emit(object message)=>prompt.Observe(engine,JsonSerializer.SerializeToElement(message),"Fixture");
+            void Emit(object message)=>prompt.Observe(engine,JsonSerializer.SerializeToElement(message),"Fixture",invitations);
             Emit(new{type="role-invited",roleEpoch=7,inviteId="fixture",expires=DateTimeOffset.UtcNow.AddSeconds(25)});
             Assert.DoesNotContain(Application.Current.Windows.OfType<Window>(),w=>w.Title.Contains("Lời mời đổi vai"));
             var hostOffer=JsonSerializer.SerializeToElement(new{type="role-invited",hostInvited=true,roleEpoch=7,inviteId="from-host",expires=DateTimeOffset.UtcNow.AddSeconds(20)});
-            prompt.Observe(engine,hostOffer,"PC-B");
+            prompt.Observe(engine,hostOffer,"PC-B",invitations);
             Assert.DoesNotContain(Application.Current.Windows.OfType<Window>(),w=>w.Title.Contains("Lời mời đổi vai"));
-            prompt.Observe(engine,hostOffer,"PC-B",viewer:true);
-            var reverse=Application.Current.Windows.OfType<Window>().Single(w=>w.Title.Contains("Lời mời đổi vai"));
-            Assert.Equal("Cho phép PC-B điều khiển máy của bạn?",((TextBlock)((StackPanel)reverse.Content).Children[0]).Text);
+            prompt.Observe(engine,hostOffer,"PC-B",invitations,viewer:true);
+            Assert.DoesNotContain(Application.Current.Windows.OfType<Window>(),w=>w.Title.Contains("Lời mời đổi vai"));
+            Assert.IsType<ChatInvitation>(Assert.Single(invitations.History));
         }finally{prompt.Close();}
     }
     private static void Pump()=>Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);

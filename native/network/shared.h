@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "../common.h"
 #include <nlohmann/json.hpp>
 #include <deque>
@@ -32,6 +32,7 @@ struct Ui {
     Queue<Decision,4> decisions;
     Queue<Json,2> displayRequests;
     std::atomic_bool playbackEnabled=false;
+    Queue<Json,8> sessionTools;
     Queue<Json,4> roleInvitations;
     void request(HWND window,const std::string& session,const std::string& viewer,bool renewableAvailable=false,bool passwordAccessAuthorized=false) {
         {std::lock_guard lock(mutex);pendingSession=session;pendingViewer=viewer;decisionSent=false;}

@@ -1,0 +1,109 @@
+using System.Text.Json;
+using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
+using ThreeTView.Support;
+
+namespace ThreeTView.Signaling;
+
+internal sealed partial class SqlDeskStore
+{
+    // Read only the request from the generated summary, never the metadata or rating.
+    internal static string HistorySubject(string subject,string detail){
+        if(!subject.EndsWith('…'))return subject;
+        const string prefix="<pre style=\"white-space:pre-wrap\">";
+        if(!detail.StartsWith(prefix,StringComparison.Ordinal))return subject;
+        int close=detail.IndexOf("</pre>",prefix.Length,StringComparison.Ordinal);
+        if(close<0)return subject;
+        string summary=System.Net.WebUtility.HtmlDecode(detail[prefix.Length..close]);
+        int start=summary.IndexOf('\n')+1;
+        int end=summary.LastIndexOf("\nThời gian hỗ trợ: ",StringComparison.Ordinal);
+        if(start==0||end<=start)return subject;
+        string full=summary[start..end].TrimEnd('\r');
+        return ShortSubject(full)==subject ? full : subject;
+    }
+
+    internal async Task<DeskView> History(Actor actor,DeskCommand request,DateTimeOffset now,CancellationToken ct)
+    {
+        var staff=actor.Staff;
+        var user=actor.Client;
+        bool detail=request.Action=="transcript";
+        if(request.Skip<0 || (staff==null && (user==null || string.IsNullOrWhiteSpace(user.AccountCode)
+            || string.IsNullOrWhiteSpace(user.CloudDatabase)||string.IsNullOrWhiteSpace(user.Account))))
+            return new(now,[],[],[],Error:"Thiếu thông tin tài khoản hoặc bản quyền.");
+        using var db=new SqlConnection(cs);
+        await db.OpenAsync(ct);
+        using var cmd=db.CreateCommand();
+        string filter;
+        if(staff!=null){
+            filter="c.UserID=@staff";
+            cmd.Parameters.AddWithValue("@staff",staff.Id);
+        }else{
+            filter=@"c.SupportClientId=@client AND c.SupportLogin=@login AND c.SupportSource=@source
+                AND c.CustomerID=(SELECT MIN(x.Id) FROM dbo.Customers x JOIN dbo.Licenses l ON l.CustomerID=x.Id
+                  WHERE x.AccountCode=@code AND l.CloudDatabaseName=@db
+                  AND (l.AccountCode IS NULL OR l.AccountCode='' OR l.AccountCode=@code)
+                  HAVING COUNT(DISTINCT x.Id)=1)";
+            cmd.Parameters.AddWithValue("@client",user!.Id);
+            cmd.Parameters.AddWithValue("@login",user.Account);
+            cmd.Parameters.AddWithValue("@source",user.Source);
+            cmd.Parameters.AddWithValue("@code",user.AccountCode!);
+            cmd.Parameters.AddWithValue("@db",user.CloudDatabase!);
+        }
+        string scope=Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { staff=staff?.Id,user?.Id,user?.Account,user?.Source,user?.AccountCode,user?.CloudDatabase })));
+        string where=" WHERE c.SupportRequestId IS NOT NULL AND c.SupportEnded IS NOT NULL AND "+filter;
+        if(detail){
+            cmd.CommandText=@"SELECT TOP 1 ISNULL(t.Transcript,N'[]') FROM dbo.CustomerComments c
+                LEFT JOIN dbo.CustomerCommentChats t ON t.CustomerCommentID=c.Id"+where+" AND c.SupportRequestId=@id ORDER BY c.Id";
+            cmd.Parameters.AddWithValue("@id",request.Id);
+            if(await cmd.ExecuteScalarAsync(ct) is not string json)
+                return new(now,[],[],[],Error:"Không tìm thấy hội thoại.");
+            return new(now,[],[],JsonSerializer.Deserialize<ChatLine[]>(json)??[],Self:staff?.Id??0,Scope:scope);
+        }
+        cmd.CommandText=@"WITH page AS (
+            SELECT c.SupportRequestId,MAX(c.SupportEnded) ended,MAX(c.SupportStars) stars
+            FROM dbo.CustomerComments c"+where+@"
+            GROUP BY c.SupportRequestId ORDER BY MAX(c.SupportEnded) DESC,c.SupportRequestId
+            OFFSET @skip ROWS FETCH NEXT 50 ROWS ONLY)
+            SELECT p.SupportRequestId,p.ended,p.stars,c.Subject,c.SupportRequester,c.SupportStaffName,c.UserID,c.SupportFinal,
+                   CASE WHEN RIGHT(c.Subject,1)=N'…' THEN CONVERT(nvarchar(max),c.Detail) END
+            FROM page p JOIN dbo.CustomerComments c ON c.SupportRequestId=p.SupportRequestId
+            ORDER BY p.ended DESC,p.SupportRequestId,c.SupportStarted,c.Id";
+        cmd.Parameters.AddWithValue("@skip",request.Skip);
+        using var reader=await cmd.ExecuteReaderAsync(ct);
+        List<ThreadSummary> rows=[];
+        while(await reader.ReadAsync(ct)){
+            var id=reader.GetGuid(0);
+            var name=reader[5].ToString()??"";
+            var staffId=reader.GetInt32(6);
+            if(rows.Count>0 && rows[^1].Id==id)
+                rows[^1]=rows[^1] with {Team=rows[^1].Team+" → "+name,FinalStaffId=reader[7] is true?staffId:rows[^1].FinalStaffId};
+            else rows.Add(new(id,HistorySubject(reader[3].ToString()??"",reader[8].ToString()??""),reader[4].ToString()??"",name,
+                reader.GetFieldValue<DateTimeOffset>(1),reader.IsDBNull(2)?null:Convert.ToInt32(reader[2]),staffId));
+        }
+        return new(now,[],[],[],History:rows.ToArray(),Scope:scope);
+    }
+
+    internal async Task<List<Agent>> Reports(int self,int parent,CancellationToken ct)
+    {
+        using var db=new SqlConnection(cs);
+        await db.OpenAsync(ct);
+        using var cmd=db.CreateCommand();
+        cmd.CommandText=@"WITH tree AS (
+            SELECT UserID,CAST('/'+CAST(UserID AS varchar(12))+'/' AS varchar(max)) trail
+            FROM dbo.Users WHERE UserID=@self AND IsBanned=0
+            UNION ALL SELECT u.UserID,t.trail+CAST(u.UserID AS varchar(12))+'/'
+            FROM dbo.Users u JOIN tree t ON u.Parent=t.UserID
+            WHERE u.IsBanned=0 AND CHARINDEX('/'+CAST(u.UserID AS varchar(12))+'/',t.trail)=0)
+            SELECT u.UserID,COALESCE(NULLIF(u.Fullname,''),u.Username)
+            FROM tree t JOIN dbo.Users u ON u.Parent=t.UserID
+            WHERE t.UserID=@parent AND u.IsBanned=0
+            AND CHARINDEX('/'+CAST(u.UserID AS varchar(12))+'/',t.trail)=0 ORDER BY 2";
+        cmd.Parameters.AddWithValue("@self",self);
+        cmd.Parameters.AddWithValue("@parent",parent==0?self:parent);
+        using var r=await cmd.ExecuteReaderAsync(ct);
+        List<Agent> result=[];
+        while(await r.ReadAsync(ct))result.Add(new(r.GetInt32(0),r.GetString(1),0,0,null,null,0));
+        return result;
+    }
+}

@@ -66,7 +66,7 @@
     <Button.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.35" Color="#40000000"/></Button.Effect>
    </Button>
   </Grid>
-  <Border Grid.Row="3" Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" MinHeight="34" Margin="0,4,0,2">
+  <Border x:Name="ComposerBox" Grid.Row="3" Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" MinHeight="34" Margin="0,4,0,2">
    <Grid Margin="2">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Button x:Name="AttachButton" Content="&#xE723;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="16" Style="{StaticResource ChatCircleButton}" Background="{DynamicResource Panel}" Foreground="{DynamicResource Accent}" BorderBrush="{DynamicResource Line}" Click="AttachClick" IsEnabled="{Binding Files.CanSend}" ToolTip="{DynamicResource Ui44}" AutomationProperties.Name="{DynamicResource Ui45}" AutomationProperties.AutomationId="AttachFile"/>

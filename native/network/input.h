@@ -285,7 +285,7 @@ public:
     // permitted is evaluated while holding the input mutex and must not call
     // back into RemoteInput. Authoritative disable() remains available for
     // owned key/button cleanup, independent of packet authorization/rate limits.
-    bool apply(const Json& value,int64_t rateTimeMs=InputGate::clockMs(),const std::function<bool()>& permitted={},std::optional<uint64_t> expectedGeneration={}) {
+    bool apply(const Json& value,int64_t rateTimeMs=InputGate::clockMs(),const std::function<bool()>& permitted={},std::optional<uint64_t> expectedGeneration={},bool* copied=nullptr) {
         auto event=parseInput(value);if(!event){++dropped;return false;}
         std::lock_guard lock(mutex_);
         if((expectedGeneration && (!*expectedGeneration || *expectedGeneration!=generation_.load(std::memory_order_relaxed))) ||
@@ -313,7 +313,10 @@ public:
         if((!enabled_ && !ownedRelease) || (!ownedRelease && (event->kind==InputEvent::Kind::Key?!keyGate_.allow(rateTimeMs):!mouseGate_.allow(rateTimeMs)))){++dropped;return false;}
         bool ok=true;
         if(event->kind==InputEvent::Kind::Key) {
+            const bool copy=copied && event->down && event->vk=='C' && keys_.size()==1 &&
+                (keys_.contains(VK_CONTROL)||keys_.contains(VK_LCONTROL)||keys_.contains(VK_RCONTROL));
             ok=injector_.key(static_cast<WORD>(event->vk),event->down);
+            if(ok && copy)*copied=true;
             if(ok){if(event->down)keys_.insert(static_cast<WORD>(event->vk));else keys_.erase(static_cast<WORD>(event->vk));}
             else if(ownedKeyUp)++releaseFailures;
         } else {

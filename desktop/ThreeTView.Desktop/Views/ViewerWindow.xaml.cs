@@ -664,7 +664,8 @@ public partial class ViewerWindow:Window {
             if(!closing)MessageBox.Show(this,"Không gửi được tệp đã chọn.","3TViewer");
         }finally{confirmingFiles=false;}
     }
-    private void CancelPaste(){filePaste=null;pendingPaste=null;pasteGeneration++;}
+    private string? directPaste;
+    private void CancelPaste(){directPaste=null;filePaste=null;pendingPaste=null;pasteGeneration++;}
     private void PreparePaste(RemoteSession session){
         CancelPaste();
         if(!session.HasInputFocus || !session.CanTypeText || !LocalConsentInput.IsLocalGesture())return;
@@ -689,6 +690,17 @@ public partial class ViewerWindow:Window {
         var files=filePaste;filePaste=null;
         var generation=pasteGeneration;
         if(Environment.TickCount64-paste.Started>3000)return;
+        if(directPaste is {} text){
+            directPaste=null;
+            var target=paste.Target;
+            if(!await target.Chat.Tools.PasteAsync(text) || generation!=pasteGeneration || selectedSession!=target ||
+               !IsActive || retired || closing || !target.HasInputFocus || Keyboard.Modifiers!=ModifierKeys.None)return;
+            target.SendKey(0xA2,true);
+            target.SendKey(0x56,true);
+            target.SendKey(0x56,false);
+            target.SendKey(0xA2,false);
+            return;
+        }
         if(files is {} batch){
             // Finish routing Ctrl-up before opening a modal confirmation window.
             await Dispatcher.Yield(DispatcherPriority.Background);
@@ -725,13 +737,25 @@ public partial class ViewerWindow:Window {
         var session=selectedSession;
         if(retired || closing || !IsActive || WindowState==WindowState.Minimized || LocalTextInput(e) || session?.CanControl!=true)return;
         if(down && !e.IsRepeat && session.HasInputFocus && (key is Key.C or Key.X) && Keyboard.Modifiers==ModifierKeys.Control)
+        {
             session.ClipboardAtRemoteCopy=GetClipboardSequenceNumber();
+            if(key==Key.C && LocalConsentInput.IsLocalGesture())session.Chat.Tools.ExpectCopy();
+        }
         if(down && !e.IsRepeat && key==Key.V && Keyboard.Modifiers==ModifierKeys.Control &&
            LocalTextPaste.UseLocal(session.ClipboardAtRemoteCopy,GetClipboardSequenceNumber(),LocalConsentInput.IsLocalGesture())){
             CancelPaste();
             var generation=pasteGeneration;
             try{
                 var data=Clipboard.GetDataObject();
+                if(session.HasInputFocus && session.Chat.Tools.DirectPaste && data!=null &&
+                   !data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.UnicodeText) is string text && text.Length>0){
+                    e.Handled=true;pasteKeyHeld=true;
+                    if(generation!=pasteGeneration || session!=selectedSession || !session.HasInputFocus)return;
+                    directPaste=text;
+                    pendingPaste=(session,[],Environment.TickCount64);
+                    _=ExpirePaste(generation);
+                    return;
+                }
                 var content=DirectFiles.ReadPaste(data,session.HasInputFocus && session.CanTypeText);
                 if(content is {} local){
                     e.Handled=true;pasteKeyHeld=true;

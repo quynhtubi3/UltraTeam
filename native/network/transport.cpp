@@ -181,7 +181,47 @@ struct Peer {
     std::shared_ptr<rtc::Track> track;
     std::shared_ptr<rtc::DataChannel> diagnostics,input,chat;
     std::shared_ptr<FileChannel> fileChannel;
-    std::unique_ptr<SystemAudio> audio;
+    std::unique_ptr<SystemAudio> audio,micSend,micReceive;
+    std::shared_ptr<rtc::DataChannel> tools;
+    std::shared_ptr<Queue<std::string,12>> incomingTools=std::make_shared<Queue<std::string,12>>();
+    std::string localGrant,remoteGrant;
+    int64_t listeningUntil=0,nextListen=0;
+    bool talking=false,toolsReady=false;
+    int64_t nextHello=0;
+    void updateTools(bool ready,bool selected,int64_t now,int64_t until){
+        const auto epoch=state->chatEpoch.load();
+        if(!tools || !audio || !micSend || !micReceive)return;
+        auto emit=[&](const std::string& signal){publishDesktop({{"type","session-tool"},{"signal",signal},{"chatEpoch",epoch}});};
+        if(!ready || !epoch || !tools->isOpen()){
+            if(toolsReady)emit("closed");
+            toolsReady=false;localGrant.clear();remoteGrant.clear();listeningUntil=0;incomingTools->clear();
+        }else{
+            if(!toolsReady && now>=nextHello){tools->send(std::string("hello"));nextHello=now+1000000;}
+            if(auto command=ui.sessionTools.pop();command && command->at("chatEpoch")==epoch){
+                auto signal=command->at("signal").get<std::string>();
+                if(signal=="off"){localGrant.clear();remoteGrant.clear();}
+                if(signal.size()==35 && signal.substr(0,3)=="on:")localGrant=signal.substr(3);
+                tools->send(signal);
+            }
+            if(auto msg=incomingTools->pop()){
+                if(*msg=="hello")tools->send(std::string("ready"));
+                else if(*msg=="ready" && !toolsReady){toolsReady=true;emit("ready");}
+                else if(*msg=="listen" && host)listeningUntil=now+650000;
+                else if(*msg=="pause" && host)listeningUntil=0;
+                else if(*msg=="off"){localGrant.clear();remoteGrant.clear();emit(*msg);}
+                else if(msg->size()==35 && msg->substr(0,3)=="on:")remoteGrant=msg->substr(3);
+                else if(msg->substr(0,4)=="ask:" || msg->substr(0,5)=="clip:")emit(*msg);
+            }
+            if(!host && !localGrant.empty() && (now>=nextListen || (!selected && talking))){
+                tools->send(std::string(selected?"listen":"pause"));nextListen=now+200000;
+            }
+        }
+        bool enabled=ready && !localGrant.empty() && localGrant==remoteGrant && (host?now<listeningUntil:selected);
+        audio->tick(now,until,enabled);
+        micSend->tick(now,until,enabled);
+        micReceive->tick(now,until,enabled);
+        if(talking!=enabled){talking=enabled;emit(enabled?"live":"quiet");}
+    }
     std::shared_ptr<rtc::DataChannel> cursor;
     std::shared_ptr<Impairment> impairment;
     std::mutex channelMutex;
@@ -268,6 +308,14 @@ struct Peer {
                 audio=std::make_unique<SystemAudio>(*pc,host,[s=state,&signaling]{
                     return signaling.open && !s->closing && !s->failed && !s->closed && s->inputAuthorized && microseconds()<s->inputExpiresUs.load();
                 });
+                if(approval.value("chatAllowed",false)){
+                    auto live=[s=state,&signaling]{return signaling.open && !s->closing && !s->failed && !s->closed && s->inputAuthorized && microseconds()<s->inputExpiresUs.load();};
+                    micSend=std::make_unique<SystemAudio>(*pc,true,live,host?14:16);
+                    micReceive=std::make_unique<SystemAudio>(*pc,false,live,host?16:14);
+                    rtc::DataChannelInit aux;aux.negotiated=true;aux.id=uint16_t{12};
+                    tools=pc->createDataChannel("3tviewer.session-tools.v1",aux);
+                    tools->onMessage(nullptr,[q=incomingTools](rtc::string msg){if(msg.size()<=8192)q->push(std::move(msg));});
+                }
             }catch(const std::exception&){audio.reset();}
         }
         rtc::DataChannelInit diagnosticInit;diagnosticInit.negotiated=true;diagnosticInit.id=uint16_t{0};
@@ -332,7 +380,16 @@ struct Peer {
                 }
                 if(microseconds()>=s->inputExpiresUs.load()){release(&value);return;}
                 auto failures=remoteInput.releaseFailures.load();
+                bool copied=false;
+                DWORD owner=0,sequence=0;
+                if(event->kind==InputEvent::Kind::Key && event->down && event->vk=='C'){
+                    GetWindowThreadProcessId(GetForegroundWindow(),&owner);
+                    sequence=GetClipboardSequenceNumber();
+                }
                 if(!remoteInput.apply(value,InputGate::clockMs(),scoped,nativeGeneration))++s->droppedInput;
+                else if(copied && owner && sequence && scoped() && s->chatEpoch.load())
+                    publishDesktop({{"type","session-tool"},{"signal","remote-copy"},{"chatEpoch",s->chatEpoch.load()},
+                        {"sequence",sequence},{"owner",owner}});
                 if(remoteInput.releaseFailures.load()!=failures)s->failed=true;
             });
         }
@@ -400,7 +457,7 @@ struct Peer {
         if(state->controlHandoff){auto wire=value;if(!state->controlScope.stamp(wire))return false;input->send(wire.dump());}
         else input->send(value.dump());return true;
     }catch(const std::exception&){return false;}}
-    ~Peer(){audio.reset();state->closing=true;state->chatEpoch=0;state->fileVerified=false;chatBridge.close();fileBridge.detach(state->fileEpoch.load());if(impairment)impairment->stop();if(track){track->resetCallbacks();track->close();} {std::lock_guard lock(channelMutex);if(diagnostics){diagnostics->resetCallbacks();diagnostics->close();}if(input){input->resetCallbacks();input->close();}if(chat){chat->resetCallbacks();chat->close();}if(fileChannel&&fileChannel->channel){fileChannel->channel->resetCallbacks();fileChannel->channel->close();}if(cursor){cursor->resetCallbacks();cursor->close();}}pc->resetCallbacks();pc->close();}
+    ~Peer(){micSend.reset();micReceive.reset();audio.reset();state->closing=true;state->chatEpoch=0;state->fileVerified=false;chatBridge.close();fileBridge.detach(state->fileEpoch.load());if(impairment)impairment->stop();if(track){track->resetCallbacks();track->close();} {std::lock_guard lock(channelMutex);if(diagnostics){diagnostics->resetCallbacks();diagnostics->close();}if(input){input->resetCallbacks();input->close();}if(chat){chat->resetCallbacks();chat->close();}if(fileChannel&&fileChannel->channel){fileChannel->channel->resetCallbacks();fileChannel->channel->close();}if(cursor){cursor->resetCallbacks();cursor->close();}}pc->resetCallbacks();pc->close();}
 };
 }
 void runAttempt(HWND window,const Json& config,Options requested,std::atomic_bool& stop,SessionRun& session,ResourceAudit& audit) {
@@ -1085,9 +1142,9 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 if(!host){peer->track->requestKeyframe();peer->track->requestBitrate(receiverBitrate.target());}
             }
             if(verified) {
-                if(peer->audio && permission=="view-control" && !peerBrokenSince && s->inputAuthorized && signaling.open){
-                    try{peer->audio->tick(now,authorizationUntil,host || ui.playbackEnabled.load());}catch(const std::exception&){peer->audio.reset();}
-                }
+                try{peer->updateTools(chatReady && permission=="view-control" && !peerBrokenSince && s->inputAuthorized && signaling.open &&
+                    !s->chatFailed && peer->chat && peer->chat->isOpen() && now<authorizationUntil,ui.playbackEnabled.load(),now,authorizationUntil);}
+                catch(const std::exception&){peer->micSend.reset();peer->micReceive.reset();peer->audio.reset();}
                 // Capability is exchanged only on this authenticated peer. Old
                 // engines never advertise it and cannot receive text commits.
                 if(host && permission=="view-control" && now-s->textCapabilityAt>1000000){peer->diagnostic({{"type","input-text-capability"},{"version",1}});s->textCapabilityAt=now;}

@@ -46,6 +46,10 @@ public partial class ChatPanel:UserControl {
     private void CancelScroll(){++generation;pending?.Abort();pending=null;scrollScheduled=false;}
     private void Unsubscribe(){CancelScroll();if(subscribed is not null){subscribed.ActivelyViewed=false;subscribed.PropertyChanged-=ChatChanged;subscribed.History.CollectionChanged-=MessagesChanged;}subscribed=null;if(panelWindow is not null){panelWindow.Activated-=WindowActivityChanged;panelWindow.Deactivated-=WindowActivityChanged;panelWindow=null;}HookFiles(null);if(scroll is not null)scroll.ScrollChanged-=Scrolled;scroll=null;}
     private static ScrollViewer? FindScroll(DependencyObject root){if(root is ScrollViewer viewer)return viewer;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);++i){var found=FindScroll(VisualTreeHelper.GetChild(root,i));if(found is not null)return found;}return null;}
+#if SUPPORT_SDK
+    internal bool ShowingLatest=>IsVisible && IsLoaded && ActualHeight>0 && followTail && AtBottom &&
+        !scrollScheduled && panelWindow is {IsActive:true,WindowState:not WindowState.Minimized};
+#endif
     private bool AtBottom=>scroll is null||scroll.ScrollableHeight-scroll.VerticalOffset<=2;
     private static bool InScrollBar(DependencyObject? source){while(source is not null){if(source is System.Windows.Controls.Primitives.ScrollBar)return true;source=source is Visual?VisualTreeHelper.GetParent(source):LogicalTreeHelper.GetParent(source);}return false;}
     private void ChatChanged(object? sender,PropertyChangedEventArgs e){

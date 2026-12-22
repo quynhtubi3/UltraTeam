@@ -30,6 +30,13 @@ public partial class SharingWindow:Window {
     private DockPreferences preferences;
     private double expandedWidth=DefaultExpandedWidth;
     private double expandedHeight=380;
+#if SUPPORT_SDK
+    internal void UseSupportLayout()
+    {
+        expandedHeight=500;
+        ResizeGrip.Visibility=Visibility.Collapsed;
+    }
+#endif
     private readonly ChatDockDrag headerDrag=new();private bool dragged,saveDrag;
     private System.Windows.Forms.NotifyIcon? trayIcon;
     private System.Drawing.Icon? trayImage;

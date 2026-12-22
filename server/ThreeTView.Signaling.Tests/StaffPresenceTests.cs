@@ -113,9 +113,9 @@ public class StaffPresenceTests
                 return view;
             }
             var request=Assert.Single((await Call(user,new("create",Text:"Tư vấn",Machine:"PC"))).Jobs);
-            Assert.Equal(42,request.StaffId);
+            Assert.Equal(0,request.StaffId);
             Assert.Equal("EZ01 / Mai",Assert.Single((await Call(staff,new("sync"))).Jobs).Account);
-            await Call(staff,new("accept",request.Id));
+            Assert.Equal(42,Assert.Single((await Call(staff,new("accept",request.Id))).Jobs).StaffId);
             await Call(user,new("chat",request.Id,Text:"Xin chào"));
             Assert.Equal("Xin chào",Assert.Single((await Call(staff,new("sync"))).Lines).Text);
             await Call(staff,new("end",request.Id));

@@ -6,61 +6,121 @@ using ThreeTView.Support;
 
 namespace ThreeTView.Signaling;
 
-public sealed record Customer(string Id,string Account,string Name,long Until);
+public sealed record Customer(string Id,string Account,string Name,long Until,string Source="3TCloud",string? AccountCode=null,string? CloudDatabase=null);
 public sealed record Actor(StaffIdentity? Staff,Customer? Client,string Address,string Session="");
 
-public sealed class SupportDesk(IDeskStore store,TimeProvider clock)
+public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avatarRoot=null)
 {
+    private readonly Dictionary<int,string?> avatars=[];
+    private string? Avatar(int id){
+        if(avatars.TryGetValue(id,out var image))return image;
+        if(avatarRoot!=null && File.Exists(Path.Combine(avatarRoot,id+".jpg")))image=Convert.ToBase64String(File.ReadAllBytes(Path.Combine(avatarRoot,id+".jpg")));
+        return avatars[id]=image;
+    }
     private readonly SemaphoreSlim gate=new(1,1);
     private Dictionary<Guid,Job>? jobs;
+    private readonly Dictionary<Guid,MediaOffer> media=[];
     private readonly Dictionary<Guid,List<ChatLine>> chats=[];
-    private readonly Dictionary<Guid,(string Key,string Nonce,string? Box,DateTimeOffset Expires,string Owner)> shares=[];
-    private readonly Dictionary<int,DateTimeOffset> last=[];
+    // Position 1 is the request, followed by the full transcript, not the 200-line window.
+    private readonly Dictionary<Guid,(int Customer,int Staff)> seen=[];
+    private readonly Dictionary<Guid,(string Key,string Nonce,string? Box,DateTimeOffset Expires,string Owner,string Sender)> shares=[];
     private readonly Dictionary<int,List<Review>> reviews=[];
+    private long ratingRevision;
 
     private void Index(Job job)
     {
-        if(job.Ended is {} end && !job.Cancelled && end>last.GetValueOrDefault(job.StaffId)) last[job.StaffId]=end;
         if(job.Stars is {} stars && job.Rated is {} date)
         {
             if(!reviews.TryGetValue(job.StaffId,out var list)) reviews[job.StaffId]=list=[];
             list.Add(new(stars,job.Comment,date));
+            ratingRevision++;
         }
     }
 
     public async Task<DeskView> Execute(Actor who,StaffIdentity[] online,DeskCommand c,CancellationToken token)
     {
+        if(c.Action is "history" or "transcript" or "reports")
+        {
+            var time=clock.GetUtcNow();
+            DeskView Fail(string error)=>new(time,[],[],[],Error:error);
+            if(store is not SqlDeskStore sql || (who.Staff==null && who.Client==null))
+                return Fail("Lịch sử chưa khả dụng.");
+            try
+            {
+                if(c.Action!="reports"){
+                    var page=await sql.History(who,c,time,token);
+                    if(who.Client==null || page.History is not {Length:>0} history)return page;
+                    // Only send a photo once per staff member on this authorized page.
+                    await gate.WaitAsync(token);
+                    try{
+                        return page with {Agents=history.Select(r=>r.FinalStaffId).Where(id=>id>0).Distinct()
+                            .Select(id=>new Agent(id,"",0,0,null,null,0,Avatar(id))).ToArray()};
+                    }finally{gate.Release();}
+                }
+                if(who.Staff==null)return Fail("Không có quyền truy cập.");
+                var people=await sql.Reports(who.Staff.Id,c.StaffId,token);
+                await gate.WaitAsync(token);
+                try
+                {
+                    return new(time,people.Select(p=>{
+                        var scores=reviews.GetValueOrDefault(p.Id);
+                        return p with {Avatar=Avatar(p.Id),Votes=scores?.Count??0,Average=scores?.Average(r=>r.Stars)??0};
+                    }).ToArray(),[],[]);
+                }
+                finally{gate.Release();}
+            }
+            catch(Exception e) when(e is Microsoft.Data.SqlClient.SqlException or JsonException or InvalidDataException)
+            {return Fail("Không tải được dữ liệu trò chuyện.");}
+        }
         await gate.WaitAsync(token);
         try
         {
             if(jobs==null)
             {
                 jobs=(await store.Load(token)).ToDictionary(j=>j.Id);
-                foreach(var item in jobs.Values) Index(item);
+                foreach(var item in jobs.Values){Index(item);if(item.Ended==null && item.Transcript!=null)chats[item.Id]=item.Transcript.TakeLast(200).ToList();}
             }
             var now=clock.GetUtcNow();
             DeskView Error(string message)=>new(now,[],[],[],Error:message);
             if(who.Staff==null && who.Client==null) return Error("Phiên không hợp lệ.");
+            if(c.Action=="avatar" && who.Staff is {} owner && avatarRoot!=null){
+                if(c.Text==null||c.Text.Length>24000)return Error("Ảnh quá lớn.");
+                byte[] photo;
+                try{photo=Convert.FromBase64String(c.Text);}catch(FormatException){return Error("Ảnh không hợp lệ.");}
+                if(photo.Length<4||photo[0]!=255||photo[1]!=216||photo[^2]!=255||photo[^1]!=217)return Error("Ảnh không hợp lệ.");
+                Directory.CreateDirectory(avatarRoot);
+                var path=Path.Combine(avatarRoot,owner.Id+".jpg");
+                await File.WriteAllBytesAsync(path+".tmp",photo,token);
+                File.Move(path+".tmp",path,true);avatars[owner.Id]=c.Text;
+                return new(now,[],[],[]);
+            }
             if(c.Text==null || c.Machine==null || c.Nonce==null || c.Text.Length>2000 || c.Machine.Length>128 || c.Nonce.Length>64)
                 return Error("Dữ liệu quá dài.");
             var staff=who.Staff;
-            bool Mine(Job job)=>staff!=null ? job.StaffId==staff.Id : job.CustomerId==who.Client!.Id;
+            static bool SharedWaiting(Job j)=>j.Automatic && j.Started==null && j.Ended==null;
+            static bool Eligible(Job j,int id)=>SharedWaiting(j)
+                ? j.Declines?.Any(d=>d.StaffId==id)!=true
+                : j.StaffId==id || j.Members?.Any(m=>m.Id==id)==true;
+            bool Mine(Job job)=>staff!=null ? Eligible(job,staff.Id) : job.CustomerId==who.Client!.Id;
             async Task Save(Job value)
             {
                 await store.Save(value,token);
-                jobs[value.Id]=value;
+                if(value.Ended!=null && store is SqlDeskStore sql && sql.AwaitingLicense(value.Id)){
+                    jobs.Remove(value.Id);
+                    return;
+                }
+                jobs[value.Id]=store is SqlDeskStore && value.Ended!=null?value with {Transcript=null}:value;
                 Index(value);
             }
             var current=jobs.Values.Where(j=>j.Ended==null).ToArray();
             Agent[] Agents()=>online.Select(a=>{
-                var active=current.FirstOrDefault(j=>j.StaffId==a.Id && j.Started!=null);
+                var active=current.FirstOrDefault(j=>Eligible(j,a.Id) && j.Started!=null);
                 var ratings=reviews.GetValueOrDefault(a.Id);
                 return new Agent(a.Id,a.Name,ratings?.Average(r=>r.Stars)??0,ratings?.Count??0,
-                    staff?.Admin==true && active!=null ? active.Requester+" · "+active.Account:null,active?.Started,
-                    current.Count(j=>j.StaffId==a.Id && j.Started==null));
+                    staff?.Admin==true && active!=null ? active.Requester+" · "+active.Account:null,active?.Members?.FirstOrDefault(m=>m.Id==a.Id)?.Joined??active?.Started,
+                    current.Count(j=>!j.Automatic && j.StaffId==a.Id && j.Started==null),Avatar(a.Id));
             }).ToArray();
-            Agent? Pick()=>Agents().OrderBy(a=>a.Started!=null)
-                .ThenBy(a=>a.Started??last.GetValueOrDefault(a.Id)).ThenBy(a=>a.Waiting).ThenBy(a=>a.Id).FirstOrDefault();
+
             if(c.Action=="admin")
                 return staff?.Admin==true ? new(now,Agents(),[],[]) : Error("Không có quyền quản trị.");
             if(c.Action=="reviews")
@@ -68,59 +128,132 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock)
                 var values=reviews.GetValueOrDefault(c.StaffId)??[];
                 return new(now,[],[],[],values.OrderByDescending(r=>r.Date).Take(500).ToArray());
             }
+            foreach(var id in media.Where(x=>x.Value.Until<=now).Select(x=>x.Key).ToArray()){
+                if(media[id].Challenge!=null)shares.Remove(id);
+                media.Remove(id);
+            }
             foreach(var id in shares.Where(x=>x.Value.Expires<=now).Select(x=>x.Key).ToArray()) shares.Remove(id);
             if(c.Action=="create" && who.Client is {} customer)
             {
                 if(string.IsNullOrWhiteSpace(c.Text)) return Error("Hãy nhập nội dung cần hỗ trợ.");
                 if(current.Any(j=>Mine(j))) return Error("Bạn đang có yêu cầu chưa kết thúc.");
-                var agent=c.StaffId==0 ? Pick():Agents().FirstOrDefault(a=>a.Id==c.StaffId);
-                if(agent==null) return Error("Nhân viên chưa trực tuyến. Vui lòng chọn lại.");
+                bool shared=c.StaffId==0;
+                var agent=shared?null:online.FirstOrDefault(a=>a.Id==c.StaffId);
+                if(online.Length==0 || (!shared && agent==null))return Error("Nhân viên chưa trực tuyến. Vui lòng chọn lại.");
                 await Save(new(Guid.NewGuid(),customer.Id,customer.Account,customer.Name,c.Text.Trim(),c.Machine,who.Address,
-                    agent.Id,agent.Name,c.StaffId==0,now));
+                    c.StaffId,agent?.Name??"hỗ trợ viên",shared,now,Source:customer.Source=="3TSoft"?"3TSoft":"3TCloud",
+                    AccountCode:customer.AccountCode?.Trim()??"",CloudDatabase:customer.CloudDatabase?.Trim()??""));
             }
             else if(c.Action is not ("sync" or "admin"))
             {
-                if(!jobs.TryGetValue(c.Id,out var job)||!Mine(job)) return Error("Yêu cầu không thuộc phiên này.");
-                if(c.Action=="rate" && staff==null && job.Ended!=null && job.Started!=null && job.Stars==null &&
-                    c.Stars is >=1 and <=5 && c.Text.Length<=1000)
-                    await Save(job with {Stars=c.Stars,Comment=c.Text.Trim(),Rated=now});
+                if(!jobs.TryGetValue(c.Id,out var job)||(!Mine(job)&&!(staff!=null&&job.Invite==staff.Id&&c.Action is "accept" or "decline")))
+                    return Error(staff!=null && c.Action is "accept" or "decline"
+                        ?"Yêu cầu không còn trong hàng chờ của bạn.":"Yêu cầu không thuộc phiên này.");
+                if(c.Action=="rate")
+                {
+                    if(staff!=null || job.Ended==null || job.Started==null || job.Cancelled ||
+                        c.Stars is <1 or >5 || c.Text.Length>1000)
+                        return Error("Không thể đánh giá phiên này.");
+                    var comment=c.Text.Trim();
+                    // A reply can get lost after commit. A retry must never add a second vote.
+                    if(job.Stars!=null){
+                        if(job.Stars!=c.Stars || job.Comment!=comment)return Error("Phiên đã có đánh giá khác.");
+                    }else{
+                        try{await Save(job with {Stars=c.Stars,Comment=comment,Rated=now});}
+                        catch(Microsoft.Data.SqlClient.SqlException ex){
+                            return Error($"Không thể lưu đánh giá (SQL {ex.Number}). Vui lòng thử lại.");
+                        }
+                        catch(InvalidOperationException){
+                            return Error("Chưa xác nhận được bản ghi đánh giá của phiên này.");
+                        }
+                        if(!jobs.ContainsKey(job.Id))return Error("Phiên đang chờ đối soát bản quyền.");
+                    }
+                }
                 else if(job.Ended!=null) return Error("Yêu cầu đã kết thúc.");
+                else if(c.Action=="transfer" && staff!=null && job.Started!=null){
+                    if(job.Members?.Length>=4||Eligible(job,c.StaffId)||!online.Any(a=>a.Id==c.StaffId)||
+                        current.Any(j=>j.Started!=null&&Eligible(j,c.StaffId)))return Error("Nhân viên không sẵn sàng hoặc nhóm đã đủ 4 người.");
+                    if(job.Invite!=0 && online.Any(a=>a.Id==job.Invite))return Error("Đang chờ phản hồi lời mời trước.");
+                    await Save(job with {Invite=c.StaffId,Inviter=staff.Id});
+                }
+                else if(staff!=null && job.Invite==staff.Id && job.Started!=null && c.Action is "accept" or "decline"){
+                    if(c.Action=="decline")await Save(job with {Invite=0,Inviter=0});
+                    else{
+                        var next=online.FirstOrDefault(a=>a.Id==staff.Id);
+                        if(next==null||current.Any(j=>Mine(j)&&j.Started!=null))return Error("Nhân viên đang bận.");
+                        var members=job.Members??[new Member(job.StaffId,job.StaffName,job.Started.Value)];
+                        var from=members.First(m=>m.Id==job.Inviter);
+                        await Save(job with {Invite=0,Inviter=0,StaffId=next.Id,StaffName=next.Name,
+                            Members=[..members,new Member(next.Id,next.Name,now,from.Name)]});
+                        if(media.Remove(job.Id,out var oldOffer)&&oldOffer.Challenge!=null)shares.Remove(job.Id);
+                    }
+                }
+                else if(c.Action=="decline")
+                {
+                    if(staff==null || job.Started!=null) return Error("Chỉ có thể từ chối yêu cầu đang chờ.");
+                    var reason=c.Text.Trim();
+                    if(reason.Length is 0 or >1000) return Error("Vui lòng nhập lý do từ chối từ 1 đến 1000 ký tự.");
+                    string note="Từ chối hỗ trợ với lý do: "+reason;
+                    if(SharedWaiting(job))
+                    {
+                        // Dismiss only this staff member's copy, keeping the original request open.
+                        await Save(job with {StaffId=0,StaffName="hỗ trợ viên",
+                            Declines=[..job.Declines??[],new StaffDecline(staff.Id,now,note)]});
+                    }
+                    else await Save(job with {Ended=now,Cancelled=true,OriginalContent=job.Content,Content=note});
+                }
                 else if(c.Action=="accept" && staff!=null && job.Started==null)
                 {
                     if(current.Any(j=>Mine(j)&&j.Started!=null)) return Error("Hãy kết thúc phiên hiện tại trước.");
-                    await Save(job with {Started=now});
+                    var assignee=online.FirstOrDefault(a=>a.Id==staff.Id);
+                    if(assignee==null)return Error("Phiên nhân viên không còn trực tuyến.");
+                    await Save(job with {Started=now,StaffId=staff.Id,StaffName=assignee.Name,Members=[new Member(staff.Id,assignee.Name,now)]});
                 }
                 else if(c.Action=="end" && (job.Started!=null || staff==null))
                 {
-                    await Save(job with {Ended=now,Cancelled=job.Started==null});
-                    chats.Remove(job.Id); shares.Remove(job.Id);
+                    await Save(job with {Ended=now,Invite=0,Inviter=0,Cancelled=job.Started==null});
+                    media.Remove(job.Id);chats.Remove(job.Id); shares.Remove(job.Id);seen.Remove(job.Id);
                 }
                 else if(job.Started==null) return Error("Chưa tiếp nhận yêu cầu.");
                 else if(c.Action=="chat" && !string.IsNullOrWhiteSpace(c.Text))
                 {
                     if(!chats.TryGetValue(job.Id,out var lines)) chats[job.Id]=lines=[];
-                    lines.Add(new(staff!=null,c.Text.Trim(),now));
+                    var line=new ChatLine(staff!=null,c.Text.Trim(),now,staff?.Id??0,staff?.Name??job.Requester);
+                    await Save(job with {Transcript=[..job.Transcript??[],line]});
+                    lines.Add(line);
                     if(lines.Count>200) lines.RemoveAt(0);
                 }
-                else if(c.Action=="share" && staff!=null && c.Text.Length>0 && c.Nonce.Length==32 && !shares.ContainsKey(job.Id))
-                    shares[job.Id]=(c.Text,c.Nonce,null,now.AddSeconds(90),who.Session);
+                else if(c.Action=="media" && staff==null && c.OfferId!=Guid.Empty && c.StaffId==job.StaffId &&
+                        !shares.ContainsKey(job.Id) && !media.ContainsKey(job.Id)){
+                    media[job.Id]=new(c.OfferId,job.StaffId,c.WithAudio,now.AddSeconds(90));
+                }
+                else if(c.Action=="cancel-media" && media.TryGetValue(job.Id,out var pending) && pending.Token==c.OfferId &&
+                        (staff==null||staff.Id==pending.StaffId)){
+                    media.Remove(job.Id);
+                    if(pending.Challenge!=null)shares.Remove(job.Id);
+                }
+                else if(c.Action=="share" && staff!=null && c.Text.Length>0 && c.Nonce.Length==32 && !shares.ContainsKey(job.Id)){
+                    if(c.OfferId!=Guid.Empty){
+                        if(!media.TryGetValue(job.Id,out var offer)||offer.Token!=c.OfferId||offer.StaffId!=staff.Id||
+                           job.StaffId!=staff.Id||offer.Challenge!=null)return Error("Lời mời không còn hiệu lực.");
+                        media[job.Id]=offer with {Challenge=c.Nonce};
+                    }else if(media.ContainsKey(job.Id))return Error("Vui lòng trả lời lời mời trong chat.");
+                    shares[job.Id]=(c.Text,c.Nonce,null,now.AddSeconds(90),who.Session,staff.Name);
+                }
                 else if(c.Action=="answer" && staff==null && shares.TryGetValue(job.Id,out var q) && q.Nonce==c.Nonce && q.Box==null)
                 {
+                    media.Remove(job.Id);
                     if(c.Text.Length==0) shares.Remove(job.Id);
-                    else shares[job.Id]=(q.Key,q.Nonce,c.Text,now.AddSeconds(20),q.Owner);
+                    else shares[job.Id]=(q.Key,q.Nonce,c.Text,now.AddSeconds(20),q.Owner,q.Sender);
                 }
                 else return Error("Thao tác không còn phù hợp với phiên.");
             }
             current=jobs.Values.Where(j=>j.Ended==null).ToArray();
-            // Redistribute only automatic jobs that have not been accepted.
-            foreach(var stale in current.Where(j=>j.Automatic && j.Started==null && !online.Any(a=>a.Id==j.StaffId)).ToArray())
-            {
-                var replacement=Pick();
-                if(replacement==null) break;
-                await Save(stale with {StaffId=replacement.Id,StaffName=replacement.Name});
-                current=jobs.Values.Where(j=>j.Ended==null).ToArray();
-            }
-            var mine=current.Where(Mine).OrderBy(j=>j.Requested).ToList();
+            var mine=current.Where(Mine).OrderBy(j=>j.Automatic).ThenBy(j=>j.Requested).ToList();
+            // Only signal the outcome to the requesting customer, never the staff's internal notes.
+            if(staff==null && mine.Count==0 && c.Action=="sync" && jobs.TryGetValue(c.Id,out var previous)
+                && Mine(previous) && previous.Cancelled && previous.OriginalContent!=null)
+                return new(now,Agents(),[],[],Declined:true);
             if(staff==null && mine.Count==0)
             {
                 var recent=jobs.Values.Where(j=>Mine(j)&&j.Started!=null&&j.Ended!=null&&j.Stars==null).MaxBy(j=>j.Ended);
@@ -128,11 +261,27 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock)
             }
             var chat=mine.FirstOrDefault(j=>j.Started!=null && j.Ended==null);
             var activeId=chat?.Id??Guid.Empty;
+            var last=chat==null?0:1+(chat.Transcript?.Length??0);
+            var read=seen.GetValueOrDefault(activeId);
+            if(c.Action=="sync" && chat!=null && c.ReadJob==activeId && c.ReadThrough>0 && c.ReadThrough<=last){
+                if(staff==null)read.Customer=Math.Max(read.Customer,c.ReadThrough);
+                else read.Staff=Math.Max(read.Staff,c.ReadThrough);
+                seen[activeId]=read;
+            }
+            var pendingMedia=media.GetValueOrDefault(activeId);
+            if(staff!=null && pendingMedia?.StaffId!=staff.Id)pendingMedia=null;
             var share=shares.GetValueOrDefault(activeId);
             var deliver=staff!=null && share.Box!=null && c.Nonce==share.Nonce && share.Owner==who.Session;
             if(deliver) shares.Remove(activeId);
-            return new(now,Agents(),mine.ToArray(),chats.GetValueOrDefault(activeId)?.ToArray()??[],
-                ShareKey:staff==null&&share.Box==null?share.Key:null,ShareBox:deliver?share.Box:null,ShareNonce:share.Nonce);
+            // Never expose decline notes or machine details to the shared queue.
+            var visible=mine.Select(j=>staff!=null && SharedWaiting(j)
+                ? j with {StaffId=0,StaffName="",CustomerId="",Machine="",Address="",Declines=null}
+                : j with {Declines=null}).ToArray();
+            if(staff!=null)visible=[..visible,..current.Where(j=>j.Invite==staff.Id).Select(j=>j with {Started=null,Automatic=false,Machine="",Address="",Declines=null,Transcript=null})];
+            visible=visible.Select(j=>j with {Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
+            return new(now,Agents(),visible,chats.GetValueOrDefault(activeId)?.ToArray()??[],
+                ShareKey:staff==null&&share.Box==null?share.Key:null,ShareBox:deliver?share.Box:null,ShareNonce:share.Nonce,Self:staff?.Id??0,ShareBy:share.Sender,RatingRevision:ratingRevision,RatedRequest:c.Action=="rate"?c.Id:null,
+                Media:pendingMedia,LastSequence:last,PeerReadThrough:staff==null?read.Staff:read.Customer);
         }
         finally { gate.Release(); }
     }
@@ -150,8 +299,8 @@ public sealed partial class SupportDirectory
         if(signingKey.Length<32) throw new InvalidDataException("SupportDesk key length");
         IDeskStore storage=config["SupportDesk:Folder"] is {Length:>0} folder ?
             new FileDeskStore(Path.GetFullPath(folder)) :
-            new SqlDeskStore(config.GetConnectionString("SupportHistory")??config.GetConnectionString("DefaultConnection")!);
-        desk=new SupportDesk(storage,clock);
+            new SqlDeskStore(config.GetConnectionString("SupportHistory")??config.GetConnectionString("DefaultConnection")!,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!,"desk-pending"));
+        desk=new SupportDesk(storage,clock,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!,"staff-avatars"));
     }
     internal static async Task CheckDesk(string file,CancellationToken ct)
     {
@@ -168,10 +317,20 @@ public sealed partial class SupportDirectory
         using var db=new Microsoft.Data.SqlClient.SqlConnection(config.GetConnectionString("SupportHistory")??config.GetConnectionString("DefaultConnection"));
         await db.OpenAsync(ct);
         using var cmd=db.CreateCommand();
-        cmd.CommandText=@"IF ISNULL(HAS_PERMS_BY_NAME('dbo.ThreeTSupportHistory','OBJECT','INSERT'),0)<>1 OR
-            ISNULL(HAS_PERMS_BY_NAME('dbo.ThreeTSupportHistory','OBJECT','UPDATE'),0)<>1
-            THROW 51000,'History permissions missing',1;
-            SELECT TOP (0) RequestId,StaffId,RequestedUtc,StartedUtc,EndedUtc,DurationSeconds,Stars,Comment,Payload FROM dbo.ThreeTSupportHistory";
+        var pending=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!,"desk-pending");
+        Directory.CreateDirectory(pending);
+        using var writable=new FileStream(Path.Combine(pending,Path.GetRandomFileName()),FileMode.CreateNew,
+            FileAccess.Write,FileShare.None,4096,FileOptions.DeleteOnClose);
+        cmd.CommandText=@"SELECT TOP (0) UserID,Parent,Fullname,Username,IsBanned FROM dbo.Users;
+            SELECT TOP (0) CustomerCommentID,Transcript FROM dbo.CustomerCommentChats;
+            SELECT TOP (0) Id,AccountCode FROM dbo.Customers;
+            SELECT TOP (0) CustomerID,AccountCode,CloudDatabaseName FROM dbo.Licenses;
+            SELECT TOP (0) Id,CustomerID,UserID,Subject,Detail,CommentDate,SupportClientId,SupportStaffName,SupportFinal,SupportRated,SupportRequestId,SupportSource,SupportRequester,SupportLogin,
+            SupportRequested,SupportStarted,SupportEnded,SupportSeconds,SupportStars,SupportComment,SupportFrom,SupportMachine,SupportAddress FROM dbo.CustomerComments;
+            IF ISNULL(HAS_PERMS_BY_NAME('dbo.CustomerCommentChats','OBJECT','INSERT'),0)<>1
+            THROW 51002,'CustomerCommentChats insert permission missing',1;
+            IF ISNULL(HAS_PERMS_BY_NAME('dbo.CustomerComments','OBJECT','INSERT'),0)<>1 OR ISNULL(HAS_PERMS_BY_NAME('dbo.CustomerComments','OBJECT','UPDATE'),0)<>1
+            THROW 51001,'CustomerComments permissions missing',1;";
         await cmd.ExecuteNonQueryAsync(ct);
     }
     internal bool DeskEnabled=>desk!=null;

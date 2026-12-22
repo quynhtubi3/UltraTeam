@@ -128,6 +128,7 @@ public sealed class ChatViewModel:Observable {
         if(!ready){PauseChannel();return;}
         roomEpoch=ready && value.TryGetProperty("viewerRoom",out var room) && room.GetBoolean()
             && value.TryGetProperty("chatEpoch",out var epoch)?epoch.GetInt64():0;
+        if(!Ready && !roomPaused)StartedAt=DateTimeOffset.UtcNow;
         roomPaused=false;SetReady(true);
         if(ready && pendingSwap is {} saved){
             pendingSwap=null;
@@ -243,6 +244,16 @@ public sealed class ChatViewModel:Observable {
         Send.CanExecuteChanged+=(_,_)=>SendLike.Refresh();
     }
     private readonly HashSet<PrivateFileMessage> liveBubbles=[];
+    private SessionTools tools=new();
+    public SessionTools Tools {get=>tools;private set=>Set(ref tools,value);}
+    internal void BindTools(ChatViewModel? source)
+    {
+        if(Tools.Target==this)Tools.Target=null;
+        Tools=source?.Tools??new SessionTools();
+        if(source!=null)Tools.Target=this;
+    }
+    internal DateTimeOffset StartedAt {get;set;}=DateTimeOffset.UtcNow;
+    internal void ShowInvitation(object item){AppendHistory(item);NotifyArrival();}
     private void AppendHistory(object item){
         if(item is ChatLine)files?.BreakFileRun(false);
         while(History.Count>=MaximumHistory){
@@ -264,9 +275,15 @@ public sealed class ChatViewModel:Observable {
     private void TransfersChanged(object? sender,System.Collections.Specialized.NotifyCollectionChangedEventArgs e){
         if(e.Action==System.Collections.Specialized.NotifyCollectionChangedAction.Reset)ArchivePrivateFiles();
     }
+    internal bool TrimOutgoing {get;init;}
     public async Task<ChatSendAttempt> SendTextAsync(string text,long generation,bool broadcast=false){
         var result=new ChatSendAttempt();
         if(!Ready||pending||generation!=Generation||!ValidText(text)){result.Fail();return result;}
+        if(TrimOutgoing){
+            var trimmed=text.Trim();
+            if(Draft==text)Draft=trimmed;
+            text=trimmed;
+        }
         pending=true;pendingText=text;attempt=result;Send.Refresh();
         try{await send(text);if(generation==Generation&&ReferenceEquals(attempt,result)&&pending)Status="Đang chờ kênh gửi nhận tin…";}
         catch(Exception){if(generation==Generation&&ReferenceEquals(attempt,result))Rejected();else result.Fail();}
@@ -309,6 +326,16 @@ public sealed class ChatViewModel:Observable {
     private void NotifyArrival(){if(ActivelyViewed){notifyIncoming();return;}unread=Math.Min(MaximumHistory,unread+1);Changed(nameof(ButtonText));Changed(nameof(UnreadCount));Changed(nameof(BadgeCount));Changed(nameof(BadgeLabel));notifyIncoming();}
     // A chat-ack acknowledges one received sequence; only that local bubble gains
     // the double tick and only then is the status text truthful.
+#if SUPPORT_SDK
+    internal void SupportReceipt(int through){
+        var last=Messages.LastOrDefault(m=>m.IsLocal);
+        if(last==null)return;
+        foreach(var item in Messages.Where(m=>m.IsLocal&&!m.Delivered&&m.Sequence>0&&m.Sequence<=through))
+            Delivered(item.Sequence);
+        if(Status is "" or "Đã gửi · chưa xác nhận đã đọc." or "Đã gửi" or "Đã đọc")
+            Status=last.Delivered?"Đã đọc":"Đã gửi";
+    }
+#endif
     public void Delivered(long sequence){
         if(sequence<=0)return;
         if(acknowledgements.Remove(sequence,out var result))result.Acknowledge();

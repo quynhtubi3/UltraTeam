@@ -21,7 +21,7 @@
     <Compile Remove="MainWindow.xaml.cs;LanguagePicker.cs;SdkHost.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(SupportSdk)'!='true'">
-    <Compile Remove="SupportListForm.cs;DeskLink.cs;ReviewForm.cs;SupportScreen.cs;SupportConversation.cs;../../shared/DeskContracts.cs" />
+    <Compile Remove="SupportListForm.cs;DeskLink.cs;ReviewForm.cs;SupportScreen.cs;SupportConversation.cs;SupportSession.cs;ViewerAccountForms.cs;StaffHost.cs;DeskControls.cs;ViewerKit.cs;../../shared/DeskContracts.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../shared/ViewerProtocol.cs" Link="ViewerProtocol.cs"/>

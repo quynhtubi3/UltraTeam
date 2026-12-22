@@ -30,7 +30,7 @@ private:
     std::shared_ptr<Inbox> inbox=std::make_shared<Inbox>();
     std::shared_ptr<rtc::DataChannel> channel;
     std::function<bool()> sessionLive;
-    bool host;
+    bool host,microphone;
     std::atomic_bool deviceRunning=false;
     int64_t lastHello=0,nextDeviceAttempt=0;
     std::atomic<int64_t> liveUntil=0;
@@ -52,7 +52,7 @@ private:
         ComPtr<IMMDeviceEnumerator> enumerator;
         check(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&enumerator)),"Audio enumerator");
         ComPtr<IMMDevice> device;
-        check(enumerator->GetDefaultAudioEndpoint(eRender,eConsole,&device),"Default speakers");
+        check(enumerator->GetDefaultAudioEndpoint(microphone?eCapture:eRender,eConsole,&device),"Default speakers");
         ComPtr<IAudioClient> client;
         check(device->Activate(__uuidof(IAudioClient),CLSCTX_ALL,nullptr,&client),"Speaker client");
         WAVEFORMATEX pcm{WAVE_FORMAT_PCM,1,rate,rate*2,2,16,0};
@@ -70,7 +70,7 @@ private:
         }
         if(!(floating && fmt->wBitsPerSample==32) && !(integer && (fmt->wBitsPerSample==16 || fmt->wBitsPerSample==24 || fmt->wBitsPerSample==32)))return;
         if(fmt->nBlockAlign!=fmt->nChannels*(fmt->wBitsPerSample/8))return;
-        DWORD flags=host?AUDCLNT_STREAMFLAGS_LOOPBACK:(AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
+        DWORD flags=host?(microphone?0u:AUDCLNT_STREAMFLAGS_LOOPBACK):(AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
         check(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,600000,0,fmt,nullptr),"Initialize speaker audio");
         ComPtr<IAudioCaptureClient> capture;
         ComPtr<IAudioRenderClient> render;
@@ -165,10 +165,10 @@ public:
 #ifdef THREE_TVIEW_AUDIO_TEST
     const Stats& measurements()const{return inbox->stats;}
 #endif
-    SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed):sessionLive(std::move(allowed)),host(isHost){
-        rtc::DataChannelInit init;init.negotiated=true;init.id=uint16_t{10};
+    SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10){
+        rtc::DataChannelInit init;init.negotiated=true;init.id=stream;
         init.reliability.maxRetransmits=0;
-        channel=pc.createDataChannel("3tviewer.system-audio.v1",init);
+        channel=pc.createDataChannel(stream==10?"3tviewer.system-audio.v1":"3tviewer.microphone.v1",init);
         channel->onMessage([box=inbox,isHost](rtc::message_variant data){
             if(!box->authorized)return;
             if(auto text=std::get_if<std::string>(&data)){

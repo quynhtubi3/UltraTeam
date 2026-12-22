@@ -33,12 +33,13 @@
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <TextBlock x:Name="RecipientsLabel" Text="{DynamicResource Ui54}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="8,1,8,3"/>
-  <Border Grid.Row="1" Margin="4,0,4,4" Padding="3" CornerRadius="7" Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}" BorderThickness="1"><ListBox ItemsSource="{Binding Recipients}" SelectedItem="{Binding Selected,Mode=TwoWay}" MaxHeight="120" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="ChatRecipients">
+  <Border x:Name="RecipientStrip" Grid.Row="1" Margin="4,0,4,4" Padding="3" CornerRadius="7" Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}" BorderThickness="1"><ListBox ItemsSource="{Binding Recipients}" SelectedItem="{Binding Selected,Mode=TwoWay}" MaxHeight="120" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="ChatRecipients">
    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="4"><Grid><Border x:Name="Mark" Width="2" CornerRadius="1" HorizontalAlignment="Left" Margin="2,3" Background="Transparent"/><ContentPresenter Margin="8,4,4,4"/></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource PanelAlt}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource PanelAlt}"/><Setter TargetName="Mark" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate><DataTemplate>
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBlock x:Name="Dot" Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Muted}" Opacity="0.35" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <local:ChatClock x:Name="SessionTime"/>
+     <TextBlock x:Name="Dot" Visibility="Collapsed" Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Muted}" Opacity="0.35" HorizontalAlignment="Left" VerticalAlignment="Center"/>
      <Button Visibility="{Binding IsAll,Converter={StaticResource BoolVisibility}}" Background="Transparent"
              HorizontalAlignment="Stretch" Margin="-3,0,0,0" Focusable="False" AutomationProperties.AutomationId="GroupMembersIcon"
              AutomationProperties.Name="{DynamicResource Ui55}" Click="ShowMembers" MouseEnter="HoverMembers" MouseLeave="LeaveMembers">
@@ -46,14 +47,23 @@
      </Button>
      <local:GroupNameTicker Grid.Column="1" Visibility="{Binding IsAll,Converter={StaticResource BoolVisibility}}" Names="{Binding MemberNames}"/>
      <TextBlock x:Name="PeerLabel" VerticalAlignment="Center" Margin="1,0,0,0" Grid.Column="1" Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"/>
-     <Border Grid.Column="2" Background="#B42334" CornerRadius="10" Width="20" Height="20" Margin="5,0,0,0" VerticalAlignment="Center">
+     <Border x:Name="UnreadMark" Grid.Column="2" Background="#B42334" CornerRadius="10" Width="20" Height="20" Margin="5,0,0,0" VerticalAlignment="Center">
       <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding Unread}" Value="0"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers></Style></Border.Style>
       <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White"/>
      </Border>
+     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+      <ContentPresenter VerticalAlignment="Center" Content="{Binding InlineStatus}"/>
+      <Button x:Name="AudioTool" Template="{StaticResource SessionToolButton}" Width="24" Height="24" Padding="0" Command="{Binding Chat.Tools.Audio}" IsEnabled="{Binding Chat.Tools.Available}" ToolTip="{Binding Chat.Tools.Hint}" Content="{Binding Chat.Tools.Live}" ContentTemplate="{StaticResource ChatAudioGlyph}"/>
+     </StackPanel>
      <Button Grid.Column="4" Command="{Binding Stop}" Width="18" Height="18" Padding="0" FontSize="12" Margin="5,0,0,0" ToolTip="{Binding StopLabel,Converter={StaticResource UiTranslator}}" AutomationProperties.Name="{Binding StopLabel}" AutomationProperties.AutomationId="DisconnectChatRecipient" Template="{StaticResource ChatDisconnectGlyph}"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><Trigger Property="Command" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></Button.Style></Button>
     </Grid>
     <DataTemplate.Triggers>
-     <DataTrigger Binding="{Binding IsAll}" Value="True"><Setter TargetName="PeerLabel" Property="Visibility" Value="Collapsed"/><Setter TargetName="Dot" Property="Text" Value="&#xE716;"/><Setter TargetName="Dot" Property="Foreground" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Opacity" Value="1"/></DataTrigger>
+     <DataTrigger Binding="{Binding CanAskAudio}" Value="True">
+      <Setter TargetName="AudioTool" Property="Command" Value="{Binding CustomerAudio}"/>
+      <Setter TargetName="AudioTool" Property="IsEnabled" Value="True"/>
+     </DataTrigger>
+
+     <DataTrigger Binding="{Binding IsAll}" Value="True"><Setter TargetName="SessionTime" Property="Visibility" Value="Collapsed"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/><Setter TargetName="PeerLabel" Property="Visibility" Value="Collapsed"/><Setter TargetName="Dot" Property="Text" Value="&#xE716;"/><Setter TargetName="Dot" Property="Foreground" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Opacity" Value="1"/></DataTrigger>
      <DataTrigger Binding="{Binding Chat.Ready}" Value="True"><Setter TargetName="Dot" Property="Foreground" Value="{DynamicResource Accent}"/><Setter TargetName="Dot" Property="Opacity" Value="1"/></DataTrigger>
     </DataTemplate.Triggers>
    </DataTemplate></ListBox.ItemTemplate>
@@ -82,7 +92,8 @@
        <TextBlock Text="{Binding Time}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"/>
       </StackPanel>
      </Border>
-     <DataTemplate.Triggers><DataTrigger Binding="{Binding Local}" Value="True"><Setter TargetName="SenderLabel" Property="Visibility" Value="Collapsed"/><Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Bubble" Property="Margin" Value="16,3,2,3"/><Setter TargetName="Bubble" Property="Background" Value="{DynamicResource PanelAlt}"/></DataTrigger></DataTemplate.Triggers>
+     <DataTemplate.Triggers>
+<DataTrigger Binding="{Binding Local}" Value="True"><Setter TargetName="SenderLabel" Property="Visibility" Value="Collapsed"/><Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Bubble" Property="Margin" Value="16,3,2,3"/><Setter TargetName="Bubble" Property="Background" Value="{DynamicResource PanelAlt}"/></DataTrigger></DataTemplate.Triggers>
     </DataTemplate>
      <DataTemplate DataType="{x:Type vm:GroupFileMessage}"><Border CornerRadius="8" Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="3" Margin="2,3"><StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Batch.Count,FallbackValue=0}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
        <DockPanel Margin="2,3,2,5"><TextBlock DockPanel.Dock="Right" Text="{Binding Batch.Count,Converter={StaticResource UiTranslator},ConverterParameter=Files}" FontSize="11" Foreground="{DynamicResource Muted}"/><TextBlock Text="{Binding Peer.Name}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Accent}"/></DockPanel>

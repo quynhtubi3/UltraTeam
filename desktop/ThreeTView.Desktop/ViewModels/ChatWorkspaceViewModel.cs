@@ -7,6 +7,7 @@ public sealed record GroupFileMessage(ChatRecipient Peer,PrivateFileMessage Batc
 
 public sealed class ChatRecipient:Observable {
     public object Key {get;}
+    public object? InlineStatus {get;internal set;}
     public ChatViewModel Chat {get;}
     private string name;
     public string Name {get=>!IsAll&&Chat.PeerComputerName.Length>0?Chat.PeerComputerName:name;set=>Set(ref name,value);}
@@ -22,6 +23,8 @@ public sealed class ChatRecipient:Observable {
     public int Unread=>IsAll?groupUnread:Chat.BadgeCount;
     public string Badge=>Unread>9?"9+":Unread.ToString();
     internal void SetGroupUnread(int count){groupUnread=Math.Min(count,200);Changed(nameof(Unread));Changed(nameof(Badge));}
+    public ICommand? CustomerAudio {get;internal set;}
+    public bool CanAskAudio=>CustomerAudio!=null;
     public ICommand? Stop {get;}
     public string StopLabel {get;}
     public ChatRecipient(object key,string name,ChatViewModel chat,ICommand? stop=null,string stopLabel="Ngắt phiên",bool all=false){Key=key;this.name=name;Chat=chat;Stop=stop;StopLabel=stopLabel;IsAll=all;}

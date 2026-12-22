@@ -10,7 +10,7 @@ namespace ThreeTView.Desktop.Views;
 
 // One prompt per Host worker. Do not hold the engine's observer queue while waiting for a click.
 internal sealed class RoleInvitePrompt {
-    private Window? window;
+    private ChatInvitation? notice;
     private string? invitation;
     private NativeEngine? inviteEngine;
     private long inviteEpoch;
@@ -21,8 +21,8 @@ internal sealed class RoleInvitePrompt {
                 await worker.SendAsync(new JsonObject{["type"]="role-invite",["roleEpoch"]=inviteEpoch});
         },_=>Close(),()=>inviteEngine!=null);
     }
-    public void Close(){inviteEngine=null;inviteEpoch=0;Request.Refresh();window?.Close();}
-    public async void Observe(NativeEngine engine,JsonElement value,string peer,bool viewer=false){
+    public void Close(){inviteEngine=null;inviteEpoch=0;Request.Refresh();notice?.End();}
+    public async void Observe(NativeEngine engine,JsonElement value,string peer,ViewModels.ChatViewModel chat,bool viewer=false){
         var kind=value.GetProperty("type").GetString();
         if(kind=="role-invite-ready" && !viewer){
             inviteEngine=value.TryGetProperty("hostRoleInvite",out var capability) && capability.GetBoolean()?engine:null;
@@ -31,7 +31,7 @@ internal sealed class RoleInvitePrompt {
         }
         if(kind=="permission" && value.GetProperty("permission").GetString()!="view-control"){Close();return;}
         if(kind=="role-invite-result"){
-            if(value.GetProperty("inviteId").GetString()==invitation)window?.Close();
+            if(value.GetProperty("inviteId").GetString()==invitation)notice?.End();
             return;
         }
         if(kind is "failure" or "exited" or "session-ended" ||
@@ -46,6 +46,7 @@ internal sealed class RoleInvitePrompt {
         var expires=value.GetProperty("expires").GetDateTimeOffset();
         var remaining=expires-DateTimeOffset.UtcNow;
         if(remaining<=TimeSpan.Zero || epoch<=0 || string.IsNullOrEmpty(id) || id==invitation)return;
+#if !SUPPORT_SDK
         if(!viewer && !hostInvited){
             // The current viewer has locally requested to share its own desktop.
             invitation=id;
@@ -53,33 +54,16 @@ internal sealed class RoleInvitePrompt {
             catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException){ }
             return;
         }
-        window?.Close();
-        var dialog=new Window{Title="3TViewer — Lời mời đổi vai",Width=380,SizeToContent=SizeToContent.Height,
-            ResizeMode=ResizeMode.NoResize,ShowInTaskbar=true,Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen};
-        var panel=new StackPanel{Margin=new Thickness(18)};
-        var question=new TextBlock{Text=viewer?"Cho phép "+peer+" điều khiển máy của bạn?":"Bạn có muốn điều khiển máy "+peer+"?",TextWrapping=TextWrapping.Wrap,FontSize=16};
-        panel.Children.Add(question);
-        var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,14,0,0)};
-        var no=new Button{Content="Từ chối"};var yes=new Button{Content="Đồng ý",Margin=new Thickness(8,0,0,0)};
-        actions.Children.Add(no);actions.Children.Add(yes);panel.Children.Add(actions);dialog.Content=panel;
-        var timer=new DispatcherTimer{Interval=remaining>TimeSpan.FromSeconds(30)?TimeSpan.FromSeconds(30):remaining};
-        async Task Answer(bool accepted){
-            if(window!=dialog)return;
-            dialog.Close();
-            try{await engine.SendAsync(new JsonObject{["type"]="role-answer",["roleEpoch"]=epoch,["inviteId"]=id,["accepted"]=accepted});}
-            catch(Exception e) when(e is IOException or OperationCanceledException or ObjectDisposedException){ }
-        }
-        no.Click+=async(_,_)=>await Answer(false);
-        yes.Click+=async(_,_)=>{
-            if(!LocalConsentInput.IsLocalGesture()){
-                question.Text="Hãy xác nhận ngay trên máy này bằng chuột hoặc bàn phím để đổi vai với máy "+peer+".";
-                return;
-            }
-            if(expires<=DateTimeOffset.UtcNow){dialog.Close();return;}
-            await Answer(true);
-        };
-        dialog.Closed+=(_,_)=>{timer.Stop();window=null;invitation=null;};
-        timer.Tick+=(_,_)=>dialog.Close();
-        window=dialog;invitation=id;dialog.Show();timer.Start();
+#endif
+        notice?.End();
+        invitation=id;
+        var until=DateTimeOffset.UtcNow.AddSeconds(30);
+        notice=new ChatInvitation(chat.Tools.Target??chat,viewer?"Đổi vai · Cho phép "+peer+" điều khiển máy của bạn?":"Đổi vai · Bạn muốn điều khiển máy "+peer+"?",
+            expires<until?expires:until,async accepted=>{
+                if(invitation!=id || DateTimeOffset.UtcNow>=expires)return;
+                try{await engine.SendAsync(new JsonObject{["type"]="role-answer",["roleEpoch"]=epoch,["inviteId"]=id,["accepted"]=accepted});}
+                catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException){}
+            });
+
     }
 }

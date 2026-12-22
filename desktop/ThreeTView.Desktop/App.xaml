@@ -124,5 +124,121 @@
   <Style TargetType="PasswordBox"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="{DynamicResource PanelAlt}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/><Setter Property="Padding" Value="13,11"/><Setter Property="FontSize" Value="16"/></Style>
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
   <Style TargetType="ComboBox"><Setter Property="Foreground" Value="#182B45"/><Setter Property="Background" Value="#FFFFFF"/></Style>
+  <ControlTemplate x:Key="SessionToolButton" TargetType="Button">
+   <Border x:Name="Surface" Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
+    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".62"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#B9DEFA"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#94CAEF"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <Style x:Key="HubPicker" TargetType="ComboBox">
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Foreground" Value="#233B52"/>
+   <Setter Property="Height" Value="32"/>
+   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+   <Setter Property="ItemContainerStyle">
+    <Setter.Value><Style TargetType="ComboBoxItem">
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+      <Border x:Name="Option" Padding="9,6" CornerRadius="5" Background="Transparent">
+       <ContentPresenter VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="Option" Property="Background" Value="#DBEFFF"/></Trigger>
+       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="#E9F4FE"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style></Setter.Value>
+   </Setter>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid>
+     <Border x:Name="Frame" Background="White" BorderBrush="#CFDFEE" BorderThickness="1" CornerRadius="8"/>
+     <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Grid Background="Transparent"><Path Data="M0,0 L4,4 L8,0" HorizontalAlignment="Right" Margin="0,0,12,0" VerticalAlignment="Center" Stroke="#416788" StrokeThickness="1.5" StrokeLineJoin="Round"/></Grid>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <TextBlock x:Name="Choice" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,30,0" TextTrimming="CharacterEllipsis" Text="{TemplateBinding Text}"/>
+     <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Style="{x:Null}" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" Padding="0" Margin="9,2,30,2" MaxLength="40"/>
+     <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" Focusable="False">
+      <Border Margin="0,3,0,0" Background="White" CornerRadius="8" BorderThickness="1" BorderBrush="#CFDFEE" Padding="4" Width="{Binding ActualWidth,ElementName=Frame}">
+       <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+      </Border>
+     </Popup>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsEditable" Value="True"><Setter TargetName="Choice" Property="Visibility" Value="Collapsed"/><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#F4F9FE"/></Trigger>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#0879BF"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <DataTemplate x:Key="ChatScreenGlyph">
+   <Grid Width="20" Height="20" IsHitTestVisible="False">
+    <Path x:Name="Glyph" Data="M4 2.5 H14 Q16 2.5 16 4.5 V10 Q16 12 14 12 H4 Q2 12 2 10 V4.5 Q2 2.5 4 2.5 Z M9 12 V15 M6 15 H12" Margin="0,1,0,0" Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    <Ellipse x:Name="Signal" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+   </Grid>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding}" Value="True">
+     <Setter TargetName="Signal" Property="Fill" Value="#13BE79"/>
+     <Setter TargetName="Glyph" Property="Stroke" Value="#098865"/>
+     <DataTrigger.EnterActions><BeginStoryboard Name="Pulse"><Storyboard>
+      <DoubleAnimation Storyboard.TargetName="Signal" Storyboard.TargetProperty="Opacity" From="1" To=".4" Duration="0:0:0.65" AutoReverse="True" RepeatBehavior="Forever"/>
+     </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+     <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
+    </DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+  <DataTemplate x:Key="ChatAudioGlyph">
+   <Grid Width="20" Height="20" IsHitTestVisible="False">
+    <Path x:Name="Glyph" Data="M2.5 11 V8.5 A6.5 6.5 0 0 1 15.5 8.5 V11 M2.5 9 H4.6 Q6 9 6 10.4 V13.6 Q6 15 4.6 15 H4 Q2.5 15 2.5 13.5 Z M15.5 9 H13.4 Q12 9 12 10.4 V13.6 Q12 15 13.4 15 H14 Q15.5 15 15.5 13.5 Z" Margin="0,1,0,0" Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    <Ellipse x:Name="Signal" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+   </Grid>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding}" Value="True">
+     <Setter TargetName="Signal" Property="Fill" Value="#13BE79"/>
+     <Setter TargetName="Glyph" Property="Stroke" Value="#098865"/>
+     <DataTrigger.EnterActions><BeginStoryboard Name="Pulse"><Storyboard>
+      <DoubleAnimation Storyboard.TargetName="Signal" Storyboard.TargetProperty="Opacity" From="1" To=".4" Duration="0:0:0.65" AutoReverse="True" RepeatBehavior="Forever"/>
+     </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+     <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
+    </DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+  <ControlTemplate x:Key="ChatEndSupport" TargetType="Button">
+   <Border x:Name="EndSurface" Background="#FFEEF0" CornerRadius="8">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="EndSurface" Property="Background" Value="#FFDBDE"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="EndSurface" Property="Background" Value="#FFDBDE"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="EndSurface" Property="Background" Value="#FFC9CF"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <ControlTemplate x:Key="ChatHeaderTool" TargetType="Button">
+   <Border x:Name="Hit" Background="Transparent" CornerRadius="8">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hit" Property="Background" Value="#D7EAFB"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Hit" Property="Background" Value="#D7EAFB"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hit" Property="Background" Value="#B9DCFA"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <ControlTemplate x:Key="HubQuietButton" TargetType="Button">
+   <Border x:Name="ThreadSurface" Background="{TemplateBinding Background}" CornerRadius="9" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+    <Grid>
+     <Border x:Name="FocusRing" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent"/>
+     <Border x:Name="Marker" CornerRadius="9" Margin="-1" BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Accent}" IsHitTestVisible="False" Visibility="Collapsed"/>
+     <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+    </Grid>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="Tag" Value="ActiveThread"><Setter TargetName="Marker" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
  </Application.Resources>
 </Application>

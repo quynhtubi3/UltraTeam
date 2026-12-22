@@ -67,7 +67,8 @@ public sealed class HostParticipant:Observable,IAsyncDisposable {
     }
     private void Observe(NativeEngine current,JsonElement value){
         if(closed||stopping||!ReferenceEquals(current,engine))return;
-        roleInvitePrompt.Observe(current,value,Chat.PeerComputerName.Length>0?Chat.PeerComputerName:Title);
+        Chat.Tools.Observe(current,value,Chat);
+        roleInvitePrompt.Observe(current,value,Chat.PeerComputerName.Length>0?Chat.PeerComputerName:Title,Chat);
         if(value.GetProperty("type").GetString()=="role-invited")Chat.RememberSwap(value);
         switch(value.GetProperty("type").GetString()){
             case "role-join-ready":ReverseViewerRequested?.Invoke(value.Clone());break;

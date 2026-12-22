@@ -359,6 +359,17 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
         PinHint=LastConnectionError=Status=message;
     }
 #if SUPPORT_SDK
+    private int supportCapacity=1;
+    internal async Task PrepareAdditionalViewerAsync(){
+        if(engine==null||!IsActive||!PasswordAccessEnabled||!ConcurrentControlSupported||supportCapacity<2)
+            throw new InvalidOperationException();
+        if(HostParticipants.Any(p=>p.IdleListener!=null))return;
+        var needed=HostParticipants.Count+2;
+        if(needed>Math.Min(4,supportCapacity))throw new InvalidOperationException();
+        await (hostPoolStart=StartHostParticipantsAsync(engine,needed));
+        if(!HostParticipants.Any(p=>p.IdleListener!=null))throw new InvalidOperationException();
+    }
+    internal string? SupportFailure {get;private set;}
     internal CancellationToken SupportLifetime {get;set;}
     internal async Task ConnectSupportAsync(string id,string pin)
     {
@@ -539,7 +550,8 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
     private async Task StartEngineAsync(JsonObject config,nint parent,CancellationToken cancellation){if(parent==0)throw new InvalidOperationException("Cửa sổ ứng dụng chưa sẵn sàng.");registrationRetriesExhausted=false;sessionFailed=false;historyLogged=false;endReason=null;var instance=new NativeEngine();engine=instance;instance.Observe=value=>dispatcher.InvokeAsync(()=>OnEngineEvent(instance,value)).Task;await instance.StartAsync(config,parent,Path.Combine(root,"diagnostics",Guid.NewGuid().ToString("N")),cancellation);}
     private void OnEngineEvent(NativeEngine instance,JsonElement value){
         if(!ReferenceEquals(engine,instance))return;
-        roleInvitePrompt.Observe(instance,value,Chat.PeerComputerName.Length>0?Chat.PeerComputerName:"đang kết nối");
+        Chat.Tools.Observe(instance,value,Chat);
+        roleInvitePrompt.Observe(instance,value,Chat.PeerComputerName.Length>0?Chat.PeerComputerName:"đang kết nối",Chat);
         if(value.GetProperty("type").GetString()=="role-join-ready"){StartReverseViewer(value.Clone(),Chat);return;}
         if(value.GetProperty("type").GetString()=="role-invited")Chat.RememberSwap(value);
         switch(value.GetProperty("type").GetString()){
@@ -557,7 +569,8 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
                 Changed(nameof(PasswordAccessNotice));
                 int capacity=value.GetProperty("capacity").GetInt32();
                 #if SUPPORT_SDK
-                capacity=1; // One approved support session, no extra incoming slots.
+                supportCapacity=capacity;
+                capacity=1; // Additional listeners require a separate invitation accepted in chat.
 #endif
                 if(hostPoolStart.IsCompleted && capacity>1)hostPoolStart=StartHostParticipantsAsync(instance,capacity);
                 break;
@@ -596,6 +609,10 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
             case "failure":
                 sessionFailed=true;
                 var failureCode=value.TryGetProperty("code",out var failure)?failure.GetString():null;
+                
+#if SUPPORT_SDK
+                SupportFailure=SessionDiagnostics.FailureMessage(failureCode);
+#endif
                 registrationRetriesExhausted=failureCode=="registration-retries-exhausted";
                 if(endReason is null)Status=SessionDiagnostics.FailureMessage(failureCode);
                 break;
@@ -758,6 +775,9 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
     private void Failed(Exception e){
         bool networkFailure=e is HttpRequestException || e is TaskCanceledException && !operation.IsCancellationRequested;
         var code=ConnectionFailure.Classify(e,client?.CertificateFailure);
+#if SUPPORT_SDK
+        SupportFailure=ConnectionFailure.IsCode(code)?ConnectionFailure.Message(code):"Không khởi tạo được thiết bị ("+e.GetType().Name+").";
+#endif
         if(networkFailure && store is not null){var previous=connectionDiagnosticWrite;connectionDiagnosticWrite=Task.Run(()=>RecordConnectionFailureAsync(previous,code));}
         Status=networkFailure && ConnectionFailure.IsCode(code)?ConnectionFailure.Message(code):e switch{
         TaskCanceledException=>"Máy chủ phản hồi quá lâu. Kiểm tra kết nối mạng và thử lại.",

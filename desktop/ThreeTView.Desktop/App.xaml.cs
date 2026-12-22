@@ -24,10 +24,15 @@ public partial class App:Application {
     protected override void OnStartup(StartupEventArgs e)
     {
         ShutdownMode=ShutdownMode.OnExplicitShutdown;
-        if(e.Args is not ["--support-list"] || !Console.IsInputRedirected){Shutdown();return;}
+        if(e.Args is not (["--support-list"] or ["--staff-host"]) || !Console.IsInputRedirected){Shutdown();return;}
         base.OnStartup(e);
         System.Windows.Forms.Application.EnableVisualStyles();
-        using(var form=new SupportListForm()) form.ShowDialog();
+        if(e.Args[0]=="--staff-host")
+        {
+            using var context=new StaffHost();
+            System.Windows.Forms.Application.Run(context);
+        }
+        else using(var form=new SupportListForm()) System.Windows.Forms.Application.Run(form);
         Shutdown();
     }
 #else
