@@ -4,6 +4,7 @@ namespace ThreeTView.Desktop.ViewModels;
 // Each arrival keeps its own identity, even for repeated "OK" messages, so
 // virtualized ScrollIntoView cannot match an earlier equal-valued item.
 public sealed class ChatLine:Observable {
+    public string ArchiveSender {get;init;}="";
     private bool delivered;
     private static long nextArrival;
     public long ArrivalOrder {get;}=Interlocked.Increment(ref nextArrival);
@@ -248,7 +249,7 @@ public sealed class ChatViewModel:Observable {
     public SessionTools Tools {get=>tools;private set=>Set(ref tools,value);}
     internal void BindTools(ChatViewModel? source)
     {
-        if(Tools.Target==this)Tools.Target=null;
+        if(Tools.Target==this){if(Tools!=source?.Tools)Tools.StopCamera(true);Tools.Target=null;}
         Tools=source?.Tools??new SessionTools();
         if(source!=null)Tools.Target=this;
     }
@@ -300,6 +301,7 @@ public sealed class ChatViewModel:Observable {
     public void SetReady(bool value)=>ChangeReady(value,false);
     private void ChangeReady(bool value,bool preserveHistory){
         if(!value){
+            Tools.StopCamera(true);
             roomPaused=preserveHistory && HasRoomConversation;
             roomEpoch=0;Ready=false;
             ClearGroupAttempt();advertisedRoster=null;++Generation;

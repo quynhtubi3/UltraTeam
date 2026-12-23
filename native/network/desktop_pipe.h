@@ -54,6 +54,7 @@ public:
     Json initialize() {auto value=read(10000);if(!value || value->value("type",std::string{})!="initialize" || !value->at("config").is_object())throw std::runtime_error("Desktop initialization rejected");return value->at("config");}
     void publish(Json event) {
         event["v"]=Version;std::lock_guard lock(mutex_);
+        if(event.value("type","")=="camera-frame" && outbound_.size()>=3)return;
         if(closing_)return;if(outbound_.size()>=64){failureReason_=103;stop_=true;return;}outbound_.push_back(std::move(event));wake_.notify_one();
     }
     // A malformed or outdated owner command is a UI race, not pipe corruption.
@@ -96,6 +97,7 @@ public:
             if(type=="playback"){
                 if(!value->contains("enabled") || !value->at("enabled").is_boolean()){reject("invalid-playback");continue;}
                 ui.playbackEnabled=value->at("enabled").get<bool>();
+                ui.cameraSelected=value->value("selected",ui.playbackEnabled.load());
                 continue;
             }
             if(type=="focus") {

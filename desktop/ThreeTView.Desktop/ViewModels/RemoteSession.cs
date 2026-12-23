@@ -79,10 +79,10 @@ public sealed class RemoteSession:Observable {
     // Sound follows the selected tab even when chat takes keyboard focus.
     private void SyncPlayback(){
         if(started && !closed && !IsEnded && engine is {} current)
-            _=WritePlaybackAsync(current,PlaybackEnabled);
+            _=WritePlaybackAsync(current,PlaybackEnabled,playbackSelected);
     }
-    private static async Task WritePlaybackAsync(NativeEngine current,bool enabled){
-        try{await current.SendAsync(new JsonObject{["type"]="playback",["enabled"]=enabled});}
+    private static async Task WritePlaybackAsync(NativeEngine current,bool enabled,bool selected){
+        try{await current.SendAsync(new JsonObject{["type"]="playback",["enabled"]=enabled,["selected"]=selected});}
         catch(Exception e) when(e is IOException or OperationCanceledException or ObjectDisposedException or InvalidDataException or TimeoutException){
             // An engine stopping during a tab switch must not interrupt another session.
         }

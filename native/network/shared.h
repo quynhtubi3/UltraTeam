@@ -31,7 +31,7 @@ struct Ui {
     bool decisionSent=false;
     Queue<Decision,4> decisions;
     Queue<Json,2> displayRequests;
-    std::atomic_bool playbackEnabled=false;
+    std::atomic_bool playbackEnabled=false,cameraSelected=false;
     Queue<Json,8> sessionTools;
     Queue<Json,4> roleInvitations;
     void request(HWND window,const std::string& session,const std::string& viewer,bool renewableAvailable=false,bool passwordAccessAuthorized=false) {

@@ -27,6 +27,7 @@
 #include "file_transfer.h"
 #include "cursor_sync.h"
 #include "system_audio.h"
+#include "camera.h"
 #include <set>
 #include <sstream>
 #include <cstring>
@@ -187,10 +188,56 @@ struct Peer {
     std::string localGrant,remoteGrant;
     int64_t listeningUntil=0,nextListen=0;
     bool talking=false,toolsReady=false;
+    CameraCapture camera;
+    std::shared_ptr<rtc::DataChannel> cameraChannel;
+    std::shared_ptr<Queue<std::string,2>> cameraIn=std::make_shared<Queue<std::string,2>>();
+    std::string camLocal,camRemote;
+    int64_t watchUntil=0,nextWatch=0,nextRender=0,camDeadline=0;
+    bool camLive=false;
+    void resetCamera(){
+        camera.stop();camLocal.clear();camRemote.clear();cameraIn->clear();
+        camLive=false;watchUntil=nextWatch=nextRender=0;
+    }
+    void updateCamera(bool ready,int64_t now,int64_t until,uint64_t epoch){
+        if(!ready||!epoch||!toolsReady||!cameraChannel||!cameraChannel->isOpen()){
+            if(!camLocal.empty()&&epoch)publishDesktop({{"type","session-tool"},{"signal","cam:off"},{"chatEpoch",epoch}});
+            if(!camLocal.empty()||!camRemote.empty())resetCamera();
+            return;
+        }
+        auto emit=[&](const std::string& signal){publishDesktop({{"type","session-tool"},{"signal",signal},{"chatEpoch",epoch}});};
+        if(!camLocal.empty()&&now>camDeadline){resetCamera();tools->send(std::string("cam:off"));emit("cam:off");return;}
+        const bool paired=!camLocal.empty()&&camLocal==camRemote;
+        if(!host&&paired&&now>=nextWatch){
+            tools->send(std::string(ui.cameraSelected?"cam:watch":"cam:pause"));nextWatch=now+200000;
+        }
+        bool active=paired&&(host?now<watchUntil:ui.cameraSelected.load());
+        if(active!=camLive){
+            camLive=active;
+            emit(active?"cam:live":"cam:quiet");
+        }
+        if(!active){camera.stop();cameraIn->clear();return;}
+        if(!camera.tick(std::min<int64_t>(until,now+600000))){
+            resetCamera();tools->send(std::string("cam:off"));emit("cam:error");return;
+        }
+        if(auto jpeg=camera.pop();jpeg&&cameraChannel->bufferedAmount()<12000){
+            auto packet=camLocal+*jpeg;
+            cameraChannel->send(reinterpret_cast<const std::byte*>(packet.data()),packet.size());
+        }
+        if(auto packet=cameraIn->pop();packet&&packet->compare(0,32,camLocal)==0&&now>=nextRender){
+            nextRender=now+65000;
+            DWORD chars=13400;
+            std::string data(chars,'\0');
+            if(CryptBinaryToStringA(reinterpret_cast<const BYTE*>(packet->data()+32),static_cast<DWORD>(packet->size()-32),
+                CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF,data.data(),&chars)){
+                data.resize(chars);
+                publishDesktop({{"type","camera-frame"},{"chatEpoch",epoch},{"token",camLocal},{"jpeg",data}});
+            }
+        }
+    }
     int64_t nextHello=0;
     void updateTools(bool ready,bool selected,int64_t now,int64_t until){
         const auto epoch=state->chatEpoch.load();
-        if(!tools || !audio || !micSend || !micReceive)return;
+        if(!tools || !audio || !micSend || !micReceive){resetCamera();return;}
         auto emit=[&](const std::string& signal){publishDesktop({{"type","session-tool"},{"signal",signal},{"chatEpoch",epoch}});};
         if(!ready || !epoch || !tools->isOpen()){
             if(toolsReady)emit("closed");
@@ -199,13 +246,22 @@ struct Peer {
             if(!toolsReady && now>=nextHello){tools->send(std::string("hello"));nextHello=now+1000000;}
             if(auto command=ui.sessionTools.pop();command && command->at("chatEpoch")==epoch){
                 auto signal=command->at("signal").get<std::string>();
+                if(signal=="cam:off")resetCamera();
+                if(signal.size()==39&&signal.starts_with("cam:on:")){camLocal=signal.substr(7);camDeadline=now+3000000;}
                 if(signal=="off"){localGrant.clear();remoteGrant.clear();}
                 if(signal.size()==35 && signal.substr(0,3)=="on:")localGrant=signal.substr(3);
-                tools->send(signal);
+                if(signal.starts_with("cam:keep:")){
+                    if(!camLocal.empty()&&signal.substr(9)==camLocal)camDeadline=now+3000000;
+                }else tools->send(signal);
             }
             if(auto msg=incomingTools->pop()){
                 if(*msg=="hello")tools->send(std::string("ready"));
                 else if(*msg=="ready" && !toolsReady){toolsReady=true;emit("ready");}
+                else if(*msg=="cam:watch"&&host)watchUntil=now+650000;
+                else if(*msg=="cam:pause"&&host)watchUntil=0;
+                else if(*msg=="cam:off"){resetCamera();emit(*msg);}
+                else if(msg->size()==39&&msg->starts_with("cam:on:")){camRemote=msg->substr(7);emit(*msg);}
+                else if(msg->size()==40&&msg->starts_with("cam:ask:"))emit(*msg);
                 else if(*msg=="listen" && host)listeningUntil=now+650000;
                 else if(*msg=="pause" && host)listeningUntil=0;
                 else if(*msg=="off"){localGrant.clear();remoteGrant.clear();emit(*msg);}
@@ -216,6 +272,8 @@ struct Peer {
                 tools->send(std::string(selected?"listen":"pause"));nextListen=now+200000;
             }
         }
+        try{updateCamera(ready,now,until,epoch);}
+        catch(...){resetCamera();emit("cam:error");}
         bool enabled=ready && !localGrant.empty() && localGrant==remoteGrant && (host?now<listeningUntil:selected);
         audio->tick(now,until,enabled);
         micSend->tick(now,until,enabled);
@@ -305,15 +363,23 @@ struct Peer {
         }
         if(approval.at("permission")=="view-control" && (!host || config.value("shareSystemAudio",false))){
             try{
+                auto voice=std::make_shared<VoiceReturnGate>();
                 audio=std::make_unique<SystemAudio>(*pc,host,[s=state,&signaling]{
                     return signaling.open && !s->closing && !s->failed && !s->closed && s->inputAuthorized && microseconds()<s->inputExpiresUs.load();
-                });
+                },uint16_t{10},host?voice:nullptr);
                 if(approval.value("chatAllowed",false)){
                     auto live=[s=state,&signaling]{return signaling.open && !s->closing && !s->failed && !s->closed && s->inputAuthorized && microseconds()<s->inputExpiresUs.load();};
-                    micSend=std::make_unique<SystemAudio>(*pc,true,live,host?14:16);
-                    micReceive=std::make_unique<SystemAudio>(*pc,false,live,host?16:14);
+                    micSend=std::make_unique<SystemAudio>(*pc,true,live,static_cast<uint16_t>(host?14:16));
+                    micReceive=std::make_unique<SystemAudio>(*pc,false,live,static_cast<uint16_t>(host?16:14),voice);
                     rtc::DataChannelInit aux;aux.negotiated=true;aux.id=uint16_t{12};
                     tools=pc->createDataChannel("3tviewer.session-tools.v1",aux);
+                    rtc::DataChannelInit cam;cam.negotiated=true;cam.id=uint16_t{18};
+                    cam.reliability.unordered=true;cam.reliability.maxRetransmits=0;
+                    cameraChannel=pc->createDataChannel("3tviewer.camera.v1",cam);
+                    cameraChannel->onMessage([q=cameraIn](rtc::message_variant message){
+                        if(auto data=std::get_if<rtc::binary>(&message);data&&data->size()>34&&data->size()<=10032)
+                            q->push(std::string(reinterpret_cast<const char*>(data->data()),data->size()));
+                    });
                     tools->onMessage(nullptr,[q=incomingTools](rtc::string msg){if(msg.size()<=8192)q->push(std::move(msg));});
                 }
             }catch(const std::exception&){audio.reset();}
@@ -457,7 +523,7 @@ struct Peer {
         if(state->controlHandoff){auto wire=value;if(!state->controlScope.stamp(wire))return false;input->send(wire.dump());}
         else input->send(value.dump());return true;
     }catch(const std::exception&){return false;}}
-    ~Peer(){micSend.reset();micReceive.reset();audio.reset();state->closing=true;state->chatEpoch=0;state->fileVerified=false;chatBridge.close();fileBridge.detach(state->fileEpoch.load());if(impairment)impairment->stop();if(track){track->resetCallbacks();track->close();} {std::lock_guard lock(channelMutex);if(diagnostics){diagnostics->resetCallbacks();diagnostics->close();}if(input){input->resetCallbacks();input->close();}if(chat){chat->resetCallbacks();chat->close();}if(fileChannel&&fileChannel->channel){fileChannel->channel->resetCallbacks();fileChannel->channel->close();}if(cursor){cursor->resetCallbacks();cursor->close();}}pc->resetCallbacks();pc->close();}
+    ~Peer(){resetCamera();if(cameraChannel)cameraChannel->resetCallbacks();micSend.reset();micReceive.reset();audio.reset();state->closing=true;state->chatEpoch=0;state->fileVerified=false;chatBridge.close();fileBridge.detach(state->fileEpoch.load());if(impairment)impairment->stop();if(track){track->resetCallbacks();track->close();} {std::lock_guard lock(channelMutex);if(diagnostics){diagnostics->resetCallbacks();diagnostics->close();}if(input){input->resetCallbacks();input->close();}if(chat){chat->resetCallbacks();chat->close();}if(fileChannel&&fileChannel->channel){fileChannel->channel->resetCallbacks();fileChannel->channel->close();}if(cursor){cursor->resetCallbacks();cursor->close();}}pc->resetCallbacks();pc->close();}
 };
 }
 void runAttempt(HWND window,const Json& config,Options requested,std::atomic_bool& stop,SessionRun& session,ResourceAudit& audit) {

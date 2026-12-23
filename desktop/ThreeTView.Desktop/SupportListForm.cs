@@ -28,7 +28,7 @@ internal sealed class SupportListForm : DeskForm
     internal Action<Job[]>? QueueChanged;
     private readonly ComboBox choice=new(){Width=260,DropDownStyle=ComboBoxStyle.DropDownList};
     private readonly Panel center=new(){Dock=DockStyle.Fill,Tag="fill"};
-    private readonly Button send,rate,end;
+    private readonly Button send,end;
     private readonly TableLayoutPanel listing,chat,request;
     private string role="",proof="",lastGrid="",selectedNonce="";
     private bool busy,closing,showQueue,hostClosing;
@@ -55,7 +55,6 @@ internal sealed class SupportListForm : DeskForm
         grid.CellClick+=GridAction;
         grid.CellDoubleClick+=(_,e)=>{if((customer||admin) && e.RowIndex>=0 && e.ColumnIndex==0) Reviews(e.RowIndex);};
         send=ActionButton("Gửi yêu cầu",()=>Run(new("create",StaffId:(choice.SelectedItem as Choice)?.Id??0,Text:body.Text.Trim(),Machine:Environment.MachineName)),true,"\uE724");
-        rate=ActionButton("Đánh giá phiên vừa kết thúc",()=>{if(state?.Jobs.FirstOrDefault(j=>j.Ended!=null) is {} j)Rate(j);});
         end=ActionButton("Kết thúc hỗ trợ",Finish);
         ((ViewerButton)end).Danger=true;
         var title=Caption("Nội dung yêu cầu");title.ForeColor=Kit.Ink;title.Font=Kit.Font(10,true);
@@ -71,7 +70,7 @@ internal sealed class SupportListForm : DeskForm
         var input=Kit.Field(body,78);input.Dock=DockStyle.Top;
         var label=Caption("Nội dung yêu cầu");label.ForeColor=Kit.Ink;label.Font=Kit.Font(10,true);
         label.Margin=new Padding(4,1,4,4);
-        var actions=Bar(send,rate);actions.FlowDirection=FlowDirection.RightToLeft;
+        var actions=Bar(send);actions.FlowDirection=FlowDirection.RightToLeft;
         var line=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=1,ColumnCount=2,Margin=Padding.Empty,AutoSize=true};
         line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -161,8 +160,8 @@ internal sealed class SupportListForm : DeskForm
     {
         if(closing||admin)return;
         _=Handle;timer.Start();showList=false;showQueue=false;Hide();
-        hub??=new ChatHub(staff,Fetch,Compose,ShowReviews,Reveal){CancelPending=Finish,Exit=CloseFromHost};
-        if(state!=null)hub.Sync(active,conversation,state.Agents,false);
+        hub??=new ChatHub(staff,Fetch,Compose,ShowReviews,Reveal){CancelPending=Finish,Exit=CloseFromHost,RateRequest=Rate,Accept=AcceptRequest,Decline=DeclineRequest};
+        if(state!=null){hub.Sync(active,conversation,state.Agents,false);hub.UpdateQueue(state.Jobs,active!=null);}
         else if(!busy)Run(new("sync"));
         hub.Open();
     }
@@ -249,7 +248,7 @@ internal sealed class SupportListForm : DeskForm
     {
         heading.Text=customer?"Yêu cầu nhân viên hỗ trợ":admin?"Hỗ trợ viên đang hoạt động":"Danh sách yêu cầu hỗ trợ";
         grid.Columns.Clear();lastGrid="";state=null;
-        request.Parent!.Visible=customer;rate.Visible=false;
+        request.Parent!.Visible=customer;
         sectionIcon.Text=customer?"\uE8F2":admin?"\uE716":"\uE8FD";
         ((DeskGrid)grid).EmptyText=staff?"Không có yêu cầu đang chờ.":"Hiện chưa có hỗ trợ viên trực tuyến.";
         void Col(string name,int width,bool button=false)
@@ -291,9 +290,7 @@ internal sealed class SupportListForm : DeskForm
         }
         if(staff && item is Job pending && e.ColumnIndex==6)
         {
-            using var dialog=new DeclineForm(pending.Requester,pending.Automatic);
-            if(dialog.ShowDialog(this)==DialogResult.OK && !closing)
-                _=DeclineAsync(pending.Id,dialog.Reason);
+            DeclineRequest(pending);
             return;
         }
         if(staff && item is Job job && e.ColumnIndex==5)
@@ -301,6 +298,14 @@ internal sealed class SupportListForm : DeskForm
             if(active!=null)MessageBox.Show(this,"Hãy kết thúc phiên hiện tại trước khi nhận yêu cầu khác.",Text);
             else Run(new("accept",job.Id));
         }
+    }
+
+    private void DeclineRequest(Job pending){
+        if(closing||!staff||pending.Started!=null||pending.Ended!=null)return;
+        using var dialog=new DeclineForm(pending.Requester,pending.Automatic);
+        if(!Visible)dialog.StartPosition=FormStartPosition.CenterScreen;
+        if(dialog.ShowDialog(Visible?this:null)==DialogResult.OK&&!closing)
+            _=DeclineAsync(pending.Id,dialog.Reason);
     }
 
     private async Task DeclineAsync(Guid id,string reason)
@@ -377,26 +382,26 @@ internal sealed class SupportListForm : DeskForm
     }
 
     private bool ratingOpen;
-    private async void Rate(Job job)
+    private async void Rate(Guid id,string staffName)
     {
         if(ratingOpen||closing)return;
         ratingOpen=true;
         while(busy&&!closing)await Task.Delay(50);
-        if(closing||state?.Jobs.Any(x=>x.Id==job.Id && x.Ended!=null && x.Stars==null)!=true){
+        if(closing||!customer){
             ratingOpen=false;return;
         }
-        prompted=job.Id;
+        prompted=id;
         timer.Stop();
         try
         {
             DeskView? saved=null;
-            using var form=new RatingForm(job.StaffName,async (stars,comment)=>{
+            using var form=new RatingForm(staffName,async (stars,comment)=>{
                 // The user may spend longer in the dialog than the socket idle timeout.
-                var result=await Fetch(new("rate",job.Id,Text:comment,Stars:stars));
+                var result=await Fetch(new("rate",id,Text:comment,Stars:stars));
                 if(result.Error!=null)return result.Error;
-                if(result.RatedRequest!=job.Id){
+                if(result.RatedRequest!=id){
                     var page=await Fetch(new("history"));
-                    if(page.History?.Any(r=>r.Id==job.Id&&r.Stars==stars)!=true)
+                    if(page.History?.Any(r=>r.Id==id&&r.Stars==stars)!=true)
                         return "Chưa nhận được xác nhận từ máy chủ. Hãy kiểm tra phiên bản Chat166 và thử lại.";
                 }
                 saved=result;
@@ -405,10 +410,10 @@ internal sealed class SupportListForm : DeskForm
             if(form.ShowDialog()!=DialogResult.OK || saved==null || closing)return;
             state=saved;
             fetched=DateTimeOffset.UtcNow;
-            hub?.SetUnrated(null,null);
+
             hub?.RefreshHistory();
             hub?.Sync(active,conversation,saved.Agents,false);
-            rate.Visible=false;
+            
             MessageBox.Show("Đã lưu đánh giá "+form.Stars+" sao. Cảm ơn bạn!","3TViewer",MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
         finally{ratingOpen=false;if(!closing)timer.Start();}
@@ -506,6 +511,7 @@ internal sealed class SupportListForm : DeskForm
         {
             showQueue=false;CloseScreen();CloseConversation();key?.Dispose();key=null;
         }
+        hub?.UpdateQueue(data.Jobs,active!=null);
         toggle.Visible=staff && active!=null;
         toggle.Text=showQueue?"Trở lại trò chuyện":$"Hàng chờ ({data.Jobs.Count(j=>j.Started==null)})";
         if(active is {Started:not null} acceptedJob)
@@ -534,7 +540,7 @@ internal sealed class SupportListForm : DeskForm
             hub.Sync(active,null,data.Agents,previous!=null&&active==null);
             if(!showList){
                 if(Visible)Hide();
-                CheckRating(data);return;
+                CheckRating(data,previous);return;
             }
         }
         SetCompact(active!=null&&!showQueue);
@@ -581,17 +587,14 @@ internal sealed class SupportListForm : DeskForm
             }
         }
         Times();
-        CheckRating(data);
+        CheckRating(data,previous);
     }
-    private void CheckRating(DeskView data){
-        var ended=data.Jobs.FirstOrDefault(j=>j.Ended!=null);
-        rate.Visible=customer&&ended!=null;
-        if(customer)hub?.SetUnrated(ended?.Id,ended==null?null:()=>Rate(ended));
-        if(customer&&ended!=null&&prompted!=ended.Id)
-        {
-            prompted=ended.Id;
-            BeginInvoke(new Action(()=>{if(!closing)Rate(ended);}));
-        }
+    private void CheckRating(DeskView data,Job? previous){
+        if(!customer||previous?.Started==null||prompted==previous.Id)return;
+        var ended=data.Jobs.FirstOrDefault(j=>j.Id==previous.Id&&j.Ended!=null&&j.Stars==null);
+        if(ended==null)return;
+        prompted=ended.Id;
+        BeginInvoke(new Action(()=>{if(!closing)Rate(ended.Id,ended.StaffName);}));
     }
 
     private void Times()

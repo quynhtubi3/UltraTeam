@@ -66,7 +66,8 @@ internal sealed partial class SqlDeskStore
             GROUP BY c.SupportRequestId ORDER BY MAX(c.SupportEnded) DESC,c.SupportRequestId
             OFFSET @skip ROWS FETCH NEXT 50 ROWS ONLY)
             SELECT p.SupportRequestId,p.ended,p.stars,c.Subject,c.SupportRequester,c.SupportStaffName,c.UserID,c.SupportFinal,
-                   CASE WHEN RIGHT(c.Subject,1)=N'…' THEN CONVERT(nvarchar(max),c.Detail) END
+                   CASE WHEN RIGHT(c.Subject,1)=N'…' THEN CONVERT(nvarchar(max),c.Detail) END,
+                   MIN(c.SupportStarted) OVER(PARTITION BY p.SupportRequestId)
             FROM page p JOIN dbo.CustomerComments c ON c.SupportRequestId=p.SupportRequestId
             ORDER BY p.ended DESC,p.SupportRequestId,c.SupportStarted,c.Id";
         cmd.Parameters.AddWithValue("@skip",request.Skip);
@@ -79,7 +80,8 @@ internal sealed partial class SqlDeskStore
             if(rows.Count>0 && rows[^1].Id==id)
                 rows[^1]=rows[^1] with {Team=rows[^1].Team+" → "+name,FinalStaffId=reader[7] is true?staffId:rows[^1].FinalStaffId};
             else rows.Add(new(id,HistorySubject(reader[3].ToString()??"",reader[8].ToString()??""),reader[4].ToString()??"",name,
-                reader.GetFieldValue<DateTimeOffset>(1),reader.IsDBNull(2)?null:Convert.ToInt32(reader[2]),staffId));
+                reader.GetFieldValue<DateTimeOffset>(1),reader.IsDBNull(2)?null:Convert.ToInt32(reader[2]),staffId,
+                reader.IsDBNull(9)?null:reader.GetFieldValue<DateTimeOffset>(9)));
         }
         return new(now,[],[],[],History:rows.ToArray(),Scope:scope);
     }

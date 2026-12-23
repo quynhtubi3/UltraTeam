@@ -5,6 +5,7 @@
 #include <mmdeviceapi.h>
 #include <array>
 #include <ksmedia.h>
+#include "audio_return.h"
 
 namespace nova::net {
 // A separate negotiated SCTP stream carries 10 ms mono PCM blocks. No retry or
@@ -31,6 +32,7 @@ private:
     std::shared_ptr<rtc::DataChannel> channel;
     std::function<bool()> sessionLive;
     bool host,microphone;
+    std::shared_ptr<VoiceReturnGate> voice;
     std::atomic_bool deviceRunning=false;
     int64_t lastHello=0,nextDeviceAttempt=0;
     std::atomic<int64_t> liveUntil=0;
@@ -59,7 +61,18 @@ private:
         WAVEFORMATEX* raw=nullptr;
         if(host)check(client->GetMixFormat(&raw),"Speaker mix format");
         std::unique_ptr<WAVEFORMATEX,decltype(&CoTaskMemFree)> mix(raw,CoTaskMemFree);
-        auto fmt=host?raw:&pcm;
+        WAVEFORMATEX isolatedFormat{WAVE_FORMAT_PCM,2,48000,192000,4,16,0};
+        auto isolated=host&&!microphone&&voice?ReturnFreeAudio::open():ComPtr<IAudioClient>{};
+        if(isolated)client=isolated;
+        if(microphone || (!host&&voice)){
+            ComPtr<IAudioClient2> communications;
+            if(SUCCEEDED(client.As(&communications))){
+                AudioClientProperties properties{};properties.cbSize=sizeof(properties);
+                properties.eCategory=AudioCategory_Communications;
+                communications->SetClientProperties(&properties);
+            }
+        }
+        auto fmt=isolated?&isolatedFormat:host?raw:&pcm;
         if(!fmt || !fmt->nChannels || fmt->nSamplesPerSec<rate || fmt->nSamplesPerSec>384000)return;
         bool floating=fmt->wFormatTag==WAVE_FORMAT_IEEE_FLOAT;
         bool integer=fmt->wFormatTag==WAVE_FORMAT_PCM;
@@ -71,7 +84,7 @@ private:
         if(!(floating && fmt->wBitsPerSample==32) && !(integer && (fmt->wBitsPerSample==16 || fmt->wBitsPerSample==24 || fmt->wBitsPerSample==32)))return;
         if(fmt->nBlockAlign!=fmt->nChannels*(fmt->wBitsPerSample/8))return;
         DWORD flags=host?(microphone?0u:AUDCLNT_STREAMFLAGS_LOOPBACK):(AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
-        check(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,600000,0,fmt,nullptr),"Initialize speaker audio");
+        if(!isolated)check(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,600000,0,fmt,nullptr),"Initialize speaker audio");
         ComPtr<IAudioCaptureClient> capture;
         ComPtr<IAudioRenderClient> render;
         UINT32 capacity=0;
@@ -117,6 +130,7 @@ private:
                             count=0;sum=0;
                             if(used==samples){
                                 used=0;
+                                if(!isolated&&!microphone&&voice&&voice->duck(microseconds()))block.fill(0);
                                 if(live() && channel->bufferedAmount()<sizeof(block)*3)
                                     channel->send(reinterpret_cast<const std::byte*>(block.data()),sizeof(block));
                             }
@@ -151,6 +165,7 @@ private:
                         if(prior && at-prior>stats.maxGap)stats.maxGap=at-prior;
                         ++stats.played;
 #else
+                        if(voice)voice->played(reinterpret_cast<const int16_t*>(dest),samples,microseconds());
                         check(render->ReleaseBuffer(samples,0),"Release playback");
 #endif
                         padding+=samples;
@@ -165,7 +180,7 @@ public:
 #ifdef THREE_TVIEW_AUDIO_TEST
     const Stats& measurements()const{return inbox->stats;}
 #endif
-    SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10){
+    SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10,std::shared_ptr<VoiceReturnGate> gate={}):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10),voice(std::move(gate)){
         rtc::DataChannelInit init;init.negotiated=true;init.id=stream;
         init.reliability.maxRetransmits=0;
         channel=pc.createDataChannel(stream==10?"3tviewer.system-audio.v1":"3tviewer.microphone.v1",init);

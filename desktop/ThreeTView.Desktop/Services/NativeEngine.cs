@@ -97,6 +97,7 @@ public sealed class NativeEngine: IAsyncDisposable {
     }
     private void QueueObservation(JsonElement value){
         if(Observe is null && diagnostics is null)return;
+        if(value.GetProperty("type").GetString()=="camera-frame"&&Volatile.Read(ref observationCount)>2)return;
         // A blocked Dispatcher must never take the whole session down: drop the
         // newest observation when the delivery chain is saturated. State events
         // are re-sent on later transitions; the terminal exit is delivered by
@@ -111,7 +112,7 @@ public sealed class NativeEngine: IAsyncDisposable {
         try{
             await previous.ConfigureAwait(false);
             if(stopping || Volatile.Read(ref observationFailure) is not null)return;
-            await RecordObservationAsync(value).ConfigureAwait(false);
+            if(value.GetProperty("type").GetString()!="camera-frame")await RecordObservationAsync(value).ConfigureAwait(false);
             var handler=Observe;if(handler is not null)await handler(value).ConfigureAwait(false);
         }catch(Exception error){
             Volatile.Write(ref callbackFault,OwnerCallbackFault.Capture(error,value.GetProperty("type").GetString()??""));

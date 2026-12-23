@@ -31,7 +31,7 @@ public sealed class ChatClock : Grid
             });
         });
         plus.SetResourceReference(TextBlock.ForegroundProperty,"StatusOk");
-        Width=vertical?38:48;Height=vertical?38:26;
+        Width=vertical?38:42;Height=vertical?38:23;
         UseLayoutRounding=true;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         time.FontFamily=new FontFamily("Segoe UI");
@@ -40,25 +40,37 @@ public sealed class ChatClock : Grid
         lower=new TextBlock{FontFamily=time.FontFamily,FontSize=11,FontWeight=FontWeights.SemiBold,
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         lower.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
+        FrameworkElement separator;
         if(vertical){
             face.Height=30;
             face.RowDefinitions.Add(new RowDefinition{Height=new GridLength(16)});
             face.RowDefinitions.Add(new RowDefinition());
             SetRow(lower,1);
+            separator=new Border{Width=17,Height=1,Background=new SolidColorBrush(Color.FromRgb(78,159,217)),VerticalAlignment=VerticalAlignment.Bottom};
+            face.Children.Add(separator);
         }else{
             Margin=new Thickness(0,0,5,0);
             face.HorizontalAlignment=HorizontalAlignment.Center;
             for(int i=0;i<3;i++)face.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            var separator=new TextBlock{Text=":",FontSize=11,FontWeight=FontWeights.Bold,Foreground=time.Foreground,
-                Margin=new Thickness(1,0,1,0),VerticalAlignment=VerticalAlignment.Center};
+            separator=new TextBlock{Text=":",FontSize=11,FontWeight=FontWeights.Bold,Foreground=time.Foreground,
+                Margin=new Thickness(0),VerticalAlignment=VerticalAlignment.Center};
             SetColumn(separator,1);SetColumn(lower,2);face.Children.Add(separator);
         }
+        Loaded+=(_,_)=>{
+            if(SystemParameters.ClientAreaAnimation){
+                var blink=new DoubleAnimationUsingKeyFrames{Duration=TimeSpan.FromSeconds(1),RepeatBehavior=RepeatBehavior.Forever};
+                blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500))));
+                separator.BeginAnimation(OpacityProperty,blink);
+            }
+        };
+        Unloaded+=(_,_)=>separator.BeginAnimation(OpacityProperty,null);
         face.Children.Add(time);face.Children.Add(lower);
         double radius=vertical?10:8;
         Children.Add(new Border{Background=Brushes.White,CornerRadius=new CornerRadius(radius+1),Child=face});
         var outline=Geometry.Parse(vertical
             ?"M19,1 H27 A10,10 0 0 1 37,11 V27 A10,10 0 0 1 27,37 H11 A10,10 0 0 1 1,27 V11 A10,10 0 0 1 11,1 Z"
-            :"M24,1 H39 A8,8 0 0 1 47,9 V17 A8,8 0 0 1 39,25 H9 A8,8 0 0 1 1,17 V9 A8,8 0 0 1 9,1 Z");
+            :"M21,1 H33 A8,8 0 0 1 41,9 V14 A8,8 0 0 1 33,22 H9 A8,8 0 0 1 1,14 V9 A8,8 0 0 1 9,1 Z");
         outline.Freeze();
         // Rounded perimeter in units of the two-DIP stroke.
         dashLength=Width+Height-4-4*radius+Math.PI*radius;

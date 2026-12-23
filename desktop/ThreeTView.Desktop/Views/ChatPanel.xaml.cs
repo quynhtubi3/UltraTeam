@@ -1,4 +1,4 @@
-﻿using System.Collections.Specialized;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +14,7 @@ public partial class ChatPanel:UserControl {
     private FileTransferViewModel? files;
     private ScrollViewer? scroll;
     private DispatcherOperation? pending;
+    internal bool Archive {get;set;}
     private bool followTail=true,scrollScheduled;
     private int generation;
     private Window? panelWindow;
@@ -62,7 +63,7 @@ public partial class ChatPanel:UserControl {
         RequestScroll();UpdateHint();
     }
     private void RequestScroll(){
-        if(!IsVisible||subscribed is null||!followTail||scrollScheduled||InScrollBar(Mouse.Captured as DependencyObject))return;
+        if(Archive||!IsVisible||subscribed is null||!followTail||scrollScheduled||InScrollBar(Mouse.Captured as DependencyObject))return;
         scrollScheduled=true;int stamp=generation;
         pending=Dispatcher.BeginInvoke(new Action(()=>{
             if(stamp!=generation)return;

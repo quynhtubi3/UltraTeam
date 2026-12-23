@@ -125,13 +125,11 @@
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
   <Style TargetType="ComboBox"><Setter Property="Foreground" Value="#182B45"/><Setter Property="Background" Value="#FFFFFF"/></Style>
   <ControlTemplate x:Key="SessionToolButton" TargetType="Button">
-   <Border x:Name="Surface" Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
-    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+   <Border Background="Transparent">
+    <Viewbox Width="16" Height="16"><ContentPresenter/></Viewbox>
    </Border>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".62"/></Trigger>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#B9DEFA"/></Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#94CAEF"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate>
   <Style x:Key="HubPicker" TargetType="ComboBox">
@@ -189,6 +187,37 @@
      </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
      <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
     </DataTrigger>
+    <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+     <Setter TargetName="Glyph" Property="Stroke" Value="#008CFF"/>
+    </DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+  <DataTemplate x:Key="ChatCameraGlyph">
+   <Grid Width="20" Height="20" IsHitTestVisible="False">
+    <Path x:Name="CameraBody" Data="M3.5 4 H10 Q12 4 12 6 V12 Q12 14 10 14 H3.5 Q1.5 14 1.5 12 V6 Q1.5 4 3.5 4 Z M12 7.5 L17 4.7 V13.3 L12 10.5"
+          Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    <Ellipse x:Name="Lens" Width="4" Height="4" Margin="5,7,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="#0AA977" Opacity="0"/>
+    <Ellipse x:Name="Dot" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+   </Grid>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding CameraPending}" Value="True">
+     <Setter TargetName="Dot" Property="Fill" Value="#F6A000"/>
+     <DataTrigger.EnterActions><BeginStoryboard Name="Waiting"><Storyboard>
+      <DoubleAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Opacity" From="1" To=".25" Duration="0:0:0.5" AutoReverse="True" RepeatBehavior="Forever"/>
+     </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+     <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Waiting"/></DataTrigger.ExitActions>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding CameraLive}" Value="True">
+     <Setter TargetName="CameraBody" Property="Stroke" Value="#098865"/>
+     <Setter TargetName="Dot" Property="Fill" Value="#13BE79"/>
+     <DataTrigger.EnterActions><BeginStoryboard Name="Recording"><Storyboard>
+      <DoubleAnimation Storyboard.TargetName="Lens" Storyboard.TargetProperty="Opacity" From="1" To=".15" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+     </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+     <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Recording"/></DataTrigger.ExitActions>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+     <Setter TargetName="CameraBody" Property="Stroke" Value="#008CFF"/>
+    </DataTrigger>
    </DataTemplate.Triggers>
   </DataTemplate>
   <DataTemplate x:Key="ChatAudioGlyph">
@@ -204,6 +233,9 @@
       <DoubleAnimation Storyboard.TargetName="Signal" Storyboard.TargetProperty="Opacity" From="1" To=".4" Duration="0:0:0.65" AutoReverse="True" RepeatBehavior="Forever"/>
      </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
      <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+     <Setter TargetName="Glyph" Property="Stroke" Value="#008CFF"/>
     </DataTrigger>
    </DataTemplate.Triggers>
   </DataTemplate>

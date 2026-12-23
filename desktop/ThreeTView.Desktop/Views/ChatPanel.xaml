@@ -6,6 +6,7 @@
       <Grid Margin="0,1">
        <Border x:Name="Bubble" MaxWidth="340" HorizontalAlignment="Left" Background="{DynamicResource PanelAlt}" CornerRadius="10,10,10,3" Padding="9,5" AutomationProperties.AutomationId="ChatBubble">
         <StackPanel>
+         <TextBlock Text="{Binding ArchiveSender}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground,ElementName=Body}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
          <TextBlock x:Name="Body" Style="{StaticResource MessageText}" chatui:ChatLinks.Message="{Binding Text,Mode=OneWay}" TextWrapping="Wrap" FontSize="12" LineHeight="16" Foreground="{DynamicResource Ink}"/>
          <Path x:Name="Like" Style="{StaticResource MessageLike}"/>
          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
@@ -49,7 +50,13 @@
   </DataTemplate>
  </UserControl.Resources>
  <Grid AllowDrop="True" DragOver="OnFileDragOver" Drop="OnFileDrop"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Height="{DynamicResource ChatWorkspaceHeaderHeight}" Margin="2,0,2,4">
+  <DockPanel x:Name="StatusBar" Height="{DynamicResource ChatWorkspaceHeaderHeight}" Margin="2,0,2,4">
+   <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers>
+    <DataTrigger Binding="{Binding Status}" Value="Đã gửi"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    <DataTrigger Binding="{Binding Status}" Value="Đã gửi · chưa xác nhận đã đọc."><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+
+    <DataTrigger Binding="{Binding Status}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+   </Style.Triggers></Style></DockPanel.Style>
    <TextBlock Text="{Binding Status,Converter={StaticResource UiTranslator}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status,Converter={StaticResource UiTranslator}}" FontSize="11" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.AutomationId="ChatStatus"/>
   </DockPanel>
   <Grid Grid.Row="1">

@@ -2,6 +2,7 @@
 #include "network/cursor_sync.h"
 #define THREE_TVIEW_AUDIO_TEST
 #include "network/system_audio.h"
+#include "network/camera.h"
 #include "network/file_transfer.h"
 #include <rtc/rtc.hpp>
 #include <filesystem>
@@ -21,6 +22,43 @@ struct Pair {
     ~Pair(){for(auto& c:{ca,cb})if(c){c->resetCallbacks();c->close();}for(auto& p:{a,b})if(p){p->resetCallbacks();p->close();}}
 };
 #include "audio_playback_fixture.h"
+// No camera or microphone is opened. Use distinct synthetic samples in each direction.
+void mediaPairCheck(){
+    nova::ComRuntime runtime;
+    VoiceReturnGate gate;
+    std::array<int16_t,240> block{};
+    gate.played(block.data(),block.size(),100);require(!gate.duck(101));
+    block[45]=700;gate.played(block.data(),block.size(),200);
+    require(gate.duck(300)&&!gate.duck(200000));
+    nova::ComPtr<IWICImagingFactory> factory;
+    nova::check(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)),"WIC fixture");
+    auto a=CameraCapture::fixture(factory.Get(),12),b=CameraCapture::fixture(factory.Get(),196);
+    require(!a.empty()&&!b.empty()&&a!=b);
+    Pair p;rtc::Configuration cfg;cfg.disableAutoNegotiation=true;
+    p.a=std::make_shared<rtc::PeerConnection>(cfg);p.b=std::make_shared<rtc::PeerConnection>(cfg);
+    auto channel=[](auto pc,uint16_t stream){
+        rtc::DataChannelInit init;init.negotiated=true;init.id=stream;init.reliability.maxRetransmits=0;
+        return pc->createDataChannel(stream==18?"3tviewer.camera.v1":"3tviewer.microphone.v1",init);
+    };
+    auto aSend=channel(p.a,14),bReceive=channel(p.b,14),bSend=channel(p.b,16),aReceive=channel(p.a,16);
+    p.ca=channel(p.a,18);p.cb=channel(p.b,18);
+    p.a->setLocalDescription(rtc::Description::Type::Offer);
+    waitFor([&]{return p.a->gatheringState()==rtc::PeerConnection::GatheringState::Complete;});
+    p.b->setRemoteDescription(*p.a->localDescription());p.b->setLocalDescription(rtc::Description::Type::Answer);
+    waitFor([&]{return p.b->gatheringState()==rtc::PeerConnection::GatheringState::Complete;});
+    p.a->setRemoteDescription(*p.b->localDescription());
+    waitFor([&]{return p.ca->isOpen()&&p.cb->isOpen()&&aSend->isOpen()&&bSend->isOpen();});
+    auto send=[](auto ch,const std::string& s){ch->send(reinterpret_cast<const std::byte*>(s.data()),s.size());};
+    auto match=[](auto ch,const std::string& expected){
+        waitFor([&]{auto m=ch->receive();if(!m)return false;
+            auto& payload=std::get<rtc::binary>(*m);require(payload.size()==expected.size()&&!memcmp(payload.data(),expected.data(),payload.size()));return true;});
+    };
+    std::string x(480,'x'),y(480,'y');
+    send(aSend,x);send(bSend,y);send(p.ca,a);send(p.cb,b);
+    match(aReceive,y);match(bReceive,x);match(p.ca,b);match(p.cb,a);
+    require(!aSend->receive()&&!bSend->receive());
+    std::cout<<"MEDIA_PAIR_PASS jpeg=320x180 mic_pcm=480 duplex=1 fallback_gate=1\n";
+}
 struct ChatFixtureState {
     ChatBridge left,right;
     std::atomic<uint64_t> leftEpoch=0,rightEpoch=0;
@@ -293,6 +331,7 @@ int main(int argc,char** argv){int result=0;try{rtc::InitLogger(rtc::LogLevel::E
         const size_t mtu=argc>=6?std::stoull(argv[5]):0;
         rawCycle(mib*1024*1024,message,false,gate,mtu);rawCycle(mib*1024*1024,message,true,gate,mtu);
     }
+    else if(argc==2 && std::string_view(argv[1])=="--media-pair")mediaPairCheck();
     else if(argc==2 && std::string_view(argv[1])=="--audio-check")audioCheck();
     else if(argc==2 && std::string_view(argv[1])=="--stdio-fixture")stdioFixture();
     else{require(argc==1);for(int i=0;i<3;i++)cycle();fileCycle();cursorCycle();std::cout<<"CHAT_FILE_LOCAL_ICE_DTLS_SCTP_PASS cycles=3 unicode_bidirectional=1 replay_rejected=1 permission_gate=1 delivery_ack=1 forged_ack_rejected=1 file_bidirectional=1 sha256_verified=1 cursor_shape_sctp=1\n";}}

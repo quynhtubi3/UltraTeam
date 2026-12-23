@@ -53,11 +53,16 @@
      </Border>
      <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
       <ContentPresenter VerticalAlignment="Center" Content="{Binding InlineStatus}"/>
+      <Button x:Name="CameraTool" Template="{StaticResource SessionToolButton}" Width="24" Height="24" Padding="0"
+              Command="{Binding Chat.Tools.Camera}" IsEnabled="{Binding Chat.Tools.Available}"
+              ToolTip="{Binding Chat.Tools.CameraHint}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Camera hai chiều"
+              Content="{Binding Chat.Tools}" ContentTemplate="{StaticResource ChatCameraGlyph}"/>
       <Button x:Name="AudioTool" Template="{StaticResource SessionToolButton}" Width="24" Height="24" Padding="0" Command="{Binding Chat.Tools.Audio}" IsEnabled="{Binding Chat.Tools.Available}" ToolTip="{Binding Chat.Tools.Hint}" Content="{Binding Chat.Tools.Live}" ContentTemplate="{StaticResource ChatAudioGlyph}"/>
      </StackPanel>
      <Button Grid.Column="4" Command="{Binding Stop}" Width="18" Height="18" Padding="0" FontSize="12" Margin="5,0,0,0" ToolTip="{Binding StopLabel,Converter={StaticResource UiTranslator}}" AutomationProperties.Name="{Binding StopLabel}" AutomationProperties.AutomationId="DisconnectChatRecipient" Template="{StaticResource ChatDisconnectGlyph}"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><Trigger Property="Command" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></Button.Style></Button>
     </Grid>
     <DataTemplate.Triggers>
+     <DataTrigger Binding="{Binding IsAll}" Value="True"><Setter TargetName="CameraTool" Property="Visibility" Value="Collapsed"/></DataTrigger>
      <DataTrigger Binding="{Binding CanAskAudio}" Value="True">
       <Setter TargetName="AudioTool" Property="Command" Value="{Binding CustomerAudio}"/>
       <Setter TargetName="AudioTool" Property="IsEnabled" Value="True"/>

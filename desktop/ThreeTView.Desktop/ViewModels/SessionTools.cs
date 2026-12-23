@@ -6,7 +6,7 @@ using ThreeTView.Desktop.Services;
 using ThreeTView.Desktop.Views;
 namespace ThreeTView.Desktop.ViewModels;
 
-public sealed class SessionTools : Observable
+public sealed partial class SessionTools : Observable
 {
     private NativeEngine? engine;
     private long epoch;
@@ -33,7 +33,7 @@ public sealed class SessionTools : Observable
     public ActionCommand Audio {get;}
 
     public SessionTools(){
-        Audio=new(Toggle);
+        Audio=new(Toggle);Camera=new(ToggleCamera);
 
     }
     private void Reset(){
@@ -109,13 +109,15 @@ public sealed class SessionTools : Observable
     }
     internal void Observe(NativeEngine source,JsonElement e,ChatViewModel owner,RemoteSession? viewer=null){
         var kind=e.GetProperty("type").GetString();
+        if(kind=="camera-frame"){ReceiveCamera(source,e);return;}
         if(kind is "ended" or "failure" or "session-ended" or "exited" or "chat-state" or "interruption"){
-            ClearClipboardState();Reset();engine=null;epoch=0;Changed(nameof(Available));return;
+            ClearClipboardState();Reset();engine=null;epoch=0;StopCamera();Changed(nameof(Available));return;
         }
         if(kind!="session-tool"||!e.TryGetProperty("chatEpoch",out var field)||!field.TryGetInt64(out var id)||id<=0)return;
         var msg=e.GetProperty("signal").GetString()??"";
-        if(msg=="closed"){ClearClipboardState();Reset();engine=null;epoch=0;Changed(nameof(Available));return;}
-        if(msg=="ready"){engine=source;epoch=id;Changed(nameof(Available));
+        if(msg=="closed"){ClearClipboardState();Reset();engine=null;epoch=0;StopCamera();Changed(nameof(Available));return;}
+        if(msg=="ready"){if(engine!=source||epoch!=id)StopCamera();engine=source;epoch=id;Changed(nameof(Available));
+            peerTitle=viewer?.DisplayTitle??owner.ConversationTitle;CameraState();
 #if SUPPORT_SDK
             StartInitialAudio();
 #endif
@@ -124,6 +126,7 @@ public sealed class SessionTools : Observable
             return;}
         if(source!=engine||epoch!=id)return;
         var chat=Target??owner;
+        if(msg.StartsWith("cam:",StringComparison.Ordinal)){CameraSignal(msg,chat);return;}
         if(msg=="off"){Reset();return;}
         if(msg is "live" or "quiet"){Live=grant!=null&&msg=="live";Changed(nameof(Hint));return;}
         if(msg.StartsWith("ask:",StringComparison.Ordinal)&&Guid.TryParseExact(msg[4..],"N",out _)){

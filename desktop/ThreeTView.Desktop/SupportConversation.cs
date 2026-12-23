@@ -37,13 +37,16 @@ internal sealed class SupportConversation : IDisposable
         UiLanguage.Load(root);
         App.Theme(true,false);
         Chat=new ChatViewModel(send){TrimOutgoing=true,StartedAt=job.Started??job.Requested};
+        Chat.RemoteName=staff?job.Requester:job.StaffName;
         Chat.SetReady(true);
         workspace.Upsert(this,staff?job.Requester:job.StaffName,Chat,new ActionCommand(finish),"Kết thúc hỗ trợ",incoming:!staff);
         workspace.Select(this);
         dock=new SharingWindow(this,releaseInput:()=>ReleaseInput?.Invoke(),workspace:workspace,preferencesRoot:root);
         dock.OpenSessionButton.Content="3TViewer • Hỗ trợ";
         panel=(ChatWorkspacePanel)dock.WorkspaceHost.Content;
-        panel.RecipientsHeading=staff?"Khách hàng":"Hỗ trợ viên";
+        dock.ExpandSupport.Visibility=Visibility.Visible;
+        dock.ExpandSupport.Click+=(_,_)=>Enlarge?.Invoke();
+        panel.RecipientsLabel.Visibility=Visibility.Collapsed;
         panel.SetViewing(false);
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(dock);
         var menu=new ContextMenu();
@@ -156,7 +159,7 @@ internal sealed class SupportConversation : IDisposable
         if(!large||disposed)return;
         panel.PrivateChat.ClearValue(FrameworkElement.LayoutTransformProperty);
         panel.PrivateChat.ComposerBox.MinHeight=34;
-        panel.RecipientsLabel.Visibility=panel.RecipientStrip.Visibility=Visibility.Visible;
+        panel.RecipientStrip.Visibility=Visibility.Visible;
         large=false;dock.WorkspaceHost.Content=panel;
     }
     internal void Show(){if(large)Enlarge?.Invoke();else dock.ExpandChat();}
