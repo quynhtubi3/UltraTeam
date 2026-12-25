@@ -9,7 +9,7 @@ namespace ThreeTView.Signaling;
 public sealed record Customer(string Id,string Account,string Name,long Until,string Source="3TCloud",string? AccountCode=null,string? CloudDatabase=null);
 public sealed record Actor(StaffIdentity? Staff,Customer? Client,string Address,string Session="");
 
-public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avatarRoot=null)
+public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,string? avatarRoot=null)
 {
     private readonly Dictionary<int,string?> avatars=[];
     private string? Avatar(int id){
@@ -19,6 +19,7 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avat
     }
     private readonly SemaphoreSlim gate=new(1,1);
     private Dictionary<Guid,Job>? jobs;
+    private readonly Dictionary<Guid,PickupOffer> pickups=[];
     private readonly Dictionary<Guid,MediaOffer> media=[];
     private readonly Dictionary<Guid,List<ChatLine>> chats=[];
     // Position 1 is the request, followed by the full transcript, not the 200-line window.
@@ -113,6 +114,13 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avat
                 Index(value);
             }
             var current=jobs.Values.Where(j=>j.Ended==null).ToArray();
+            bool Available(int id)=>online.Any(a=>a.Id==id)&&!current.Any(j=>j.Started!=null&&Eligible(j,id));
+            void CleanPickups(){
+                foreach(var p in pickups.Values.ToArray())
+                    if(!Available(p.StaffId)||!jobs.TryGetValue(p.RequestId,out var item)||item.Started!=null||item.Ended!=null)
+                        pickups.Remove(p.RequestId);
+            }
+            CleanPickups();
             Agent[] Agents()=>online.Select(a=>{
                 var active=current.FirstOrDefault(j=>Eligible(j,a.Id) && j.Started!=null);
                 var ratings=reviews.GetValueOrDefault(a.Id);
@@ -133,7 +141,25 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avat
                 media.Remove(id);
             }
             foreach(var id in shares.Where(x=>x.Value.Expires<=now).Select(x=>x.Key).ToArray()) shares.Remove(id);
-            if(c.Action=="create" && who.Client is {} customer)
+            if(c.Action=="pickup"){
+                if(staff==null||!jobs.TryGetValue(c.Id,out var waiting)||waiting.Started!=null||waiting.Ended!=null||
+                    waiting.Cancelled||waiting.Automatic||Mine(waiting)||!Available(staff.Id))
+                    return Error("Không thể yêu cầu tiếp nhận lúc này.");
+                if(!pickups.TryAdd(c.Id,new(c.Id,staff.Id,Guid.NewGuid())))
+                    return Error("Đang đợi tiếp nhận từ nhân viên khác");
+            }
+            else if(c.Action is "approvePickup" or "rejectPickup"){
+                if(staff!=null||!jobs.TryGetValue(c.Id,out var pending)||!Mine(pending)||
+                    !pickups.TryGetValue(c.Id,out var offer)||offer.Token!=c.OfferId)
+                    return Error("Đề nghị tiếp nhận không còn hiệu lực.");
+                if(c.Action=="approvePickup"){
+                    var agent=online.First(a=>a.Id==offer.StaffId);
+                    await Save(pending with {Started=now,StaffId=agent.Id,StaffName=agent.Name,
+                        Members=[new Member(agent.Id,agent.Name,now)]});
+                }
+                pickups.Remove(c.Id);
+            }
+            else if(c.Action=="create" && who.Client is {} customer)
             {
                 if(string.IsNullOrWhiteSpace(c.Text)) return Error("Hãy nhập nội dung cần hỗ trợ.");
                 if(current.Any(j=>Mine(j))) return Error("Bạn đang có yêu cầu chưa kết thúc.");
@@ -249,6 +275,7 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avat
                 else return Error("Thao tác không còn phù hợp với phiên.");
             }
             current=jobs.Values.Where(j=>j.Ended==null).ToArray();
+            CleanPickups();
             var mine=current.Where(Mine).OrderBy(j=>j.Automatic).ThenBy(j=>j.Requested).ToList();
             // Only signal the outcome to the requesting customer, never the staff's internal notes.
             if(staff==null && mine.Count==0 && c.Action=="sync" && jobs.TryGetValue(c.Id,out var previous)
@@ -279,9 +306,16 @@ public sealed class SupportDesk(IDeskStore store,TimeProvider clock,string? avat
                 : j with {Declines=null}).ToArray();
             if(staff!=null)visible=[..visible,..current.Where(j=>j.Invite==staff.Id).Select(j=>j with {Started=null,Automatic=false,Machine="",Address="",Declines=null,Transcript=null})];
             visible=visible.Select(j=>j with {Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
+            // Read-only cards are separate from actionable jobs and notifications.
+            Job[]? others=staff==null?null:current
+                .Where(j=>!j.Automatic && j.Started==null && !j.Cancelled && !Mine(j) && j.Invite!=staff.Id)
+                .Select(j=>new Job(j.Id,"","",j.Requester,j.Content,"","",j.StaffId,j.StaffName,false,j.Requested,Source:j.Source))
+                .ToArray();
             return new(now,Agents(),visible,chats.GetValueOrDefault(activeId)?.ToArray()??[],
                 ShareKey:staff==null&&share.Box==null?share.Key:null,ShareBox:deliver?share.Box:null,ShareNonce:share.Nonce,Self:staff?.Id??0,ShareBy:share.Sender,RatingRevision:ratingRevision,RatedRequest:c.Action=="rate"?c.Id:null,
-                Media:pendingMedia,LastSequence:last,PeerReadThrough:staff==null?read.Staff:read.Customer);
+                Pickups:staff==null?mine.Where(j=>pickups.ContainsKey(j.Id)).Select(j=>pickups[j.Id]).ToArray()
+                    :pickups.Values.Select(p=>p with {Token=Guid.Empty}).ToArray(),
+                OtherWaiting:others,Media:pendingMedia,LastSequence:last,PeerReadThrough:staff==null?read.Staff:read.Customer);
         }
         finally { gate.Release(); }
     }

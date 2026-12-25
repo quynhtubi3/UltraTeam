@@ -1,0 +1,257 @@
+#if SUPPORT_SDK
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Threading;
+using ThreeTView.Support;
+
+namespace ThreeTView.Desktop;
+internal sealed partial class ChatHub
+{
+    enum FinishMode { Top, End, Modal }
+    static readonly string[] Categories=["Hướng dẫn sử dụng","Lỗi phần mềm","Hóa đơn điện tử","Dữ liệu kế toán","Cài đặt","Bản quyền","Khác"];
+    static Border Timing(ThreadSummary row){
+        var grid=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Columns=3};
+        var span=row.Started is {} start && start<=row.Ended?row.Ended-start:(TimeSpan?)null;
+        void Add(string title,string value,string? tip){
+            var stack=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,ToolTip=tip};
+            stack.Children.Add(Text(title,11,"#647D96"));
+            stack.Children.Add(Text(value,14,"#135F96",true));
+            foreach(TextBlock item in stack.Children){item.TextAlignment=TextAlignment.Center;item.Margin=new Thickness(0,1,0,1);}
+            grid.Children.Add(new Border{Child=stack,BorderThickness=new Thickness(grid.Children.Count>0?1:0,0,0,0),BorderBrush=Color("#E1EBF4")});
+        }
+        Add("Bắt đầu",row.Started?.LocalDateTime.ToString("HH:mm:ss")??"—",row.Started?.LocalDateTime.ToString("dd/MM/yyyy HH:mm:ss"));
+        Add("Kết thúc",row.Ended.LocalDateTime.ToString("HH:mm:ss"),row.Ended.LocalDateTime.ToString("dd/MM/yyyy HH:mm:ss"));
+        Add("Thời lượng",span is {} d?$"{(int)d.TotalHours:00}:{d.Minutes:00}:{d.Seconds:00}":"—",row.Team);
+        return new Border{Child=grid,Background=Brushes.White,CornerRadius=new CornerRadius(10),Padding=new Thickness(6,4,6,4),Height=LargeComposerHeight*LargeChatScale,
+            BorderBrush=Color("#D9E6F2"),BorderThickness=new Thickness(1),Margin=new Thickness(6*LargeChatScale,0,6*LargeChatScale,6*LargeChatScale)};
+    }
+
+    FrameworkElement FinishedPanel(ThreadSummary row,Views.ChatPanel panel,FinishMode mode,string? comment=null){
+        var root=new Grid{ClipToBounds=false,Margin=new Thickness(0,6,0,0)};
+        root.Children.Add(panel);
+        var scroll=panel.Lines;
+        void ShowRating(int rating,string? review){
+            var box=new StackPanel();
+            var line=new DockPanel{LastChildFill=false};
+            line.Children.Add(Text("Đánh giá",12,"#143A5A",true));
+            var rated=Stars(rating,5);DockPanel.SetDock(rated,Dock.Right);line.Children.Add(rated);
+            box.Children.Add(line);
+            if(!string.IsNullOrWhiteSpace(review)){
+                var message=Text(review,11.2);message.TextWrapping=TextWrapping.Wrap;
+                message.Margin=new Thickness(0,7,0,0);box.Children.Add(message);
+            }
+            var saved=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(9),
+                BorderBrush=Color("#D7E6F3"),BorderThickness=new Thickness(1),Child=box,
+                HorizontalAlignment=HorizontalAlignment.Center,Padding=new Thickness(13,10,13,10),
+                Margin=new Thickness(6,12,6,9),Effect=new DropShadowEffect{BlurRadius=7,ShadowDepth=2,Opacity=.12}};
+            saved.SetBinding(WidthProperty,new System.Windows.Data.Binding("ActualWidth"){Source=scroll});
+            saved.MaxWidth=260;
+            ((ViewModels.ChatViewModel)panel.DataContext).History.Add(saved);
+        }
+        if(row.Stars is int savedStars)ShowRating(savedStars,comment);
+        if(!staff&&(row.Stars!=null||row.Started==null)){
+            if(mode==FinishMode.End)panel.Loaded+=(_,_)=>scroll.ScrollIntoView(scroll.Items[^1]);
+            return root;
+        }
+        var shade=new Border{Background=Color("#330F2942")};
+        root.Children.Add(shade);
+        var content=new StackPanel();
+        var heading=Text(staff?"Phân loại":"Đánh giá",15,"#143A5A",true);
+        var headingRow=new DockPanel();
+        heading.VerticalAlignment=VerticalAlignment.Center;
+        heading.HorizontalAlignment=HorizontalAlignment.Left;
+        heading.Margin=new Thickness(0,0,8,0);
+        if(staff){
+            headingRow.Children.Add(new System.Windows.Shapes.Path{
+                Data=Geometry.Parse("M2,3 L10,3 L18,11 L11,18 L2,9 Z M6,6 A1,1 0 1 0 8,6 A1,1 0 1 0 6,6"),
+                Fill=Color("#E2F3FF"),Stroke=Color("#1688C7"),StrokeThickness=1.5,StrokeLineJoin=PenLineJoin.Round,
+                Width=20,Height=20,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,7,0)
+            });
+        }
+        headingRow.Children.Add(heading);
+        content.Children.Add(headingRow);
+        var card=new Border{Background=Brushes.White,BorderBrush=Color("#CCDFEE"),BorderThickness=new Thickness(1),
+            Padding=new Thickness(15,12,15,12),CornerRadius=new CornerRadius(13),Child=content,
+            Effect=new DropShadowEffect{Color=Colors.SteelBlue,BlurRadius=15,ShadowDepth=3,Opacity=.18}};
+
+        var floatBox=new Grid{MaxWidth=staff?320:350,Margin=new Thickness(18,0,18,0),RenderTransform=new TranslateTransform()};
+        card.Margin=new Thickness(0,10,0,10);
+        floatBox.Children.Add(card);
+        var pins=new Grid{Margin=new Thickness(23,-5,23,0),VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false};
+        foreach(var side in new[]{HorizontalAlignment.Left,HorizontalAlignment.Right}){
+            var pin=new Border{Width=9,Height=23,CornerRadius=new CornerRadius(5),HorizontalAlignment=side,
+                Background=Color("#39A6E8"),BorderBrush=Color("#208ACA"),BorderThickness=new Thickness(1)};
+            pin.Child=new Border{Background=Brushes.White,Width=4,Height=4,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,3)};
+            pins.Children.Add(pin);
+        }
+        floatBox.Children.Add(pins);root.Children.Add(floatBox);
+        var position=mode;
+        // End spacers belong to the scrollable transcript. There is no fixed blank band
+        // across the viewport when the reader is in the middle of a long conversation.
+        var transcript=((ViewModels.ChatViewModel)panel.DataContext).History;
+        var leading=new Border{Height=0,IsHitTestVisible=false};
+        var trailing=new Border{Height=0,IsHitTestVisible=false};
+        void ReserveEnds(double height){
+            if(height<=0)return;
+            leading.Height=trailing.Height=height;
+            if(transcript[0]!=leading){
+                transcript.Insert(0,leading);
+                transcript.Add(trailing);
+            }
+        }
+        bool adjusting=false;
+        void Place(FinishMode to,bool animate){
+            if(adjusting||!floatBox.IsVisible&&animate)return;
+            double h=floatBox.ActualHeight;
+            double from=floatBox.TranslatePoint(new Point(),root).Y;
+            position=to;
+            bool modal=to==FinishMode.Modal,top=to==FinishMode.Top;
+            shade.Visibility=modal?Visibility.Visible:Visibility.Collapsed;
+            panel.Effect=modal?new BlurEffect{Radius=1.4}:null;
+            panel.IsEnabled=!modal;
+            pins.Visibility=top?Visibility.Visible:Visibility.Collapsed;
+            floatBox.VerticalAlignment=modal?VerticalAlignment.Center:top?VerticalAlignment.Top:VerticalAlignment.Bottom;
+            if(!modal)ReserveEnds(h/((ScaleTransform)panel.LayoutTransform).ScaleY);
+            var move=(TranslateTransform)floatBox.RenderTransform;
+            move.BeginAnimation(TranslateTransform.YProperty,null);
+            if(!animate)return;
+            adjusting=true;
+            root.UpdateLayout();
+            double delta=from-floatBox.TranslatePoint(new Point(),root).Y;
+
+            var slide=new DoubleAnimation(delta,0,TimeSpan.FromMilliseconds(270)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};
+            slide.Completed+=(_,_)=>adjusting=false;
+            move.BeginAnimation(TranslateTransform.YProperty,slide);
+        }
+        void CloseModal(){
+            if(position!=FinishMode.Modal)return;
+            if(staff&&labels.ContainsKey(row.Id)){floatBox.Visibility=shade.Visibility=Visibility.Collapsed;panel.Effect=null;panel.IsEnabled=true;return;}
+            Place(FinishMode.Top,true);
+        }
+        root.PreviewMouseWheel+=(_,e)=>{
+            if(shade.Visibility==Visibility.Visible && !card.IsMouseOver)e.Handled=true;
+        };
+        card.MouseWheel+=(_,e)=>{
+            if(shade.Visibility==Visibility.Visible)e.Handled=true;
+        };
+        shade.MouseLeftButtonDown+=(_,e)=>{CloseModal();e.Handled=true;};
+        root.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&position==FinishMode.Modal){CloseModal();e.Handled=true;}};
+        floatBox.SizeChanged+=(_,_)=>{if(!adjusting&&floatBox.Visibility==Visibility.Visible)Place(position,false);};
+        void Done(){
+            floatBox.Visibility=shade.Visibility=Visibility.Collapsed;
+            panel.IsEnabled=true;panel.Effect=null;
+            foreach(var spacer in new[]{leading,trailing}){
+                if(spacer.Height<=0)continue;
+                var shrink=new DoubleAnimation(spacer.Height,0,TimeSpan.FromMilliseconds(180));
+                spacer.BeginAnimation(HeightProperty,shrink);
+            }
+        }
+        if(staff){
+            const string empty="Chưa phân loại";
+            var old=labels.GetValueOrDefault(row.Id);
+            if(string.IsNullOrWhiteSpace(old)||old==empty)old=null;
+            string[] options=old!=null&&!Categories.Contains(old)?[empty,old,..Categories]:[empty,..Categories];
+            var pick=new ComboBox{Style=(Style)FindResource("HubPicker"),ItemsSource=options,SelectedItem=old??empty,
+                IsEditable=false,Background=Brushes.Transparent,Height=34,Margin=new Thickness(0,7,0,2),ToolTip="Phân loại",MaxDropDownHeight=260};
+            content.Children.Add(pick);
+            pick.SelectionChanged+=(_,_)=>{
+                if(pick.SelectedItem is not string choice||choice==old||selected!=row.Id)return;
+                var copy=new Dictionary<Guid,string>(labels);
+                if(choice==empty)copy.Remove(row.Id);else copy[row.Id]=choice;
+                try{
+                    if(file==null)throw new IOException();
+                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                    File.WriteAllText(file+".tmp",JsonSerializer.Serialize(copy));File.Move(file+".tmp",file,true);
+                    labels=copy;old=choice==empty?null:choice;Filters();filter.SelectedIndex=0;Render();
+                    if(position==FinishMode.Modal)Done();
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException){
+                    pick.SelectedItem=old??empty;ViewerDialog.Show(this,"Không thể ghi phân loại trên máy.");
+                }
+            };
+            if(old!=null&&mode!=FinishMode.Modal){Done();return root;}
+        }else{
+            var stars=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+            headingRow.Children.Add(new Viewbox{Child=stars,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Right});
+            var note=new TextBox{TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                Height=44,MaxLength=1000,FontSize=13,Padding=new Thickness(8,5,8,5),Margin=new Thickness(0,6,0,7),
+                ToolTip="Nội dung đánh giá",VerticalContentAlignment=VerticalAlignment.Top};
+            note.Background=Brushes.Transparent;note.BorderThickness=default;
+            var editor=new Grid();
+            var hint=Text("Nhận xét (nếu có).",13,"#74899E");
+            hint.IsHitTestVisible=false;hint.Margin=new Thickness(10,5,0,0);hint.VerticalAlignment=VerticalAlignment.Top;
+            note.TextChanged+=(_,_)=>hint.Visibility=note.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+            editor.Children.Add(note);editor.Children.Add(hint);
+            content.Children.Add(new Border{Child=editor,Background=Color("#F6FAFE"),BorderBrush=Color("#D7E6F3"),
+                BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Margin=note.Margin});
+            note.Margin=default;
+            int score=0;
+            var submit=Btn("Xác nhận",Submit,true);submit.HorizontalAlignment=HorizontalAlignment.Right;
+            submit.Margin=default;submit.Padding=new Thickness(18,6,18,6);submit.IsEnabled=false;content.Children.Add(submit);
+            void Paint(int count){
+                for(int j=0;j<5;j++){
+                    var shape=(System.Windows.Shapes.Path)((Button)stars.Children[j]).Content;
+                    shape.Fill=Color(j<count?"#FFC32E":"#FFF5D9");shape.Stroke=Color(j<count?"#FFAD08":"#F4BB45");
+                }
+            }
+            for(int n=1;n<=5;n++){
+                int rating=n;
+                var star=new System.Windows.Shapes.Path{Data=StarShape,Width=24,Height=24,Stretch=Stretch.Uniform,StrokeLineJoin=PenLineJoin.Round,StrokeThickness=1.1};
+                var b=Btn(star,()=>{score=rating;Paint(score);submit.IsEnabled=true;});
+                b.Template=(ControlTemplate)FindResource("HubQuietButton");b.Background=Brushes.Transparent;b.BorderThickness=default;
+                b.Width=33;b.Height=30;b.Padding=new Thickness(3);b.Margin=default;b.ToolTip=$"{n} sao";
+                b.MouseEnter+=(_,_)=>Paint(rating);stars.Children.Add(b);
+            }
+            stars.MouseLeave+=(_,_)=>Paint(score);Paint(0);
+            async void Submit(){
+                if(score<1||!content.IsEnabled)return;
+                content.IsEnabled=false;
+                var submitted=SupportListForm.SubmittedText(note.Text);
+                var reply=await fetch(new("rate",row.Id,Text:submitted,Stars:score));
+                if(shutdown)return;
+                if(reply.Error!=null||reply.RatedRequest!=row.Id){
+                    var verify=await fetch(new("history",Skip:Math.Max(0,rows.FindIndex(r=>r.Id==row.Id)/50*50)));
+                    if(verify.History?.Any(r=>r.Id==row.Id&&r.Stars==score)!=true){
+                        content.IsEnabled=true;
+                        if(!shutdown)ViewerDialog.Show(this,reply.Error??"Chưa nhận được xác nhận từ máy chủ.");
+                        return;
+                    }
+                }
+                for(int i=0;i<rows.Count;i++)if(rows[i].Id==row.Id)rows[i]=row with{Stars=score};
+                Done();
+                ShowRating(score,submitted);
+                scroll.ScrollIntoView(scroll.Items[^1]);
+                Render();Load();
+            }
+        }
+        floatBox.Measure(new Size(385,double.PositiveInfinity));
+        if(mode!=FinishMode.Modal)ReserveEnds(floatBox.DesiredSize.Height/((ScaleTransform)panel.LayoutTransform).ScaleY);
+        Place(mode,false);
+        panel.Loaded+=(_,_)=>{
+            if(mode==FinishMode.End)scroll.ScrollIntoView(scroll.Items[^1]);else scroll.ScrollIntoView(scroll.Items[0]);
+            if(mode==FinishMode.Modal){floatBox.Focusable=true;floatBox.Focus();}
+        };
+        scroll.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler((_,e)=>{
+            if(adjusting||position==FinishMode.Modal||e.VerticalChange==0||e.OriginalSource is not ScrollViewer sv)return;
+            if(!floatBox.IsVisible)return;
+            var gap=sv.ScrollableHeight-sv.VerticalOffset;
+            if(position==FinishMode.Top&&gap<=2&&e.VerticalChange>0)Place(FinishMode.End,true);
+            else if(position==FinishMode.End&&gap>2&&e.VerticalChange<0)Place(FinishMode.Top,true);
+        }));
+        scroll.PreviewMouseWheel+=(_,e)=>{
+            if(adjusting||position==FinishMode.Modal||!floatBox.IsVisible)return;
+            var viewer=Views.ChatPanel.FindScroll(scroll);
+            if(viewer!=null&&viewer.ScrollableHeight<2){
+                var target=e.Delta<0?FinishMode.End:FinishMode.Top;
+                if(position!=target)Place(target,true);
+            }
+        };
+        return root;
+    }
+}
+#endif

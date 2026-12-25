@@ -64,7 +64,7 @@ public partial class ViewerWindow:Window {
         PreviewKeyDown+=(_,e)=>OnKey(e,true);PreviewKeyUp+=(_,e)=>OnKey(e,false);
         PreviewTextInput+=OnPreviewTextInput;
         PreviewGotKeyboardFocus+=(_,e)=>{if(LocalTextInput(e))SetInputActive(false);};
-        Activated+=(_,_)=>{sessionDock?.AttachViewer(this);SetInputActive(true);};
+        Activated+=(_,_)=>{sessionDock?.AttachViewer(this);if(selectedSession!=null)sessionDock?.SelectChat(selectedSession);SetInputActive(true);};
         Deactivated+=(_,_)=>{pendingShortcut.Clear();SetInputActive(false);};
         StateChanged+=(_,_)=>{
             if(WindowState!=WindowState.Minimized){restoreState=WindowState;SyncAfterLayout();}
@@ -355,6 +355,7 @@ public partial class ViewerWindow:Window {
         if(ReferenceEquals(sessionDock,dock))return;
         sessionDock?.SuppressForFullscreen(this,false);
         sessionDock=dock;
+        if(IsActive&&selectedSession!=null)dock?.SelectChat(selectedSession);
         if(fullscreen)dock?.SuppressForFullscreen(this,true);
     }
     private void OnLoaded(object sender,RoutedEventArgs e){
@@ -440,11 +441,11 @@ public partial class ViewerWindow:Window {
                 if(!LocalConsentInput.IsLocalGesture() || target!=selectedSession)return;
                 OptionsMenu.IsOpen=false;
                 if(target.Chat.Files is {} files && (files.QueuedCount>0 || files.Transfers.Any(t=>t.Active || t.AwaitingAccept))){
-                    MessageBox.Show(this,"Hãy hoàn tất hoặc hủy các tệp đang gửi và nhận trước khi đổi màn hình.","3TViewer");
+                    ViewerDialog.Show(this,"Hãy hoàn tất hoặc hủy các tệp đang gửi và nhận trước khi đổi màn hình.","3TViewer");
                     return;
                 }
                 if(!await target.SelectDisplayAsync(list,index) && !closing)
-                    MessageBox.Show(this,"Phiên đã thay đổi. Hãy chọn lại màn hình.","3TViewer");
+                    ViewerDialog.Show(this,"Phiên đã thay đổi. Hãy chọn lại màn hình.","3TViewer");
             };
             DisplayChoices.Children.Add(button);
         }
@@ -551,6 +552,7 @@ public partial class ViewerWindow:Window {
             selectedSession?.SelectPlayback(false);
             selectedSession=next;
             next?.SelectPlayback(true);
+            if(next!=null&&IsActive)sessionDock?.SelectChat(next);
             if(selectedSession is not null)selectedSession.PropertyChanged+=SessionPropertyChanged;
         }
         // Never fall back to the main model: its chat belongs to the local Host.
@@ -653,15 +655,15 @@ public partial class ViewerWindow:Window {
             (!pasted || ReferenceEquals(session,selectedSession)) &&
             group==session.Chat.InGroup && ReferenceEquals(files,session.Chat.Files) && files.Generation==stamp && files.CanSend;
         if(confirmingFiles || closing || retired)return;
-        if(!Current()){MessageBox.Show(this,"Phiên chưa sẵn sàng nhận tệp.","3TViewer");return;}
+        if(!Current()){ViewerDialog.Show(this,"Phiên chưa sẵn sàng nhận tệp.","3TViewer");return;}
         confirmingFiles=true;
         try{
-            if(!DirectFiles.Valid(paths)){MessageBox.Show(this,DirectFiles.Invalid,"3TViewer");return;}
+            if(!DirectFiles.Valid(paths)){ViewerDialog.Show(this,DirectFiles.Invalid,"3TViewer");return;}
             var choice=ChatPanel.ConfirmFiles(this,paths,[session.DisplayTitle]);
             if(choice.Indices.Length!=1)return;
             await DirectFiles.SubmitAsync(files,stamp,choice.Paths,group,Current);
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException){
-            if(!closing)MessageBox.Show(this,"Không gửi được tệp đã chọn.","3TViewer");
+            if(!closing)ViewerDialog.Show(this,"Không gửi được tệp đã chọn.","3TViewer");
         }finally{confirmingFiles=false;}
     }
     private string? directPaste;
@@ -673,11 +675,11 @@ public partial class ViewerWindow:Window {
         try{
             var parts=LocalTextPaste.Split(Clipboard.GetText(TextDataFormat.UnicodeText));
             if(generation!=pasteGeneration)return;
-            if(parts is null){MessageBox.Show(this,"Chọn một dòng văn bản tối đa 2.048 ký tự rồi sao chép lại.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Information);return;}
+            if(parts is null){ViewerDialog.Show(this,"Chọn một dòng văn bản tối đa 2.048 ký tự rồi sao chép lại.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Information);return;}
             pendingPaste=(session,parts,Environment.TickCount64);
             _=ExpirePaste(generation);
         }catch(Exception ex) when(ex is ExternalException or InvalidOperationException){
-            MessageBox.Show(this,"Không đọc được bảng tạm.","3TViewer");
+            ViewerDialog.Show(this,"Không đọc được bảng tạm.","3TViewer");
         }
     }
     private async Task ExpirePaste(int generation){
@@ -761,7 +763,7 @@ public partial class ViewerWindow:Window {
                     e.Handled=true;pasteKeyHeld=true;
                     if(generation!=pasteGeneration || session!=selectedSession || (!local.Files && !session.HasInputFocus))return;
                     if(local.Parts is null){
-                        MessageBox.Show(this,local.Files?DirectFiles.Invalid:"Chọn một dòng văn bản tối đa 2.048 ký tự rồi sao chép lại.","3TViewer");return;
+                        ViewerDialog.Show(this,local.Files?DirectFiles.Invalid:"Chọn một dòng văn bản tối đa 2.048 ký tự rồi sao chép lại.","3TViewer");return;
                     }
                     if(local.Files){
                         if(session.Chat.Files is not {} files)return;
@@ -773,7 +775,7 @@ public partial class ViewerWindow:Window {
                 }
             }catch(Exception ex) when(ex is ExternalException or InvalidOperationException or ArgumentException or NotSupportedException){
                 e.Handled=true;pasteKeyHeld=true;
-                MessageBox.Show(this,"Không đọc được bảng tạm. Hãy thử dán lại.","3TViewer");return;
+                ViewerDialog.Show(this,"Không đọc được bảng tạm. Hãy thử dán lại.","3TViewer");return;
             }
         }
         if(down && !e.IsRepeat && LocalTextPaste.IsShortcut(key,Keyboard.Modifiers)){
@@ -885,7 +887,7 @@ public partial class ViewerWindow:Window {
         }catch(Exception){
             closing=false;
             if(!retired){
-                MessageBox.Show(this,"Không thể kết thúc tất cả phiên từ xa. Hãy thử đóng lại.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Warning);
+                ViewerDialog.Show(this,"Không thể kết thúc tất cả phiên từ xa. Hãy thử đóng lại.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Warning);
                 SetInputActive(IsActive);
             }
         }

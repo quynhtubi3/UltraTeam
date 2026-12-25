@@ -28,7 +28,7 @@ internal sealed class ChatInvitation : Border
         Background=System.Windows.Media.Brushes.White;
         BorderThickness=new Thickness(1);SetResourceReference(BorderBrushProperty,"Line");
         Padding=new Thickness(12,9,12,10);Margin=new Thickness(5,5,5,5);
-        caption.Text=outgoing?"Đang chờ hỗ trợ viên":"Yêu cầu xác nhận";caption.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
+        caption.Text=outgoing?"Đang chờ phản hồi":"Yêu cầu xác nhận";caption.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
         panel.Children.Insert(0,caption);
         title.LineHeight=17;actions.Margin=new Thickness(0,9,0,0);
         #endif
@@ -42,7 +42,7 @@ internal sealed class ChatInvitation : Border
             b.Click+=(_,_)=>{
                 if(reply==null||!LocalConsentInput.IsLocalGesture())return;
                 if(DateTimeOffset.UtcNow>=expires){End();return;}
-                var callback=reply;End(yes?"Đã chấp nhận":"Đã hủy");callback(yes);
+                var callback=reply;End(yes?"Đã chấp nhận":outgoing?"Đã hủy":"Đã từ chối");callback(yes);
             };
             actions.Children.Add(b);
         }
@@ -54,11 +54,14 @@ internal sealed class ChatInvitation : Border
         if(reply==null)return;
         reply=null;timeout.Stop();actions.Children.Clear();actions.Visibility=Visibility.Collapsed;
         #if SUPPORT_SDK
-        caption.Text=status;caption.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        caption.Visibility=Visibility.Collapsed;
         title.FontSize=11;title.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         Padding=new Thickness(12,7,12,7);Background=System.Windows.Media.Brushes.Transparent;
-        #else
-        title.Text+="\n"+status;
         #endif
+        var result=new TextBlock{Text=status,HorizontalAlignment=HorizontalAlignment.Right,
+            FontSize=11,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,4,0,0)};
+        result.SetResourceReference(TextBlock.ForegroundProperty,status switch{
+            "Đã chấp nhận"=>"StatusOk","Đã từ chối" or "Đã hủy"=>"StatusBad",_=>"Muted"});
+        ((StackPanel)Child).Children.Add(result);
     }
 }

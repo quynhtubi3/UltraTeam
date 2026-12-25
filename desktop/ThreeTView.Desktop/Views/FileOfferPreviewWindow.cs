@@ -45,7 +45,7 @@ public partial class FileOfferPreviewWindow : Window {
         if(picker.ShowDialog(this)!=true)return;
         try{AppendFiles(picker.FileNames);}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
-            MessageBox.Show(this,"Không thể thêm tệp. Kiểm tra quyền đọc và giới hạn 32 tệp mỗi lần gửi.","3TViewer");
+            ViewerDialog.Show(this,"Không thể thêm tệp. Kiểm tra quyền đọc và giới hạn 32 tệp mỗi lần gửi.","3TViewer");
         }
     }
     private void RemoveFile(object sender,RoutedEventArgs e){

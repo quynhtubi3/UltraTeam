@@ -9,12 +9,12 @@ public sealed record DockPreferences {
     public double X {get;init;}=1;
     public double Y {get;init;}=1;
     public string Edge {get;init;}="right";
-    public bool Pinned {get;init;}
+    public bool Pinned {get;init;}=true;
     public bool Topmost {get;init;}=true;
     public bool AutoCollapse {get;init;}=true;
     public bool Expanded {get;init;}
     public double Height {get;init;}=380;
-    public bool ShouldCollapse(TimeSpan idle,bool expanded,bool interacting,bool hasDraft)=>AutoCollapse&&expanded&&!interacting&&!hasDraft&&idle>=TimeSpan.FromSeconds(20);
+    public bool ShouldCollapse(TimeSpan idle,bool expanded,bool interacting,bool hasDraft)=>!Pinned&&AutoCollapse&&expanded&&!interacting&&!hasDraft&&idle>=TimeSpan.FromSeconds(20);
     public DockPreferences Normalize()=>this with {
         MonitorX=double.IsFinite(MonitorX)?Math.Clamp(MonitorX,-100000,100000):0,
         MonitorY=double.IsFinite(MonitorY)?Math.Clamp(MonitorY,-100000,100000):0,

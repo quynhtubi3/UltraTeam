@@ -70,8 +70,8 @@ internal sealed class StaffHost : ApplicationContext
             image.Save(bytes,System.Drawing.Imaging.ImageFormat.Jpeg);
             using var link=new DeskLink();link.SetProof(proof);
             var result=await link.Call(new("avatar",Text:Convert.ToBase64String(bytes.ToArray())),CancellationToken.None);
-            MessageBox.Show(result.Error??"Đã cập nhật ảnh đại diện.","3TViewer");
-        }catch(Exception){MessageBox.Show("Không cập nhật được ảnh. Hãy kiểm tra tệp và kết nối.","3TViewer");}
+            SupportDialog.Show(result.Error??"Đã cập nhật ảnh đại diện.","3TViewer");
+        }catch(Exception){SupportDialog.Show("Không cập nhật được ảnh. Hãy kiểm tra tệp và kết nối.","3TViewer");}
     }
     private void Open(string command,Guid? accept=null)
     {
@@ -88,8 +88,7 @@ internal sealed class StaffHost : ApplicationContext
             if(result!=DialogResult.OK||exiting){login.Session?.Dispose();return;}
             session=login.Session;
             Report();
-            if(session?.Active==true)MessageBox.Show("Đăng nhập thành công.","3TViewer",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            if(command=="account"){Poll();return;}
+            if(command=="account")command="chat";
         }
         else if(command=="account")
         {

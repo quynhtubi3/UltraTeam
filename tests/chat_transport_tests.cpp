@@ -40,23 +40,65 @@ void mediaPairCheck(){
         rtc::DataChannelInit init;init.negotiated=true;init.id=stream;init.reliability.maxRetransmits=0;
         return pc->createDataChannel(stream==18?"3tviewer.camera.v1":"3tviewer.microphone.v1",init);
     };
-    auto aSend=channel(p.a,14),bReceive=channel(p.b,14),bSend=channel(p.b,16),aReceive=channel(p.a,16);
+    auto allowed=[](){return true;};
+    SystemAudio aSend(*p.a,true,allowed,14),bReceive(*p.b,false,allowed,14),
+                bSend(*p.b,true,allowed,16),aReceive(*p.a,false,allowed,16);
+    auto tick=[&](bool on){
+        auto now=microseconds();
+        for(auto device:{&aSend,&bSend,&aReceive,&bReceive}){
+            device->synthetic=true;
+            device->tick(now,now+500000,on);
+        }
+    };
     p.ca=channel(p.a,18);p.cb=channel(p.b,18);
+    rtc::DataChannelInit media;media.negotiated=true;media.id=20;
+    media.reliability.unordered=true;media.reliability.maxRetransmits=0;
+    auto ra=p.a->createDataChannel("3tviewer.room-media.v1",media);
+    auto rb=p.b->createDataChannel("3tviewer.room-media.v1",media);
     p.a->setLocalDescription(rtc::Description::Type::Offer);
     waitFor([&]{return p.a->gatheringState()==rtc::PeerConnection::GatheringState::Complete;});
     p.b->setRemoteDescription(*p.a->localDescription());p.b->setLocalDescription(rtc::Description::Type::Answer);
     waitFor([&]{return p.b->gatheringState()==rtc::PeerConnection::GatheringState::Complete;});
     p.a->setRemoteDescription(*p.b->localDescription());
-    waitFor([&]{return p.ca->isOpen()&&p.cb->isOpen()&&aSend->isOpen()&&bSend->isOpen();});
+    waitFor([&]{return p.ca->isOpen()&&p.cb->isOpen();});
     auto send=[](auto ch,const std::string& s){ch->send(reinterpret_cast<const std::byte*>(s.data()),s.size());};
     auto match=[](auto ch,const std::string& expected){
         waitFor([&]{auto m=ch->receive();if(!m)return false;
             auto& payload=std::get<rtc::binary>(*m);require(payload.size()==expected.size()&&!memcmp(payload.data(),expected.data(),payload.size()));return true;});
     };
+    waitFor([&]{return ra->isOpen()&&rb->isOpen();});
+    for(auto length:{640,13000}){
+        std::string prefix=length==640?"1:0:":"2:0:";
+        auto fromA=prefix+std::string(length,'A'),fromB=prefix+std::string(length,'B');
+        ra->send(fromA);rb->send(fromB);
+        auto expect=[](auto ch,const std::string& data){
+            waitFor([&]{auto m=ch->receive();if(!m)return false;
+                require(std::get<rtc::string>(*m)==data);return true;});
+        };
+        expect(ra,fromB);expect(rb,fromA);
+    }
     std::string x(480,'x'),y(480,'y');
-    send(aSend,x);send(bSend,y);send(p.ca,a);send(p.cb,b);
-    match(aReceive,y);match(bReceive,x);match(p.ca,b);match(p.cb,a);
-    require(!aSend->receive()&&!bSend->receive());
+    waitFor([&]{tick(true);return aSend.fixtureReady()&&bSend.fixtureReady();});
+    for(int i=0;i<50;++i){
+        tick(true);
+        x[0]=y[0]=static_cast<char>(i);
+        aSend.fixtureSend(x);bSend.fixtureSend(y);
+        waitFor([&]{return aReceive.measurements().accepted>unsigned(i)&&bReceive.measurements().accepted>unsigned(i);});
+        require(aReceive.fixtureReceive()==y&&bReceive.fixtureReceive()==x);
+    }
+    tick(false);
+    require(!aSend.fixtureReady()&&!bSend.fixtureReady());
+    std::cout<<"MIC_PAIR_PASS A_to_B=50 B_to_A=50 paused=1 synthetic=1\n";
+    send(p.ca,a);send(p.cb,b);match(p.ca,b);match(p.cb,a);
+    CameraCapture missing;
+    missing.fixtureNoCamera();
+    std::optional<std::string> marker;
+    waitFor([&]{marker=missing.pop();return marker.has_value();});
+    require(*marker=="3TV:no-camera");
+    send(p.ca,*marker);send(p.cb,b);match(p.ca,b);match(p.cb,*marker);
+    send(p.ca,a);send(p.cb,*marker);match(p.cb,a);match(p.ca,*marker);
+    missing.stop();
+    std::cout<<"ONE_CAMERA_PASS receive_only=A,B\n";
     std::cout<<"MEDIA_PAIR_PASS jpeg=320x180 mic_pcm=480 duplex=1 fallback_gate=1\n";
 }
 struct ChatFixtureState {

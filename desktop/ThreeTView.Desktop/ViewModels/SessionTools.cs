@@ -39,6 +39,32 @@ public sealed partial class SessionTools : Observable
     private void Reset(){
         invitation?.End();invitation=null;grant=null;Live=false;Changed(nameof(Hint));
     }
+    internal Action<string>? MediaReceived;
+    bool audioFocused;
+    internal void SetAudioFocus(bool active){
+        audioFocused=active;
+        SyncAudioFocus();
+    }
+    async void SyncAudioFocus(){
+        var current=engine;
+        if(current==null||epoch<=0)return;
+        try{await current.SendAsync(new JsonObject{["type"]="audio-route",["chatEpoch"]=epoch,["active"]=audioFocused});}
+        catch(Exception ex)when(ex is not OutOfMemoryException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
+    }
+    internal void DuckSystem()=>_=Send("sys:duck");
+    internal void ShareSystem(bool enabled){
+        _=Send(enabled?"sys:start":"sys:stop");
+        SendMedia(enabled?"2:0:audioOn":"2:0:audioOff");
+    }
+    int sending;
+    internal async void SendMedia(string packet){
+        var current=engine;
+        if(current==null||epoch<=0||sending>=6)return;
+        ++sending;
+        try{await current.SendAsync(new JsonObject{["type"]="media-packet",["chatEpoch"]=epoch,["packet"]=packet});}
+        catch(Exception e)when(e is not OutOfMemoryException){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
+        finally{--sending;}
+    }
     private async Task Send(string signal){
         var current=engine;
         if(current==null||epoch<=0)return;
@@ -109,14 +135,23 @@ public sealed partial class SessionTools : Observable
     }
     internal void Observe(NativeEngine source,JsonElement e,ChatViewModel owner,RemoteSession? viewer=null){
         var kind=e.GetProperty("type").GetString();
-        if(kind=="camera-frame"){ReceiveCamera(source,e);return;}
+        if(kind=="camera-frame"){
+            if(e.TryGetProperty("packet",out var packet)){
+                if(engine==source&&epoch>0&&epoch==e.GetProperty("chatEpoch").GetInt64()){
+                    var payload=packet.GetString()??"";
+                    if(payload is "2:0:audioOn" or "2:0:audioOff")viewer?.ReportAudio(payload=="2:0:audioOn");
+                    else MediaReceived?.Invoke(payload);
+                }
+            }else ReceiveCamera(source,e);
+            return;
+        }
         if(kind is "ended" or "failure" or "session-ended" or "exited" or "chat-state" or "interruption"){
             ClearClipboardState();Reset();engine=null;epoch=0;StopCamera();Changed(nameof(Available));return;
         }
         if(kind!="session-tool"||!e.TryGetProperty("chatEpoch",out var field)||!field.TryGetInt64(out var id)||id<=0)return;
         var msg=e.GetProperty("signal").GetString()??"";
         if(msg=="closed"){ClearClipboardState();Reset();engine=null;epoch=0;StopCamera();Changed(nameof(Available));return;}
-        if(msg=="ready"){if(engine!=source||epoch!=id)StopCamera();engine=source;epoch=id;Changed(nameof(Available));
+        if(msg=="ready"){if(engine!=source||epoch!=id)StopCamera();engine=source;epoch=id;SyncAudioFocus();Changed(nameof(Available));
             peerTitle=viewer?.DisplayTitle??owner.ConversationTitle;CameraState();
 #if SUPPORT_SDK
             StartInitialAudio();
@@ -131,7 +166,7 @@ public sealed partial class SessionTools : Observable
         if(msg is "live" or "quiet"){Live=grant!=null&&msg=="live";Changed(nameof(Hint));return;}
         if(msg.StartsWith("ask:",StringComparison.Ordinal)&&Guid.TryParseExact(msg[4..],"N",out _)){
             if(grant!=null||invitation!=null){Reset();_=Send("off");return;}
-            invitation=new ChatInvitation(chat,"Chia sẻ mic hai chiều và tiếng thiết bị của máy được điều khiển?",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{
+            invitation=new ChatInvitation(chat,"Bật micro và chia sẻ âm thanh thiết bị?",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{
                 invitation=null;
                 if(engine!=source||epoch!=id)return;
                 if(yes){grant=msg[4..];Changed(nameof(Hint));_=Send("on:"+grant);}

@@ -21,23 +21,31 @@ internal static class DeskControls
             }catch(Exception ex) when(ex is ArgumentException or FormatException or System.Runtime.InteropServices.ExternalException){}
         }
         Kit.Round(g,box,box.Width/2,Kit.Tint,Kit.Tint);
-        Kit.Draw(g,string.IsNullOrWhiteSpace(name)?"?":System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant(),font,box,Kit.Blue,true);
+        Kit.CenterGlyph(g,string.IsNullOrWhiteSpace(name)?"?":System.Globalization.StringInfo.GetNextTextElement(name.Trim()).ToUpperInvariant(),font,box,Kit.Blue);
     }
     internal static Control Select(ComboBox box)
     {
         box.FlatStyle=FlatStyle.Flat;
         box.BackColor=Color.White;
         box.DrawMode=DrawMode.OwnerDrawFixed;
-        box.ItemHeight=24;
+        void FitItem()=>box.ItemHeight=box.LogicalToDeviceUnits(24);
+        FitItem();
+        box.HandleCreated+=(_,_)=>FitItem();
+        box.DpiChangedAfterParent+=(_,_)=>FitItem();
         box.DrawItem+=(_,e)=>{
             if(e.Index<0||e.Index>=box.Items.Count)return;
             bool selected=(e.State&DrawItemState.Selected)!=0 && (e.State&DrawItemState.ComboBoxEdit)==0;
             using var brush=new SolidBrush(selected?Kit.Tint:Color.White);
             e.Graphics.FillRectangle(brush,e.Bounds);
             var rect=Rectangle.Inflate(e.Bounds,-3,0);
-            if(box.Items[e.Index] is SupportListForm.Choice {Id:>0} person){
-                int d=rect.Height-4;
-                Face(e.Graphics,new Rectangle(rect.Left,rect.Top+2,d,d),person.Avatar,person.Title,box.Font);
+            if(box.Items[e.Index] is SupportListForm.Choice person){
+                int d=rect.Height-2*box.LogicalToDeviceUnits(2);
+                var avatarBox=new Rectangle(rect.Left,rect.Top+(rect.Height-d)/2,d,d);
+                if(person.Id==0){
+                    Kit.Round(e.Graphics,avatarBox,d/2,Kit.Tint,Kit.Tint);
+                    using var group=new Font("Segoe MDL2 Assets",d*.58f,FontStyle.Regular,GraphicsUnit.Pixel);
+                    Kit.CenterGlyph(e.Graphics,"\uE716",group,avatarBox,Kit.Blue);
+                }else Face(e.Graphics,avatarBox,person.Avatar,person.Title,box.Font);
                 rect.X+=d+6;rect.Width-=d+6;
             }
             Kit.Draw(e.Graphics,box.GetItemText(box.Items[e.Index])??"",box.Font,rect,Kit.Ink);
@@ -67,7 +75,8 @@ internal static class DeskControls
             // Keep keyboard navigation and the native popup, clip the inset Windows border.
             void ClipEdge()
             {
-                var bounds=Rectangle.Inflate(input.ClientRectangle,-1,-1);
+                int rim=input.LogicalToDeviceUnits(2);
+                var bounds=Rectangle.Inflate(input.ClientRectangle,-rim,-rim);
                 if(bounds.Width>0&&bounds.Height>0)input.Region=new Region(bounds);
             }
             input.SizeChanged+=(_,_)=>ClipEdge();
@@ -81,6 +90,31 @@ internal static class DeskControls
         input.GotFocus+=(_,_)=>frame.Invalidate();
         input.LostFocus+=(_,_)=>frame.Invalidate();
         return frame;
+    }
+}
+
+internal sealed class DeskCombo : ComboBox
+{
+    public DeskCombo()
+    {
+        SetStyle(ControlStyles.UserPaint|ControlStyles.DoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
+        SelectedIndexChanged+=(_,_)=>Invalidate();
+        DropDownClosed+=(_,_)=>Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g=e.Graphics;
+        g.Clear(BackColor);
+        int side=LogicalToDeviceUnits(18);
+        var area=new Rectangle(0,0,Math.Max(1,ClientSize.Width-side),ClientSize.Height);
+        if(SelectedIndex>=0)OnDrawItem(new DrawItemEventArgs(g,Font,area,SelectedIndex,DrawItemState.ComboBoxEdit));
+        float scale=DeviceDpi/96f;
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var stroke=new Pen(Enabled?Kit.Muted:Kit.Line,1.45f*scale){
+            StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round,
+            LineJoin=System.Drawing.Drawing2D.LineJoin.Round};
+        float x=ClientSize.Width-side*.5f,y=(ClientSize.Height-1)*.5f;
+        g.DrawLines(stroke,new PointF[]{new(x-3.5f*scale,y-1.7f*scale),new(x,y+1.7f*scale),new(x+3.5f*scale,y-1.7f*scale)});
     }
 }
 

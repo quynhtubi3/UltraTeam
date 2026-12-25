@@ -3,21 +3,63 @@ using System.Text;
 namespace ThreeTView.Desktop.ViewModels;
 // Each arrival keeps its own identity, even for repeated "OK" messages, so
 // virtualized ScrollIntoView cannot match an earlier equal-valued item.
-public sealed class ChatLine:Observable {
+public abstract class TimedMessage:Observable {
+    public DateTimeOffset At {get;}
+    public string Time {get;}
+    bool tail=true;
+    string divider="";
+    public bool ShowTime=>tail&&Time.Length!=0;
+    public string Divider {get=>divider;private set=>Set(ref divider,value);}
+    protected TimedMessage(DateTimeOffset? at=null,string? time=null){
+        At=at??DateTimeOffset.Now;
+        Time=time??At.LocalDateTime.ToString("HH:mm");
+    }
+    internal void ClearDivider()=>Divider="";
+    internal void Follow(TimedMessage? previous){
+        var start=previous!=null&&previous.Time.Length>0&&At-previous.At>=TimeSpan.FromMinutes(10);
+        if(previous!=null)previous.Set(ref previous.tail,start,nameof(ShowTime));
+        Set(ref tail,true,nameof(ShowTime));
+        var local=At.LocalDateTime;
+        Divider=start?local.ToString("HH:mm ")+(local.Date==DateTime.Today?"Hôm nay":local.ToString("dd/MM/yyyy")):"";
+    }
+}
+public class ChatLine:TimedMessage {
+    internal static readonly string[] Emojis=["👍","❤️","😂","😮","😢","😡"];
+    readonly Dictionary<int,(string Name,int Index)> reactions=[];
+    internal int MyReaction {get;private set;}
+    Func<int,Task>? sendReaction;
+    internal Func<int,Task>? SendReaction {get=>sendReaction;set{sendReaction=value;Changed(nameof(CanReact));}}
+    bool lastBySender;
+    public bool LastBySender{get=>lastBySender;internal set=>Set(ref lastBySender,value);}
+    internal string AuthorKey {get;set;}="";
+    internal void MarkLatest(IEnumerable<ChatLine> earlier){
+        var prior=earlier.LastOrDefault(m=>m!=this && m.IsLocal==IsLocal && m.AuthorKey==AuthorKey && m.Sender==Sender);
+        if(prior!=null)prior.LastBySender=false;
+        LastBySender=true;
+    }
+    public bool CanReact=>SendReaction!=null;
+    public bool HasReactions=>reactions.Count>0;
+    public int SelectedFace=>MyReaction>0?MyReaction:reactions.Values
+        .GroupBy(x=>x.Index).OrderByDescending(g=>g.Count()).Select(g=>g.Key).FirstOrDefault(1);
+    public string ReactionHint=>string.Join(Environment.NewLine,reactions.Values.Select(v=>Emojis[v.Index-1]+"  "+v.Name));
+    internal void React(int id,string name,int index,bool mine){
+        if(index==0)reactions.Remove(id);else reactions[id]=(name,index);
+        if(mine)MyReaction=index;
+        Changed(nameof(SelectedFace));Changed(nameof(HasReactions));Changed(nameof(ReactionHint));
+    }
     public string ArchiveSender {get;init;}="";
     private bool delivered;
     private static long nextArrival;
     public long ArrivalOrder {get;}=Interlocked.Increment(ref nextArrival);
     public long Sequence {get;private set;}
-    internal void EndDeliveryTracking()=>Sequence=0;
+    internal void EndDeliveryTracking(){Sequence=0;SendReaction=null;}
     public string Sender {get;}
     public string Text {get;}
     public bool IsLocal {get;}
-    public string Time {get;}
     // Only a real chat-ack from the peer sets this; a queued send is not "read".
     public bool Delivered {get=>delivered;private set{Set(ref delivered,value);Changed(nameof(State));}}
     public string State=>!IsLocal?"":Delivered?"✓✓":"✓";
-    public ChatLine(string sender,string text,bool isLocal,long sequence=0,string? time=null){Sender=sender;Text=text;IsLocal=isLocal;Sequence=sequence;Time=time??DateTime.Now.ToString("HH:mm");}
+    public ChatLine(string sender,string text,bool isLocal,long sequence=0,string? time=null,DateTimeOffset? at=null):base(at,time){Sender=sender;Text=text;IsLocal=isLocal;Sequence=sequence;}
     public void MarkDelivered(){if(IsLocal)Delivered=true;}
 }
 // Ephemeral text only; neither history store nor diagnostic reports receive it.
@@ -92,10 +134,11 @@ public sealed class ChatViewModel:Observable {
     private const string RosterLabel=" /members/ ";
     private string? advertisedRoster;
     internal IReadOnlyList<string> OtherMembers {get;private set;}=[];
-    internal void AdvertiseMembers(IEnumerable<string> names){
+    internal DateTimeOffset? GroupStart {get;private set;}
+    internal void AdvertiseMembers(IEnumerable<string> names,DateTimeOffset? start=null){
         if(!GroupReady)return;
-        var roster=System.Text.Json.JsonSerializer.Serialize(names.Where(Services.PeerDisplayName.Valid)
-            .Distinct(StringComparer.OrdinalIgnoreCase).Take(12));
+        var people=names.Where(Services.PeerDisplayName.Valid).Take(12).ToArray();
+        var roster=people.Length==0?"[]":System.Text.Json.JsonSerializer.Serialize(new{people,start});
         if(roster==advertisedRoster || (advertisedRoster==null && roster=="[]") || !ValidText(roster))return;
         advertisedRoster=roster;
         _=CopyRoomMessageAsync(roster,RosterLabel);
@@ -105,7 +148,7 @@ public sealed class ChatViewModel:Observable {
     internal Action<bool,string>? RoomMessage;
     internal Func<string,string,long,Task>? SendRoomCopy;
     public string ConversationTitle=>PeerComputerName.Length>0?PeerComputerName:RemoteName;
-    private sealed record Conversation(string Invitation,DateTimeOffset Until,ChatLine[] Lines,BroadcastMessage[] Group);
+    private sealed record Conversation(string Invitation,DateTimeOffset Until,ChatLine[] Lines,BroadcastMessage[] Group,DateTimeOffset Start);
     internal bool InGroup {get;set;}
     internal Func<BroadcastMessage[]>? SnapshotGroup;
     internal BroadcastMessage[] RestoredGroup {get;set;}=[];
@@ -113,10 +156,10 @@ public sealed class ChatViewModel:Observable {
     internal void RememberSwap(System.Text.Json.JsonElement invitation){
         pendingSwap=new(invitation.GetProperty("inviteId").GetString()!,invitation.GetProperty("expires").GetDateTimeOffset(),
             Messages.Select(line=>{
-                var copy=new ChatLine(line.Sender,line.Text,line.IsLocal,0,line.Time);
+                var copy=new ChatLine(line.Sender,line.Text,line.IsLocal,0,line.Time,line.At);
                 if(line.Delivered)copy.MarkDelivered();
                 return copy;
-            }).ToArray(),SnapshotGroup?.Invoke()??[]);
+            }).ToArray(),SnapshotGroup?.Invoke()??[],StartedAt);
     }
     internal void TransferSwap(ChatViewModel destination,System.Text.Json.JsonElement offer){
         var saved=pendingSwap;
@@ -135,6 +178,7 @@ public sealed class ChatViewModel:Observable {
             pendingSwap=null;
             if(saved.Until>DateTimeOffset.UtcNow && value.TryGetProperty("reverseInvitation",out var id) && id.GetString()==saved.Invitation)
             {
+                StartedAt=saved.Start;
                 foreach(var line in saved.Lines)Messages.Add(line);
                 RestoredGroup=saved.Group;
             }
@@ -154,9 +198,17 @@ public sealed class ChatViewModel:Observable {
             if(name==RosterLabel){
                 if(local)return;
                 try{
-                    var names=System.Text.Json.JsonSerializer.Deserialize<string[]>(text);
+                    using var doc=System.Text.Json.JsonDocument.Parse(text);
+                    var roster=doc.RootElement;
+                    DateTimeOffset? first=null;
+                    if(roster.ValueKind==System.Text.Json.JsonValueKind.Object){
+                        if(roster.TryGetProperty("start",out var start)&&start.ValueKind==System.Text.Json.JsonValueKind.String&&
+                            start.TryGetDateTimeOffset(out var when)&&when<=DateTimeOffset.UtcNow)first=when;
+                        if(!roster.TryGetProperty("people",out roster))return;
+                    }
+                    var names=System.Text.Json.JsonSerializer.Deserialize<string[]>(roster.GetRawText());
                     if(names is {Length:<=12} && names.All(Services.PeerDisplayName.Valid)){
-                        OtherMembers=names;Changed(nameof(OtherMembers));
+                        GroupStart=first;OtherMembers=names;Changed(nameof(OtherMembers));
                     }
                 }catch(System.Text.Json.JsonException){ }
                 return;
@@ -175,7 +227,27 @@ public sealed class ChatViewModel:Observable {
             }
             return;
         }
+#if !SUPPORT_SDK
+        if(text.StartsWith("⟦3TVP1:",StringComparison.Ordinal)&&text.EndsWith('⟧')){
+            var parts=text[7..^1].Split(':');
+            if(parts.Length==3 && parts[0] is "0" or "1" && long.TryParse(parts[1],out var target) && target>0 &&
+                int.TryParse(parts[2],out var emoji) && emoji is >=0 and <=6){
+                var line=Messages.LastOrDefault(m=>m.Sequence==target && m.IsLocal==(local==(parts[0]=="1")));
+                line?.React(local?1:2,local?"Bạn":RemoteName,emoji,local);
+                return;
+            }
+        }
+#endif
         Add(local,text,sequence);
+#if !SUPPORT_SDK
+        if(sequence>0 && Messages.LastOrDefault() is {} added){
+            var generation=Generation;
+            added.SendReaction=async emoji=>{
+                if(!Ready||Generation!=generation||!Messages.Contains(added))return;
+                await send($"⟦3TVP1:{(local?1:0)}:{sequence}:{emoji}⟧");
+            };
+        }
+#endif
     }
     internal async Task CopyRoomMessageAsync(string text,string sender){
         var epoch=roomEpoch;
@@ -235,6 +307,16 @@ public sealed class ChatViewModel:Observable {
     public ChatViewModel(Func<string,Task> send, Action? notifyIncoming=null){
         this.notifyIncoming=notifyIncoming??ThreeTView.Desktop.Services.NotificationSound.Play;
         this.send=send;
+        History.CollectionChanged+=(_,e)=>{
+            if(e.NewItems!=null&&e.NewItems[0] is ChatLine current){
+                int i=e.NewStartingIndex-1;
+                while(i>=0&&History[i] is not ChatLine)i--;
+                current.MarkLatest(History.OfType<ChatLine>());
+                current.Follow(i>=0?(ChatLine)History[i]:null);
+            }else if(e.OldStartingIndex==0&&History.FirstOrDefault() is ChatLine first){
+                first.ClearDivider();
+            }
+        };
         Messages.CollectionChanged+=(_,e)=>{
             if(e.OldItems is not null)foreach(var item in e.OldItems)History.Remove(item);
             if(e.Action==System.Collections.Specialized.NotifyCollectionChangedAction.Reset){foreach(var item in History.OfType<ChatLine>().ToArray())History.Remove(item);}
@@ -312,7 +394,7 @@ public sealed class ChatViewModel:Observable {
             if(preserveHistory){
                 foreach(var line in Messages)line.EndDeliveryTracking();
             }else{
-                RestoredGroup=[];OtherMembers=[];Set(ref peerComputerName,"",nameof(PeerComputerName));
+                RestoredGroup=[];GroupStart=null;OtherMembers=[];Set(ref peerComputerName,"",nameof(PeerComputerName));
                 Messages.Clear();History.Clear();Draft="";MarkViewed();ClearGroupAlerts();
             }
             Changed(nameof(ConversationTitle));
@@ -323,7 +405,7 @@ public sealed class ChatViewModel:Observable {
         if(!Ready||!ValidText(text))return;
         AppendText(local,text,sequence,null,true);
     }
-    internal void AppendText(bool local,string text,long sequence,string? time,bool notify){while(Messages.Count>=MaximumHistory)Messages.RemoveAt(0);Messages.Add(new(local?"Bạn":RemoteName,text,local,sequence,time));if(local){if(pending&&pendingText==text){attempt?.Sent(sequence);if(attempt is not null&&sequence>0){TrackAck(sequence,attempt);}pending=false;pendingText="";if(Draft==text)Draft="";Send.Refresh();}Status="Đã gửi · chưa xác nhận đã đọc.";}else if(notify)NotifyArrival();}
+    internal void AppendText(bool local,string text,long sequence,string? time,bool notify,DateTimeOffset? at=null,string authorKey=""){while(Messages.Count>=MaximumHistory)Messages.RemoveAt(0);Messages.Add(new ChatLine(local?"Bạn":RemoteName,text,local,sequence,time,at){AuthorKey=authorKey});if(local){if(pending&&pendingText==text){attempt?.Sent(sequence);if(attempt is not null&&sequence>0){TrackAck(sequence,attempt);}pending=false;pendingText="";if(Draft==text)Draft="";Send.Refresh();}Status="Đã gửi · chưa xác nhận đã đọc.";}else if(notify)NotifyArrival();}
     private void TrackAck(long sequence,ChatSendAttempt attempt){while(acknowledgements.Count>=MaximumHistory){var old=acknowledgements.Keys.First();acknowledgements[old].Fail();acknowledgements.Remove(old);}acknowledgements[sequence]=attempt;}
     private void NotifyArrival(){if(ActivelyViewed){notifyIncoming();return;}unread=Math.Min(MaximumHistory,unread+1);Changed(nameof(ButtonText));Changed(nameof(UnreadCount));Changed(nameof(BadgeCount));Changed(nameof(BadgeLabel));notifyIncoming();}
     // A chat-ack acknowledges one received sequence; only that local bubble gains

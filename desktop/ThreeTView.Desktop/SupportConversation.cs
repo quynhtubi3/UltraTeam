@@ -41,13 +41,14 @@ internal sealed class SupportConversation : IDisposable
         Chat.SetReady(true);
         workspace.Upsert(this,staff?job.Requester:job.StaffName,Chat,new ActionCommand(finish),"Kết thúc hỗ trợ",incoming:!staff);
         workspace.Select(this);
+        workspace.Selected!.Calls=Calls=new(Chat,Id);
+        Calls.SelectAudio(true);
         dock=new SharingWindow(this,releaseInput:()=>ReleaseInput?.Invoke(),workspace:workspace,preferencesRoot:root);
+        dock.Activated+=(_,_)=>{if(!large&&!disposed)Calls.SelectAudio(true);};
         dock.OpenSessionButton.Content="3TViewer • Hỗ trợ";
         panel=(ChatWorkspacePanel)dock.WorkspaceHost.Content;
         dock.ExpandSupport.Visibility=Visibility.Visible;
         dock.ExpandSupport.Click+=(_,_)=>Enlarge?.Invoke();
-        panel.RecipientsLabel.Visibility=Visibility.Collapsed;
-        panel.SetViewing(false);
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(dock);
         var menu=new ContextMenu();
         var expand=new MenuItem{Header="Mở chat lớn"};
@@ -59,15 +60,16 @@ internal sealed class SupportConversation : IDisposable
         panel.ContextMenu=menu;
         request.Template=(ControlTemplate)App.Current.FindResource("SessionToolButton");
         request.ContentTemplate=(DataTemplate)App.Current.FindResource("ChatScreenGlyph");request.Width=24;request.Height=24;
-        request.Margin=new Thickness(1,0,2,0);request.Padding=new Thickness(0);
+        request.Margin=default;request.Padding=new Thickness(0);
         ToggleScreen=()=>{if(!request.IsEnabled||disposed)return;if(sharing)StopScreen?.Invoke();else if(staff)share();else SendOffer(false);};
         request.Click+=(_,_)=>ToggleScreen();
         workspace.Selected!.InlineStatus=request;
-        if(!staff)workspace.Selected.CustomerAudio=new ActionCommand(ToggleAudio);
         RefreshScreen(false);
         dock.SupportActions.Visibility=Visibility.Collapsed;
         dock.UseSupportLayout();
-        Chat.AppendText(!staff,job.Content,1,job.Requested.LocalDateTime.ToString("HH:mm"),false);
+        reactionSender=send;
+        Chat.AppendText(!staff,job.Content,1,null,false,job.Requested);
+        Track(1);
     }
 
     internal void UpdateSession(string time,int waiting)
@@ -86,10 +88,13 @@ internal sealed class SupportConversation : IDisposable
     readonly ChatWorkspacePanel panel;
     internal Action? Enlarge;
     bool large;
+    internal void AttachMemberButton(Button button)=>panel.AttachMemberButton(button);
     internal ChatWorkspacePanel TakePanel(){
-        panel.PrivateChat.LayoutTransform=new System.Windows.Media.ScaleTransform(1.25,1.25);
-        panel.PrivateChat.ComposerBox.MinHeight=40;
-        panel.RecipientsLabel.Visibility=panel.RecipientStrip.Visibility=Visibility.Collapsed;
+        panel.PrivateChat.LayoutTransform=new System.Windows.Media.ScaleTransform(ChatHub.LargeChatScale,ChatHub.LargeChatScale);
+        panel.PrivateChat.ComposerBox.Height=ChatHub.LargeComposerHeight;
+        panel.RecipientStrip.Visibility=Visibility.Collapsed;
+        panel.MemberButton.Visibility=Visibility.Collapsed;
+        panel.Margin=new Thickness(0,6,0,0);
         large=true;dock.Hide();dock.WorkspaceHost.Content=null;
         panel.Dispatcher.BeginInvoke(new Action(()=>{if(!disposed&&large){panel.MarkViewed();panel.FocusDraft();}}));
         return panel;
@@ -100,32 +105,21 @@ internal sealed class SupportConversation : IDisposable
     int target;
     string agentName;
     MediaOffer? localOffer;
-    ChatInvitation? mediaCard,confirmAudio;
+    internal ChatCalls Calls {get;}
+    ChatInvitation? mediaCard;
     Guid shown;
-    internal void ToggleAudio(){
-        if(disposed)return;
-        if(Chat.Tools.Available)Chat.Tools.Audio.Execute(null);
-        else if(!staff&&!sharing&&!waitingForScreen&&LocalConsentInput.IsLocalGesture()){
-            if(localOffer!=null)return;
-            confirmAudio?.End();
-            int recipient=target;
-            confirmAudio=new ChatInvitation(Chat,"Âm thanh cần phiên màn hình. Cho phép "+agentName+" xem, điều khiển máy, nghe mic và tiếng thiết bị khi họ chấp nhận?",DateTimeOffset.UtcNow.AddSeconds(90),yes=>{
-                if(yes&&recipient==target)SendOffer(true);
-            });
-        }
-    }
     void SendOffer(bool audio){
         if(staff||disposed||target<=0||sharing||waitingForScreen||!LocalConsentInput.IsLocalGesture())return;
         if(localOffer!=null)return;
         var offer=new MediaOffer(Guid.NewGuid(),target,audio,DateTimeOffset.UtcNow.AddSeconds(90));
-        localOffer=offer;shown=default;confirmAudio?.End();
+        localOffer=offer;shown=default;
         MediaCommand?.Invoke(new("media",Id,StaffId:target,OfferId:offer.Token,WithAudio:audio));
     }
     internal void ClearOffer(string status){
         mediaCard?.End(status);mediaCard=null;shown=default;localOffer=null;
     }
     internal void UpdateMedia(Job job,DeskView view){
-        if(target!=job.StaffId){ClearOffer("Đã chuyển hỗ trợ viên");confirmAudio?.End();}
+        if(target!=job.StaffId){ClearOffer("Đã chuyển hỗ trợ viên");}
         target=job.StaffId;agentName=job.StaffName;
         var offer=view.Media;
         if(offer==null||offer.StaffId!=target||offer.Until<=view.Now){
@@ -158,11 +152,13 @@ internal sealed class SupportConversation : IDisposable
     internal void RestorePanel(){
         if(!large||disposed)return;
         panel.PrivateChat.ClearValue(FrameworkElement.LayoutTransformProperty);
-        panel.PrivateChat.ComposerBox.MinHeight=34;
+        panel.PrivateChat.ComposerBox.ClearValue(FrameworkElement.HeightProperty);
         panel.RecipientStrip.Visibility=Visibility.Visible;
+        panel.MemberButton.Visibility=Visibility.Visible;
+        panel.Margin=default;
         large=false;dock.WorkspaceHost.Content=panel;
     }
-    internal void Show(){if(large)Enlarge?.Invoke();else dock.ExpandChat();}
+    internal void Show(){if(large)Enlarge?.Invoke();else {Calls.SelectAudio(true);dock.ExpandChat();}}
     internal nint VisibleOwner(){
         if(large && Window.GetWindow(panel) is {} host)return new System.Windows.Interop.WindowInteropHelper(host).Handle;
         if(!dock.IsVisible)Show();
@@ -201,6 +197,15 @@ internal sealed class SupportConversation : IDisposable
         request.Content=sharing;
     }
 
+    readonly Func<string,Task> reactionSender;
+    readonly Dictionary<long,ViewModels.ChatLine> tracked=[];
+    void Track(long sequence){
+        if(sequence<=0)return;
+        var line=Chat.Messages.Last();
+        tracked[sequence]=line;
+        line.SendReaction=choice=>disposed?Task.CompletedTask:reactionSender(ReactionLog.Encode(sequence,choice));
+        if(tracked.Count>200)tracked.Remove(tracked.Keys.Min());
+    }
     private int lastSequence;
     internal int ReadThrough=>!disposed && panel.PrivateChat.ShowingLatest?lastSequence:0;
     internal void Sync(Line[] lines,int last,int peerReadThrough)
@@ -214,9 +219,12 @@ internal sealed class SupportConversation : IDisposable
         for(int i=overlap;i<lines.Length;i++)
         {
             var line=lines[i];
+            int sequence=last>0?last-lines.Length+i+1:0;
+            if(ReactionLog.Apply(line,tracked,staff,Self))continue;
 
             bool mine=staff?line.Staff&&(line.SenderId==0||line.SenderId==Self):!line.Staff;
-            Chat.AppendText(mine,!mine && Group && line.Sender.Length>0?line.Sender+" · "+line.Text:line.Text,last>0?last-lines.Length+i+1:0,line.At.LocalDateTime.ToString("HH:mm"),!initial);
+            Chat.AppendText(mine,!mine && Group && line.Sender.Length>0?line.Sender+" · "+line.Text:line.Text,sequence,null,!initial,line.At,!mine && line.Staff?line.SenderId.ToString():"");
+            Track(sequence);
         }
         lastSequence=last;
         Chat.SupportReceipt(peerReadThrough);
@@ -228,7 +236,7 @@ internal sealed class SupportConversation : IDisposable
     {
         if(disposed)return;
         disposed=true;invite?.End();StopScreen=null;
-        ClearOffer("Đã kết thúc");confirmAudio?.End();MediaCommand=null;
+        ClearOffer("Đã kết thúc");Calls.Dispose();MediaCommand=null;
         ReleaseInput=null;
         dock.CloseFromEngine();
         workspace.Dispose();

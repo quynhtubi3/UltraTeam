@@ -64,13 +64,19 @@ public sealed class RemoteSession:Observable {
     public bool Approved{get=>approved;private set=>Set(ref approved,value);}
     public bool IsClosed=>closed;
     private bool paneMinimized;
-    private bool playbackSelected,audioMuted;
-    public bool AudioMuted {
-        get=>audioMuted;
-        set{if(Set(ref audioMuted,value)){Changed(nameof(AudioHint));SyncPlayback();}}
+    private bool playbackSelected,remoteAudio;
+    private long lastAudio;
+    public bool RemoteAudio{get=>remoteAudio;private set{if(Set(ref remoteAudio,value))Changed(nameof(AudioHint));}}
+    public string AudioHint=>RemoteAudio?"Máy bên kia đang chia sẻ âm thanh":"Máy bên kia chưa chia sẻ âm thanh";
+    internal bool PlaybackEnabled=>playbackSelected;
+    internal async void ReportAudio(bool enabled){
+        lastAudio=Environment.TickCount64;
+        if(!enabled){RemoteAudio=false;return;}
+        if(RemoteAudio||closed)return;
+        RemoteAudio=true;
+        while(RemoteAudio&&!closed&&Environment.TickCount64-lastAudio<1800)await Task.Delay(400);
+        RemoteAudio=false;
     }
-    public string AudioHint=>AudioMuted?"Bật tiếng tab này":"Tắt tiếng tab này";
-    internal bool PlaybackEnabled=>playbackSelected && !AudioMuted;
     internal void SelectPlayback(bool selected){
         if(playbackSelected==selected)return;
         playbackSelected=selected;

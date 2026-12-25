@@ -4,7 +4,8 @@
 #include <wincodec.h>
 #include <wrl/implements.h>
 #include <wincrypt.h>
-#include <rtc/rtc.hpp>
+#include <optional>
+#include <thread>
 #pragma comment(lib,"mfreadwrite.lib")
 #pragma comment(lib,"windowscodecs.lib")
 
@@ -56,6 +57,15 @@ class CameraCapture {
         ULONG read=0;check(stream->Read(bytes.data(),stat.cbSize.LowPart,&read),"camera bytes");
         return read==bytes.size()?bytes:std::string{};
     }
+    // Keep the same session lease and remote receive path without opening a local source.
+    void receiveOnly(){
+        int64_t next=0;
+        while(active()){
+            const auto now=microseconds();
+            if(now>=next){frames.push(std::string("3TV:no-camera"));next=now+1000000;}
+            Sleep(50);
+        }
+    }
     void run(){
         ComRuntime runtime;
         ComPtr<IMFAttributes> attrs;
@@ -68,7 +78,7 @@ class CameraCapture {
         for(UINT32 i=0;i<count;++i)devices[i]->Release();
         CoTaskMemFree(devices);
         if(!active())return;
-        if(!device)throw std::runtime_error("no camera");
+        if(!device){receiveOnly();return;}
         ComPtr<IMFMediaSource> source;
         check(device->ActivateObject(IID_PPV_ARGS(&source)),"camera access");
         struct Shutdown {IMFMediaSource* source;~Shutdown(){source->Shutdown();}} shutdown{source.Get()};
@@ -130,6 +140,10 @@ class CameraCapture {
     }
 public:
 #ifdef THREE_TVIEW_AUDIO_TEST
+    void fixtureNoCamera(){
+        lease=microseconds()+5000000;
+        worker=std::thread([this]{receiveOnly();});
+    }
     static std::string fixture(IWICImagingFactory* factory,BYTE color){
         std::vector<BYTE> pixels(w*h*3,color);
         return encode(factory,pixels,.64f);

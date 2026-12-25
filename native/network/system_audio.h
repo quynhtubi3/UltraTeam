@@ -72,7 +72,10 @@ private:
                 communications->SetClientProperties(&properties);
             }
         }
-        auto fmt=isolated?&isolatedFormat:host?raw:&pcm;
+        // Some headset microphones expose only 8/16 kHz. Let shared WASAPI
+        // upsample these to the wire format before the downsampling loop.
+        const bool convertMic=microphone&&raw&&raw->nSamplesPerSec<rate;
+        auto fmt=isolated?&isolatedFormat:host&&!convertMic?raw:&pcm;
         if(!fmt || !fmt->nChannels || fmt->nSamplesPerSec<rate || fmt->nSamplesPerSec>384000)return;
         bool floating=fmt->wFormatTag==WAVE_FORMAT_IEEE_FLOAT;
         bool integer=fmt->wFormatTag==WAVE_FORMAT_PCM;
@@ -83,7 +86,7 @@ private:
         }
         if(!(floating && fmt->wBitsPerSample==32) && !(integer && (fmt->wBitsPerSample==16 || fmt->wBitsPerSample==24 || fmt->wBitsPerSample==32)))return;
         if(fmt->nBlockAlign!=fmt->nChannels*(fmt->wBitsPerSample/8))return;
-        DWORD flags=host?(microphone?0u:AUDCLNT_STREAMFLAGS_LOOPBACK):(AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
+        DWORD flags=host&&!convertMic?(microphone?0u:AUDCLNT_STREAMFLAGS_LOOPBACK):(AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
         if(!isolated)check(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,600000,0,fmt,nullptr),"Initialize speaker audio");
         ComPtr<IAudioCaptureClient> capture;
         ComPtr<IAudioRenderClient> render;
@@ -175,9 +178,19 @@ private:
             std::this_thread::sleep_for(std::chrono::milliseconds(4));
         }
         client->Stop();
+        client->Reset();
     }
 public:
 #ifdef THREE_TVIEW_AUDIO_TEST
+    bool synthetic=false;
+    bool fixtureReady()const{return live()&&inbox->requested;}
+    void fixtureSend(const std::string& b){if(fixtureReady())channel->send(reinterpret_cast<const std::byte*>(b.data()),b.size());}
+    std::string fixtureReceive(){
+        std::lock_guard lock(inbox->lock);
+        if(inbox->blocks.empty())return {};
+        auto b=std::move(inbox->blocks.front());inbox->blocks.pop_front();
+        return {reinterpret_cast<const char*>(b.data()),b.size()};
+    }
     const Stats& measurements()const{return inbox->stats;}
 #endif
     SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10,std::shared_ptr<VoiceReturnGate> gate={}):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10),voice(std::move(gate)){
@@ -217,6 +230,9 @@ public:
         if(!inbox->requested && (host || inbox->offered) && now-lastHello>=1000000){
             lastHello=now;channel->send(std::string(host?"offer":"listen"));
         }
+#ifdef THREE_TVIEW_AUDIO_TEST
+        if(synthetic)return;
+#endif
         if(!deviceRunning && inbox->requested && now>=nextDeviceAttempt){
             if(worker.joinable()){
                 worker.join();

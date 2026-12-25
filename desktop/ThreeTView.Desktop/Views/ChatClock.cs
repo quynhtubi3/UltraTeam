@@ -42,11 +42,21 @@ public sealed class ChatClock : Grid
         lower.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
         FrameworkElement separator;
         if(vertical){
-            face.Height=30;
+            face.Height=34;
             face.RowDefinitions.Add(new RowDefinition{Height=new GridLength(16)});
-            face.RowDefinitions.Add(new RowDefinition());
-            SetRow(lower,1);
-            separator=new Border{Width=17,Height=1,Background=new SolidColorBrush(Color.FromRgb(78,159,217)),VerticalAlignment=VerticalAlignment.Bottom};
+            face.RowDefinitions.Add(new RowDefinition{Height=new GridLength(3)});
+            face.RowDefinitions.Add(new RowDefinition{Height=new GridLength(15)});
+            SetRow(lower,2);
+            var tint=Color.FromRgb(84,163,210);
+            var line=new LinearGradientBrush{StartPoint=new Point(0,.5),EndPoint=new Point(1,.5)};
+            line.GradientStops.Add(new GradientStop(Color.FromArgb(0,tint.R,tint.G,tint.B),0));
+            line.GradientStops.Add(new GradientStop(tint,.35));
+            line.GradientStops.Add(new GradientStop(tint,.65));
+            line.GradientStops.Add(new GradientStop(Color.FromArgb(0,tint.R,tint.G,tint.B),1));
+            line.Freeze();
+            separator=new Border{Width=16,Height=1,Background=line,VerticalAlignment=VerticalAlignment.Center,
+                HorizontalAlignment=HorizontalAlignment.Center,SnapsToDevicePixels=true,Margin=new Thickness(0,2,0,0)};
+            SetRow(separator,1);
             face.Children.Add(separator);
         }else{
             Margin=new Thickness(0,0,5,0);
@@ -56,15 +66,11 @@ public sealed class ChatClock : Grid
                 Margin=new Thickness(0),VerticalAlignment=VerticalAlignment.Center};
             SetColumn(separator,1);SetColumn(lower,2);face.Children.Add(separator);
         }
-        Loaded+=(_,_)=>{
-            if(SystemParameters.ClientAreaAnimation){
-                var blink=new DoubleAnimationUsingKeyFrames{Duration=TimeSpan.FromSeconds(1),RepeatBehavior=RepeatBehavior.Forever};
-                blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500))));
-                separator.BeginAnimation(OpacityProperty,blink);
-            }
-        };
-        Unloaded+=(_,_)=>separator.BeginAnimation(OpacityProperty,null);
+        void SyncBlink(object? sender,EventArgs args){
+            separator.Opacity=!SystemParameters.ClientAreaAnimation||(args is RenderingEventArgs frame?frame.RenderingTime.Milliseconds:DateTime.UtcNow.Millisecond)<500?1:0;
+        }
+        Loaded+=(_,_)=>{SyncBlink(null,EventArgs.Empty);CompositionTarget.Rendering+=SyncBlink;};
+        Unloaded+=(_,_)=>CompositionTarget.Rendering-=SyncBlink;
         face.Children.Add(time);face.Children.Add(lower);
         double radius=vertical?10:8;
         Children.Add(new Border{Background=Brushes.White,CornerRadius=new CornerRadius(radius+1),Child=face});

@@ -35,11 +35,10 @@
      <Setter TargetName="GlyphFrame" Property="BorderBrush" Value="Transparent"/><Setter TargetName="Glyph" Property="StrokeThickness" Value="1.35"/>
      <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource Ink}"/>
     </MultiTrigger>
-    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True"/><Condition Property="IsMouseOver" Value="False"/><Condition Property="Tag" Value="{x:Null}"/></MultiTrigger.Conditions><Setter TargetName="GlyphFrame" Property="BorderBrush" Value="{DynamicResource Accent}"/></MultiTrigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="GlyphFrame" Property="Opacity" Value="0.4"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter></Style></Window.Resources>
- <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"><Grid><Border Background="{DynamicResource Panel}" Opacity="0.96" CornerRadius="8" IsHitTestVisible="False"/>
+ <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"><Grid><Border Background="{DynamicResource Panel}" Opacity="1" CornerRadius="8" IsHitTestVisible="False"/>
   <Grid x:Name="CompactTab" Margin="-1" UseLayoutRounding="True">
    <Button x:Name="CompactToggle" Background="Transparent" Click="TogglePanel" Padding="0" ToolTip="{DynamicResource Ui106}" AutomationProperties.Name="{DynamicResource Ui107}" AutomationProperties.AutomationId="ToggleCompactChat">
     <Button.Template><ControlTemplate TargetType="Button">
@@ -48,7 +47,6 @@
      </Border></Border>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="#224564"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Shell" Property="Background" Value="#224564"/></Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Background" Value="#14283B"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Button.Template>

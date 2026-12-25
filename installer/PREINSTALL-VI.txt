@@ -10,7 +10,7 @@ Cài đặt:
 - Không tạo dịch vụ nền, tác vụ hẹn giờ hay mục tự khởi động.
 - Không thay đổi tường lửa, DNS hay cấu hình hệ thống.
 - Có lối tắt Start Menu; lối tắt Desktop là tùy chọn.
-- Mở “3TViewer – Nhận hỗ trợ bằng ID và PIN” để cho phép người biết ID và PIN
+- Mở “3TViewer” để cho phép người biết ID và PIN
   hiện tại điều khiển máy trong lượt mở ứng dụng này. Thoát ứng dụng để kết thúc.
 
 Dữ liệu người dùng:

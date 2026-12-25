@@ -20,7 +20,7 @@ internal sealed class SupportScreen : IAsyncDisposable
     private readonly Action stop;
     private readonly CancellationTokenSource lifetime=new();
     private readonly System.Windows.Forms.Timer timeout=new(){Interval=60000};
-    private SharingBar? indicator;
+
     private IncomingWindow? consent;
     private Task? startup;
     private bool streaming,disposed;
@@ -44,7 +44,7 @@ internal sealed class SupportScreen : IAsyncDisposable
             UiLanguage.Load(root);
             App.Theme(true,false);
             model=new MainViewModel(root,Dispatcher.CurrentDispatcher);
-            model.HostWindow=()=>customer && indicator is {Visible:true} bar ? bar.Handle : conversation.VisibleOwner();
+            model.HostWindow=()=>conversation.VisibleOwner();
             conversation.ReleaseInput=model.ReleaseInput;
             bool hosting=customer;
             RemoteSession? viewer=null;
@@ -59,7 +59,6 @@ internal sealed class SupportScreen : IAsyncDisposable
                 hosting=false;viewer=session;
                 if(!session.FromRoleSwap)session.Chat.Tools.PrepareAudio(audio);
                 audio=default;
-                indicator?.Hide();
                 if(session.FromRoleSwap){timeout.Stop();timeout.Start();}
                 conversation.Chat.Files=session.Chat.Files;conversation.Chat.BindTools(session.Chat);
                 void UpdateLink(){
@@ -103,8 +102,7 @@ internal sealed class SupportScreen : IAsyncDisposable
                     streaming=true;timeout.Stop();
                     foreach(var previous in model.Sessions.ToArray())
                         if(previous!=viewer && !previous.IsClosed)_=previous.CloseAsync();
-                    indicator??=CreateBar("Đối tác",RequestStop);
-                    indicator.Connected();
+
                 }
                 else if(streaming)Dispatcher.CurrentDispatcher.BeginInvoke(new Action(()=>{if(hosting)RequestStop();}));
             };
@@ -113,11 +111,6 @@ internal sealed class SupportScreen : IAsyncDisposable
         catch {reservation.Dispose();throw;}
     }
 
-    private SharingBar CreateBar(string name,Action stopAction){
-        var bar=new SharingBar(name,stopAction);
-        bar.FormClosing+=(_,e)=>{if(!disposed){e.Cancel=true;bar.BeginInvoke(new Action(RequestStop));}};
-        return bar;
-    }
     private void RequestStop()
     {
         if(!disposed)stop();
@@ -148,9 +141,7 @@ internal sealed class SupportScreen : IAsyncDisposable
         if(!customer || startup!=null)throw new InvalidOperationException();
         using var rsa=RSA.Create();
         rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey),out _);
-        Stage="mở thanh chia sẻ";
-        indicator=CreateBar(staffName,RequestStop);
-        // VisibleOwner keeps the chat visible during bootstrap. Show the bar only once streaming starts.
+
         timeout.Start();
         await ReadyAsync();
         Stage="chuẩn bị thông tin kết nối";
@@ -194,7 +185,6 @@ internal sealed class SupportScreen : IAsyncDisposable
         lifetime.Cancel();
         timeout.Dispose();
         consent?.CloseFromEngine();
-        indicator?.Stopping();
         try
         {
             if(startup!=null)await startup;
@@ -202,74 +192,9 @@ internal sealed class SupportScreen : IAsyncDisposable
         }
         finally
         {
-            indicator?.Dispose();
             reservation.Dispose();
             lifetime.Dispose();
         }
     }
 }
 
-internal sealed class SharingBar : Form
-{
-    private readonly Label status=new(){Font=Kit.Font(11,true),ForeColor=Kit.Ink,TextAlign=ContentAlignment.MiddleLeft};
-    private readonly ViewerButton stop=new(){Text="Dừng chia sẻ",Danger=true,Primary=true,AutoSize=false};
-    private readonly System.Windows.Forms.Timer timer=new(){Interval=3000};
-
-    internal SharingBar(string name,Action requestStop)
-    {
-        AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        Font=Kit.Font(10);BackColor=Color.White;DoubleBuffered=true;
-        TopMost=true;FormBorderStyle=FormBorderStyle.None;
-        StartPosition=FormStartPosition.Manual;ClientSize=new Size(392,76);
-        var area=Screen.PrimaryScreen!.WorkingArea;
-        Location=new Point(area.Left+16,area.Top+16);
-        using var stream=System.Windows.Application.GetResourceStream(App.IconUri)!.Stream;
-        Icon=new Icon(stream,48,48);
-        var logo=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom};
-        logo.SetBounds(17,18,40,40);
-        status.Text=Text="Đang chuẩn bị chia sẻ";
-        status.SetBounds(69,11,182,26);
-        var staff=new Label{Text=name=="Đối tác"?"Phiên đổi vai":"Hỗ trợ viên: "+name,UseMnemonic=false,AutoEllipsis=true,
-            Font=Kit.Font(9.5f),ForeColor=Kit.Muted,TextAlign=ContentAlignment.MiddleLeft};
-        staff.SetBounds(70,37,180,24);
-        stop.SetBounds(256,18,120,40);
-        stop.Click+=(_,_)=>requestStop();
-        Controls.AddRange([logo,status,staff,stop]);
-        timer.Tick+=(_,_)=>{timer.Stop();Hide();};
-        Point origin=default;
-        foreach(Control handle in new Control[]{this,logo,status,staff})
-        {
-            handle.MouseDown+=(_,e)=>{
-                if(e.Button==MouseButtons.Left)origin=new Point(Cursor.Position.X-Left,Cursor.Position.Y-Top);
-            };
-            handle.MouseMove+=(_,e)=>{
-                if(!handle.Capture || e.Button!=MouseButtons.Left)return;
-                var screen=Screen.FromPoint(Cursor.Position).WorkingArea;
-                Location=new Point(Math.Clamp(Cursor.Position.X-origin.X,screen.Left,Math.Max(screen.Left,screen.Right-Width)),
-                    Math.Clamp(Cursor.Position.Y-origin.Y,screen.Top,Math.Max(screen.Top,screen.Bottom-Height)));
-            };
-        }
-        Disposed+=(_,_)=>{timer.Dispose();logo.Image?.Dispose();};
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-        Kit.Round(e.Graphics,ClientRectangle,0,Color.White,Kit.Line);
-        using var brush=new SolidBrush(Kit.Blue);
-        e.Graphics.FillRectangle(brush,0,0,Math.Max(3,DeviceDpi/24),Height);
-    }
-
-    internal void Connected()
-    {
-        status.Text=Text="Đang chia sẻ màn hình";
-        if(!Visible)Show();
-        timer.Stop();timer.Start();
-    }
-
-    internal void Stopping()
-    {
-        timer.Stop();stop.Enabled=false;
-        status.Text=Text="Đang dừng chia sẻ…";
-    }
-}

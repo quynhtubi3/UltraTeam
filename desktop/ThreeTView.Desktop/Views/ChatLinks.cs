@@ -47,10 +47,48 @@ public static class ChatLinks {
             link.Click+=(_,e)=>{
                 e.Handled=true;
                 try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
-                catch(Exception error) when(error is Win32Exception or InvalidOperationException){MessageBox.Show("Không mở được trình duyệt.");}
+                catch(Exception error) when(error is Win32Exception or InvalidOperationException){ViewerDialog.Show("Không mở được trình duyệt.");}
             };
             block.Inlines.Add(link);offset=match.Index+label.Length;
         }
         AppendPlain(block,text[offset..]);
+    }
+}
+
+public sealed class BubbleLimit:System.Windows.Data.IValueConverter {
+    public object Convert(object value,Type type,object parameter,System.Globalization.CultureInfo culture)
+        =>value is double width && width>360?Math.Max(80,width*.90):340d;
+    public object ConvertBack(object value,Type type,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
+}
+public sealed class SelectableMessage:RichTextBox {
+    public static readonly DependencyProperty MessageProperty=DependencyProperty.Register(nameof(Message),typeof(string),typeof(SelectableMessage),
+        new FrameworkPropertyMetadata("",FrameworkPropertyMetadataOptions.AffectsMeasure,(d,e)=>((SelectableMessage)d).UpdateText()));
+    public string Message{get=>(string)GetValue(MessageProperty);set=>SetValue(MessageProperty,value);}
+    readonly TextBlock measure=new(){TextWrapping=TextWrapping.Wrap};
+    public SelectableMessage(){
+        IsReadOnly=true;IsDocumentEnabled=true;IsUndoEnabled=false;IsTabStop=false;
+        Background=System.Windows.Media.Brushes.Transparent;BorderThickness=Padding=new Thickness(0);
+        FocusVisualStyle=null;VerticalScrollBarVisibility=HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
+        Document.PagePadding=new Thickness(0);Document.ColumnWidth=double.PositiveInfinity;
+        PreviewMouseWheel+=(_,e)=>{e.Handled=true; (Parent as UIElement)?.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta){RoutedEvent=MouseWheelEvent});};
+    }
+    void UpdateText(){
+        var source=new TextBlock();
+        source.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=this});
+        ChatLinks.SetMessage(source,Message);
+        var p=new Paragraph{Margin=new Thickness(0)};
+        foreach(var part in source.Inlines.ToArray()){
+            source.Inlines.Remove(part);
+            if(part is Hyperlink link)link.SetBinding(TextElement.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=this});
+            p.Inlines.Add(part);
+        }
+        Document.Blocks.Clear();Document.Blocks.Add(p);measure.Text=Message;
+    }
+    protected override Size MeasureOverride(Size size){
+        measure.FontFamily=FontFamily;measure.FontSize=FontSize;measure.FontWeight=FontWeight;
+        measure.Measure(new Size(Math.Max(1,size.Width-14),double.PositiveInfinity));
+        double w=Math.Min(size.Width,Math.Ceiling(measure.DesiredSize.Width)+14);
+        var measured=base.MeasureOverride(new Size(w,size.Height));
+        return new Size(w,Math.Max(measured.Height,measure.DesiredSize.Height));
     }
 }

@@ -53,12 +53,16 @@ internal sealed partial class SqlDeskStore
             new { staff=staff?.Id,user?.Id,user?.Account,user?.Source,user?.AccountCode,user?.CloudDatabase })));
         string where=" WHERE c.SupportRequestId IS NOT NULL AND c.SupportEnded IS NOT NULL AND "+filter;
         if(detail){
-            cmd.CommandText=@"SELECT TOP 1 ISNULL(t.Transcript,N'[]') FROM dbo.CustomerComments c
+            cmd.CommandText=@"SELECT TOP 1 ISNULL(t.Transcript,N'[]'),
+                MAX(CASE WHEN c.SupportFinal=1 AND c.SupportStars BETWEEN 1 AND 5
+                    THEN CONVERT(nvarchar(1000),c.SupportComment) END) OVER()
+                FROM dbo.CustomerComments c
                 LEFT JOIN dbo.CustomerCommentChats t ON t.CustomerCommentID=c.Id"+where+" AND c.SupportRequestId=@id ORDER BY c.Id";
             cmd.Parameters.AddWithValue("@id",request.Id);
-            if(await cmd.ExecuteScalarAsync(ct) is not string json)
+            using var detailReader=await cmd.ExecuteReaderAsync(ct);
+            if(!await detailReader.ReadAsync(ct) || detailReader[0] is not string json)
                 return new(now,[],[],[],Error:"Không tìm thấy hội thoại.");
-            return new(now,[],[],JsonSerializer.Deserialize<ChatLine[]>(json)??[],Self:staff?.Id??0,Scope:scope);
+            return new(now,[],[],JsonSerializer.Deserialize<ChatLine[]>(json)??[],Self:staff?.Id??0,Scope:scope,RatingComment:detailReader[1] as string);
         }
         cmd.CommandText=@"WITH page AS (
             SELECT c.SupportRequestId,MAX(c.SupportEnded) ended,MAX(c.SupportStars) stars

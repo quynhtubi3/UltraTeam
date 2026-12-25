@@ -81,7 +81,7 @@
       <Grid>
        <Grid Margin="12,0,8,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Grid Margin="0,0,6,0" VerticalAlignment="Center">
+        <Grid Margin="0,0,2,0" VerticalAlignment="Center">
          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
          <views:SessionEye Width="15" Height="13" Margin="0,0,7,0" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" Tag="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
           <views:SessionEye.Style><Style TargetType="{x:Type views:SessionEye}">
@@ -110,7 +110,7 @@
             </MultiDataTrigger></Style.Triggers>
           </Style></views:SessionEye.Style></views:SessionEye>
          <TextBlock Grid.Column="1" Text="{Binding TabTitle,Converter={StaticResource UiTranslator},ConverterParameter=RefreshOnly}" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
-         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
           <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,1,0,0" SnapsToDevicePixels="True">
            <Ellipse.Style>
             <Style TargetType="Ellipse">
@@ -122,26 +122,19 @@
             </Style>
            </Ellipse.Style>
           </Ellipse>
-          <ToggleButton Width="20" Height="20" Margin="3,0,0,0" Focusable="False"
-                        IsChecked="{Binding AudioMuted,Mode=TwoWay}" Foreground="{TemplateBinding Foreground}"
-                        ToolTip="{Binding AudioHint,Converter={StaticResource UiTranslator}}"
-                        AutomationProperties.Name="{Binding AudioHint,Converter={StaticResource UiTranslator}}">
-           <ToggleButton.Template>
-            <ControlTemplate TargetType="ToggleButton">
-             <Border x:Name="Speaker" Background="Transparent" CornerRadius="10">
-              <TextBlock x:Name="Glyph" Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
-             </Border>
-             <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Glyph" Property="Text" Value="&#xE74F;"/></Trigger>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Speaker" Property="Background" Value="#334C95ED"/></Trigger>
-             </ControlTemplate.Triggers>
-            </ControlTemplate>
-           </ToggleButton.Template>
-          </ToggleButton>
           <Border Style="{StaticResource SessionBadge}">
            <views:ChatHoverPreview x:Name="UnreadBadge"/>
           </Border>
+          <TextBlock Width="20" Height="20" Margin="3,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                     TextAlignment="Center" LineHeight="20" LineStackingStrategy="BlockLineHeight"
+                     ToolTip="{Binding AudioHint}" AutomationProperties.Name="{Binding AudioHint}">
+           <TextBlock.Style><Style TargetType="TextBlock">
+            <Setter Property="Text" Value="&#xE74F;"/><Setter Property="Foreground" Value="#E97476"/>
+            <Style.Triggers><DataTrigger Binding="{Binding RemoteAudio}" Value="True">
+             <Setter Property="Text" Value="&#xE767;"/><Setter Property="Foreground" Value="#26BE88"/>
+            </DataTrigger></Style.Triggers>
+           </Style></TextBlock.Style>
+          </TextBlock>
          </StackPanel>
         </Grid>
         <Button x:Name="Close" Grid.Column="1" Style="{StaticResource TabCloseButton}" VerticalAlignment="Center" ToolTip="{Binding CloseShortcutHint}" AutomationProperties.Name="{Binding CloseShortcutHint}" AutomationProperties.AutomationId="CloseRemoteSession" Command="{Binding CloseTabCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" CommandParameter="{Binding}"/>

@@ -71,7 +71,7 @@ internal static class CompactChatUiChecks {
             chat.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=1}));
             chat.Files=new(_=>Task.CompletedTask,(_,_,_)=>Task.CompletedTask,_=>Task.CompletedTask,_=>Task.CompletedTask);
             chat.Files.SetReady(true);
-            workspace.Upsert(name,name,chat,new ActionCommand(()=>stopped.Add(name)));
+            workspace.Upsert(name,name,chat,new ActionCommand(()=>stopped.Add(name)),incoming:true);
             for(int i=0;i<8;i++)chat.Files.Apply(JsonSerializer.SerializeToElement(new{type="file-offer",transferId=$"file-{i}",name=$"report-{i}.pdf",size=20,direction="in",inGroup=true}));
         }
         workspace.Selected=workspace.All;
@@ -119,8 +119,7 @@ internal static class CompactChatUiChecks {
             Assert.True(composer.IsVisible);
             var members=(ContentControl)panel.FindName("MemberCard");
             var lower=(Button)panel.FindName("MemberButton");
-            var upper=Find<Button>(row,b=>AutomationProperties.GetAutomationId(b)=="GroupMembersIcon");
-            foreach(var anchor in new[]{upper,lower}){
+            foreach(var anchor in new[]{lower}){
                 Assert.True(anchor.IsVisible);
                 var point=anchor.TranslatePoint(new Point(anchor.ActualWidth/2,anchor.ActualHeight/2),panel);
                 var hit=Assert.IsAssignableFrom<DependencyObject>(panel.InputHitTest(point));
@@ -142,14 +141,14 @@ internal static class CompactChatUiChecks {
             Assert.Equal(new[]{"A"},stopped);
             var personal=new ChatViewModel(_=>Task.CompletedTask);
             personal.SetReady(true);
-            workspace.Upsert("C","C",personal,incoming:true);
+            workspace.Upsert("C","C",personal,incoming:false);
             workspace.Selected=workspace.All;Pump();
             Rect Bounds(FrameworkElement element)=>new(element.TranslatePoint(new Point(),panel),element.RenderSize);
             var historyBounds=Bounds(history);
             var editorBounds=Bounds(composer);
             for(int i=0;i<2;i++){
                 workspace.Select("C");Pump();
-                Assert.False(lower.IsVisible);
+                Assert.True(lower.IsVisible);
                 Assert.Equal(historyBounds,Bounds(Find<ListBox>(panel,x=>x.Name=="Lines")));
                 Assert.Equal(editorBounds,Bounds(Find<TextBox>(panel,x=>x.Name=="DraftEditor")));
                 workspace.Selected=workspace.All;Pump();

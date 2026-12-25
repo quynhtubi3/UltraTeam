@@ -52,6 +52,9 @@ public partial class SharingWindow:Window {
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window,out Rect32 rect);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window,nint after,int x,int y,int width,int height,uint flags);
     public SharingWindow(object? context,Window? viewer=null,Action? releaseInput=null,ChatWorkspaceViewModel? workspace=null,string? preferencesRoot=null){
+        PreviewGotKeyboardFocus+=(_,args)=>{
+            if(args.NewFocus is System.Windows.Controls.Primitives.ButtonBase button)button.FocusVisualStyle=null;
+        };
         InitializeComponent();this.preferencesRoot=preferencesRoot;preferences=DockPreferences.Load(preferencesRoot) with{Edge="right",X=1};expandedHeight=preferences.Height;this.releaseInput=releaseInput;this.workspace=workspace;DataContext=context;
         CompactToggle.PreviewMouseLeftButtonDown+=(_,_)=>BeginHeaderDrag();CompactToggle.PreviewMouseMove+=MoveHeader;CompactToggle.LostMouseCapture+=(_,_)=>{headerDrag.Cancel();QueuePlace();};
         CompactTab.MouseEnter+=(_,_)=>QueuePlace(); CompactTab.MouseLeave+=(_,_)=>QueuePlace();
@@ -89,7 +92,7 @@ public partial class SharingWindow:Window {
     }
     // Deliberately no Owner and no viewer geometry/visibility subscriptions.
     // Reference is used solely by the explicit return-to-video action.
-    public void AttachViewer(Window? value){viewer=value;workspacePanel?.SetViewing(value is not null);}
+    public void AttachViewer(Window? value){viewer=value;}
     public void DetachViewer(Window value){if(ReferenceEquals(viewer,value))AttachViewer(null);}
     public void SelectChat(object key){workspace?.Select(key);}
     private void MarkViewed(){if(workspace is null)EmbeddedChat.MarkViewed();else workspacePanel?.MarkViewed();}
@@ -150,8 +153,6 @@ public partial class SharingWindow:Window {
         if(IsExpanded){Show();QueuePlace();Activate();MarkViewed();FocusComposer();return;}
         IsExpanded=true;CompactTab.Visibility=Visibility.Collapsed;DockContent.Visibility=Visibility.Visible;
         ExpandedBody.BeginAnimation(OpacityProperty,null);ExpandedBody.Opacity=1;ExpandedBody.Visibility=Visibility.Visible;
-        if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
-            ExpandedBody.BeginAnimation(OpacityProperty,new DoubleAnimation(.7,1,TimeSpan.FromMilliseconds(80)){FillBehavior=FillBehavior.Stop});
         PanelToggle.Content="\uE921";PanelToggle.SetResourceReference(ToolTipProperty,"Ui164");System.Windows.Automation.AutomationProperties.SetName(PanelToggle,"Thu chat về cạnh phải");
         QueuePlace();Show();Activate();MarkViewed();FocusComposer();SavePreferences();
     }

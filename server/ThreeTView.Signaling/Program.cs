@@ -101,6 +101,7 @@ app.UseRateLimiter();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval=TimeSpan.FromSeconds(10) });
 var desktop=settings.EnableDesktopEnrollment?new DesktopDirectory(passwordSeconds:settings.DesktopPasswordSeconds,statePath:settings.StateDirectory is null?null:Path.Combine(settings.StateDirectory,"desktop-devices.json")):null;
 using var cloudflareIssuer=settings.CloudflareTurn is { } externalTurn?new CloudflareTurnIssuer(externalTurn.KeyId,CloudflareTurnIssuer.ReadProtectedToken(externalTurn.ApiTokenFile),includeTls:externalTurn.EnableTlsFallback):null;
+var directCalls=new DirectCalls();
 var hub = new SessionHub(settings,desktop,cloudflareIssuer,logger:app.Logger);
 app.Logger.LogInformation("3TView signaling starting; enrollment={Enrollment}; persistence={Persistence}; ice={Ice}; proxy={Proxy}",settings.EnableDesktopEnrollment,desktop is null?"disabled":desktop.Persistent?"persistent":"memory",settings.Ice is null&&settings.CloudflareTurn is null?"disabled":"configured",settings.BehindProxy);
 if(desktop is not null) {
@@ -178,6 +179,11 @@ app.Map("/ws", async context => {
         using var authenticationTimeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         authenticationTimeout.CancelAfter(TimeSpan.FromSeconds(5));
         var registration = await Json.Receive(socket, authenticationTimeout.Token);
+        if(Json.Text(registration,"type",32)=="desktop-call"){
+            if(desktop!=null&&!context.Request.Headers.ContainsKey("Origin"))
+                await directCalls.Listen(desktop,socket,registration,context.RequestAborted);
+            return;
+        }
         if (Json.Text(registration,"type",32) == "support-v1")
         {
             if (support != null && !context.Request.Headers.ContainsKey("Origin"))

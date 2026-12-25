@@ -32,7 +32,14 @@ public partial class App:Application {
             using var context=new StaffHost();
             System.Windows.Forms.Application.Run(context);
         }
-        else using(var form=new SupportListForm()) System.Windows.Forms.Application.Run(form);
+        else using(var form=new SupportListForm())
+        using(var loop=new System.Windows.Forms.ApplicationContext())
+        {
+            // Run(Form) shows its main window before the customer command arrives.
+            form.FormClosed+=(_,_)=>loop.ExitThread();
+            form.StartCustomerHost();
+            System.Windows.Forms.Application.Run(loop);
+        }
         Shutdown();
     }
 #else
@@ -68,7 +75,7 @@ public partial class App:Application {
         if(e.Args is [] or ["--receive-support"] && TryOpenRenamedApp(e.Args)){
             Shutdown();return;
         }
-        DesktopShell.Initialize();base.OnStartup(e);var root=ProfilePaths.DefaultRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));if(e.Args.Length==2 && e.Args[0]=="--diagnostic-profile")root=Path.GetFullPath(e.Args[1]);settingsRoot=root;UiLanguage.Load(root);Theme(ReadTheme(root),persist:false);var name=InstanceName(root);instance=new Mutex(true,name,out bool created);if(!created){MessageBox.Show("3TViewer đang chạy trong hồ sơ này.","3TViewer");Shutdown();return;}var window=new MainWindow(root,true,e.Args is ["--receive-support"]);MainWindow=window;window.Show();
+        DesktopShell.Initialize();base.OnStartup(e);var root=ProfilePaths.DefaultRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));if(e.Args.Length==2 && e.Args[0]=="--diagnostic-profile")root=Path.GetFullPath(e.Args[1]);settingsRoot=root;UiLanguage.Load(root);Theme(ReadTheme(root),persist:false);var name=InstanceName(root);instance=new Mutex(true,name,out bool created);if(!created){ViewerDialog.Show("3TViewer đang chạy trong hồ sơ này.","3TViewer");Shutdown();return;}var window=new MainWindow(root,true,e.Args is ["--receive-support"]);MainWindow=window;window.Show();
         if(restarting)ZipUpdate.SignalReady(e.Args[1]);
         if((restarting || e.Args is [] or ["--receive-support"]) && window.DataContext is ViewModels.MainViewModel vm){
             bool Idle()=>window.IsLoaded && window.IsEnabled && vm.IsIdleForUpdate;

@@ -25,6 +25,50 @@ public sealed class DeskTests : IDisposable
     private Task<DeskView> Do(Actor who,DeskCommand c)=>desk.Execute(who,online,c,CancellationToken.None);
     public void Dispose(){if(Directory.Exists(folder))Directory.Delete(folder,true);}
 
+    [Fact] public async Task OtherWaitingIsReadOnlyAndStaffOnly(){
+        var job=Assert.Single((await Do(client,new("create",StaffId:12,Text:"test",Machine:"pc"))).Jobs);
+        var view=await Do(staff,new("sync"));
+        Assert.Empty(view.Jobs);
+        var card=Assert.Single(view.OtherWaiting!);
+        Assert.Equal(12,card.StaffId);
+        Assert.Equal("",card.CustomerId+card.Account+card.Address+card.Machine);
+        Assert.Null((await Do(other,new("sync"))).OtherWaiting);
+        Assert.NotNull((await Do(staff,new("accept",job.Id))).Error);
+        Assert.NotNull((await Do(staff,new("decline",job.Id,Text:"no"))).Error);
+        Assert.Null((await Do(boss,new("accept",job.Id))).Error);
+        Assert.Empty((await Do(staff,new("sync"))).OtherWaiting!);
+    }
+
+    [Fact] public async Task PickupNeedsExactCustomerApproval(){
+        var third=new Actor(new StaffIdentity(13,"Lan"),null,"ip");
+        online=[..online,third.Staff!];
+        var job=Assert.Single((await Do(client,new("create",StaffId:11,Text:"VAT"))).Jobs);
+        Assert.NotNull((await Do(staff,new("pickup",job.Id))).Error);
+        var results=await Task.WhenAll(Do(boss,new("pickup",job.Id)),Do(third,new("pickup",job.Id)));
+        Assert.Single(results.Where(r=>r.Error==null));
+        Assert.Equal(Guid.Empty,Assert.Single((await Do(staff,new("sync"))).Pickups!).Token);
+        var token=Assert.Single((await Do(client,new("sync"))).Pickups!).Token;
+        Assert.NotNull((await Do(other,new("approvePickup",job.Id,OfferId:token))).Error);
+        Assert.NotNull((await Do(staff,new("approvePickup",job.Id,OfferId:token))).Error);
+        Assert.Equal(11,Assert.Single((await Do(client,new("rejectPickup",job.Id,OfferId:token))).Jobs).StaffId);
+        Assert.Null((await Do(boss,new("pickup",job.Id))).Error);
+        Assert.NotNull((await Do(client,new("approvePickup",job.Id,OfferId:token))).Error);
+        var next=Assert.Single((await Do(client,new("sync"))).Pickups!).Token;
+        var accepted=Assert.Single((await Do(client,new("approvePickup",job.Id,OfferId:next))).Jobs);
+        Assert.Equal(12,accepted.StaffId);Assert.NotNull(accepted.Started);Assert.Equal(12,Assert.Single(accepted.Members!).Id);
+        Assert.Empty((await Do(staff,new("sync"))).Jobs);
+        Assert.Null((await Do(boss,new("chat",job.Id,Text:"ok"))).Error);
+    }
+    [Fact] public async Task PickupClearsOnOfflineAndOriginalAcceptance(){
+        var job=Assert.Single((await Do(client,new("create",StaffId:11,Text:"VAT"))).Jobs);
+        await Do(boss,new("pickup",job.Id));
+        online=[staff.Staff!];
+        Assert.Empty((await Do(client,new("sync"))).Pickups!);
+        online=[staff.Staff!,boss.Staff!];
+        await Do(boss,new("pickup",job.Id));
+        Assert.Null((await Do(staff,new("accept",job.Id))).Error);
+        Assert.Empty((await Do(client,new("sync"))).Pickups!);
+    }
     [Fact] public void HistoryRecoversLongRequestWithoutMetadataOrRating(){
         var store=typeof(SupportDesk).Assembly.GetType("ThreeTView.Signaling.SqlDeskStore")!;
         var parse=store.GetMethod("HistorySubject",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;

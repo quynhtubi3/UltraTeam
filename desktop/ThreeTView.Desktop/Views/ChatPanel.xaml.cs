@@ -4,12 +4,95 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ThreeTView.Desktop.ViewModels;
 namespace ThreeTView.Desktop.Views;
 public partial class ChatPanel:UserControl {
+    private System.Windows.Controls.Primitives.Popup? reactionPicker;
+    private void ReactionHover(object sender,MouseEventArgs e)=>ShowReactions(sender);
+    private void ReactionClick(object sender,RoutedEventArgs e){
+        e.Handled=true;
+        ShowReactions(sender);
+    }
+    private void ShowReactions(object sender){
+        if(sender is not Button button||button.DataContext is not ChatLine line||!line.CanReact)return;
+        if(reactionPicker?.PlacementTarget==button)return;
+        if(reactionPicker!=null)reactionPicker.IsOpen=false;
+        var strip=new StackPanel{Orientation=Orientation.Horizontal};
+        var popup=new System.Windows.Controls.Primitives.Popup{
+            PlacementTarget=button,Placement=PlacementMode.Custom,
+            CustomPopupPlacementCallback=(size,target,_)=>{
+                // Popup and chat can use different scales. Anchor to the nearest emoji centre.
+                var dpi=VisualTreeHelper.GetDpi(button);
+                double inset=25.5*dpi.DpiScaleX; // shadow margin + padding + half a choice
+                double x=target.Width/2-(line.IsLocal?size.Width-inset:inset);
+                double trim=5*dpi.DpiScaleY;
+                return new[]{
+                    new CustomPopupPlacement(new Point(x,trim-size.Height),PopupPrimaryAxis.Horizontal),
+                    new CustomPopupPlacement(new Point(x,target.Height-trim),PopupPrimaryAxis.Horizontal)
+                };
+            },
+            AllowsTransparency=true,StaysOpen=true,PopupAnimation=System.Windows.Controls.Primitives.PopupAnimation.None,
+            Child=new Border{Background=new SolidColorBrush(Color.FromArgb(235,255,255,255)),BorderThickness=default,
+                CornerRadius=new CornerRadius(19),Padding=new Thickness(4),Margin=new Thickness(6),
+                Effect=new System.Windows.Media.Effects.DropShadowEffect{Color=Colors.SteelBlue,BlurRadius=9,ShadowDepth=2,Opacity=.2},Child=strip}
+        };
+        for(int i=0;i<ChatLine.Emojis.Length;i++){
+            int n=i+1;
+            var icon=new ReactionFace{Kind=n,Width=19,Height=19};
+            var b=new Button{Content=icon,FontFamily=new FontFamily("Segoe UI Emoji"),FontSize=18,
+                Template=(ControlTemplate)FindResource("ReactionChoice"),Margin=default,Padding=default,Width=31,Height=30,Cursor=Cursors.Hand,FocusVisualStyle=null,
+                ToolTip=line.MyReaction==n?"Gỡ cảm xúc":ChatLine.Emojis[i],BorderThickness=default,
+                Foreground=Brushes.SteelBlue,Background=line.MyReaction==n?Brushes.AliceBlue:Brushes.Transparent};
+            b.MouseEnter+=(_,_)=>icon.Width=icon.Height=22;b.MouseLeave+=(_,_)=>icon.Width=icon.Height=19;
+            b.Click+=async (_,_)=>{
+                popup.IsOpen=false;
+                if(line.SendReaction==null||!IsVisible)return;
+                try{await line.SendReaction(line.MyReaction==n?0:n);}
+                catch(OperationCanceledException){}
+                catch(IOException ex){ViewerDialog.Show(ex.Message);}
+            };
+            strip.Children.Add(b);
+        }
+        RoutedEventHandler close=(_,_)=>popup.IsOpen=false;
+        reactionPicker=popup;
+        bool trigger=button.Name=="PickReaction";
+        if(trigger)button.Visibility=Visibility.Visible;
+        var dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
+        dismiss.Tick+=(_,_)=>{
+            dismiss.Stop();
+            if(!button.IsMouseOver&&!popup.Child.IsMouseOver)popup.IsOpen=false;
+        };
+        MouseEventHandler leave=(_,_)=>dismiss.Start();
+        DependencyPropertyChangedEventHandler recycled=(_,_)=>popup.IsOpen=false;
+        button.DataContextChanged+=recycled;
+        button.MouseLeave+=leave;
+        popup.Child.MouseLeave+=leave;
+        button.Unloaded+=close;
+        popup.Closed+=(_,_)=>{
+            dismiss.Stop();
+            button.Unloaded-=close;
+            button.DataContextChanged-=recycled;
+            button.MouseLeave-=leave;
+            if(trigger)button.ClearValue(VisibilityProperty);
+            if(reactionPicker==popup)reactionPicker=null;
+        };
+        var surface=popup.Child;
+        surface.RenderTransformOrigin=new Point(line.IsLocal ? .87 : .13,1);
+        var scale=new ScaleTransform(1,1);
+        surface.RenderTransform=scale;
+        popup.Opened+=(_,_)=>{
+            var expand=new System.Windows.Media.Animation.DoubleAnimation(.84,1,TimeSpan.FromMilliseconds(155)){
+                EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut}};
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty,expand);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty,expand);
+            surface.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,TimeSpan.FromMilliseconds(115)));
+        };
+        popup.IsOpen=true;
+    }
     private ChatViewModel? subscribed;
     private FileTransferViewModel? files;
     private ScrollViewer? scroll;
@@ -46,7 +129,7 @@ public partial class ChatPanel:UserControl {
     }
     private void CancelScroll(){++generation;pending?.Abort();pending=null;scrollScheduled=false;}
     private void Unsubscribe(){CancelScroll();if(subscribed is not null){subscribed.ActivelyViewed=false;subscribed.PropertyChanged-=ChatChanged;subscribed.History.CollectionChanged-=MessagesChanged;}subscribed=null;if(panelWindow is not null){panelWindow.Activated-=WindowActivityChanged;panelWindow.Deactivated-=WindowActivityChanged;panelWindow=null;}HookFiles(null);if(scroll is not null)scroll.ScrollChanged-=Scrolled;scroll=null;}
-    private static ScrollViewer? FindScroll(DependencyObject root){if(root is ScrollViewer viewer)return viewer;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);++i){var found=FindScroll(VisualTreeHelper.GetChild(root,i));if(found is not null)return found;}return null;}
+    internal static ScrollViewer? FindScroll(DependencyObject root){if(root is ScrollViewer viewer)return viewer;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);++i){var found=FindScroll(VisualTreeHelper.GetChild(root,i));if(found is not null)return found;}return null;}
 #if SUPPORT_SDK
     internal bool ShowingLatest=>IsVisible && IsLoaded && ActualHeight>0 && followTail && AtBottom &&
         !scrollScheduled && panelWindow is {IsActive:true,WindowState:not WindowState.Minimized};
@@ -90,13 +173,13 @@ public partial class ChatPanel:UserControl {
         UpdateActivelyViewed();UpdateHint();
     }
     private void JumpToLatest(object sender,RoutedEventArgs e){followTail=true;RequestScroll();UpdateHint();}
-    private void UpdateHint(){LatestButton.Visibility=!followTail&&subscribed?.History.Count>0?Visibility.Visible:Visibility.Collapsed;LatestButton.Content=subscribed?.UnreadCount>0?"↓ Tin mới":"↓ Cuối cuộc trò chuyện";}
+    private void UpdateHint(){LatestButton.Visibility=!Archive&&!followTail&&subscribed?.History.Count>0?Visibility.Visible:Visibility.Collapsed;LatestButton.Content=subscribed?.UnreadCount>0?"↓ Tin mới":"↓ Cuối cuộc trò chuyện";}
     public void MarkViewed(){UpdateActivelyViewed();if(followTail&&IsVisible&&panelWindow?.IsActive==true&&subscribed is {UnreadCount:>0})subscribed.MarkViewed();}
     public void FocusDraft(){if(IsVisible&&DraftEditor.IsEnabled)DraftEditor.Focus();}
     private void DraftFilePaste(object sender,KeyEventArgs e){
         if(DirectFiles.Paste(e) is {} paths){
             if(files is {CanSend:true} recipient)OfferAll(recipient,recipient.Generation,paths);
-            else MessageBox.Show("Kênh truyền tệp chưa sẵn sàng.","3TViewer");
+            else ViewerDialog.Show("Kênh truyền tệp chưa sẵn sàng.","3TViewer");
         }
     }
     private void DraftKeyDown(object sender,KeyEventArgs e){
@@ -141,9 +224,9 @@ public partial class ChatPanel:UserControl {
             if(preview.ShowDialog()!=true || preview.SelectedIndices.Length==0)return ([],[]);
             var confirmed=preview.SelectedPaths;
             var executables=confirmed.Count(path=>FileTransferViewModel.IsExecutable(Path.GetFileName(path)));
-            if(executables>0 && MessageBox.Show(owner,$"{executables} tệp thực thi trong lựa chọn. Máy nhận sẽ thấy cảnh báo và phải tự đồng ý từng tệp. Bạn có chắc muốn gửi?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return ([],[]);
+            if(executables>0 && ViewerDialog.Show(owner,$"{executables} tệp thực thi trong lựa chọn. Máy nhận sẽ thấy cảnh báo và phải tự đồng ý từng tệp. Bạn có chắc muốn gửi?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return ([],[]);
             return (confirmed,preview.SelectedIndices);
-        }catch(Exception error) when(error is IOException or UnauthorizedAccessException){MessageBox.Show(owner,"Không đọc được tệp đã chọn.");return ([],[]);}
+        }catch(Exception error) when(error is IOException or UnauthorizedAccessException){ViewerDialog.Show(owner,"Không đọc được tệp đã chọn.");return ([],[]);}
     }
     private void AcceptRequested(TransferCard card){
         var recipient=files;
@@ -153,7 +236,7 @@ public partial class ChatPanel:UserControl {
         if(!recipient.Ready||!card.AwaitingAccept||!recipient.Transfers.Contains(card))return;
         var stamp=recipient.Generation;
         if(FileTransferViewModel.IsExecutable(card.Name) &&
-           MessageBox.Show(owner,$"\"{card.Name}\" là tệp thực thi và có thể chạy mã trên máy này. Chỉ nhận nếu bạn tin cậy nguồn gửi. Tiếp tục chọn thư mục lưu?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+           ViewerDialog.Show(owner,$"\"{card.Name}\" là tệp thực thi và có thể chạy mã trên máy này. Chỉ nhận nếu bạn tin cậy nguồn gửi. Tiếp tục chọn thư mục lưu?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
         var dialog=new Microsoft.Win32.OpenFolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp"),Multiselect=false};
         if(dialog.ShowDialog(owner)!=true || !(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
@@ -162,7 +245,7 @@ public partial class ChatPanel:UserControl {
         try{
             var target=Path.Combine(directory,card.Name);
             if(File.Exists(target)){
-                if(MessageBox.Show(owner,$"Tệp \"{card.Name}\" đã có trong thư mục này. Ghi đè?","3TViewer — Tệp đã tồn tại",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                if(ViewerDialog.Show(owner,$"Tệp \"{card.Name}\" đã có trong thư mục này. Ghi đè?","3TViewer — Tệp đã tồn tại",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 overwrite=true;
             }
         }catch(Exception error) when(error is ArgumentException or NotSupportedException or PathTooLongException){recipient.Note("Thư mục đã chọn không hợp lệ.");return;}

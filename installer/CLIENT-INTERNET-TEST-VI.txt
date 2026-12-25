@@ -1,11 +1,11 @@
-3TView — BỘ CÀI THỬ NGHIỆM CHO MÁY KHÁC
+3TViewer — BỘ CÀI THỬ NGHIỆM CHO MÁY KHÁC
 =======================================
 
 1. Giải nén toàn bộ ZIP vào một thư mục riêng.
-2. Đóng bản 3TView đang chạy trên máy cần cài (nếu có).
-3. Mở 3TView-Setup.exe, chọn Tiếng Việt và làm theo trình cài đặt.
+2. Đóng bản 3TViewer đang chạy trên máy cần cài (nếu có).
+3. Mở 3TViewer-Setup.exe, chọn Tiếng Việt và làm theo trình cài đặt.
    Cài cho tài khoản Windows hiện tại, không cần chạy bằng Administrator.
-4. Mở 3TView từ Start Menu; chờ trạng thái Trực tuyến — chờ yêu cầu.
+4. Mở 3TViewer từ Start Menu; chờ trạng thái Trực tuyến — chờ yêu cầu.
 5. Ứng dụng tự đăng ký ID riêng và nhận mật khẩu tạm thời từ máy chủ.
    Không dùng ID/mật khẩu của máy A làm danh tính cho máy mới.
 6. Muốn thử hai mạng: giữ A ở mạng hiện tại, cho máy B dùng Wi-Fi phát từ

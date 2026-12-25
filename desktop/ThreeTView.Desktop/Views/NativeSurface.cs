@@ -20,7 +20,7 @@ public sealed class NativeSurface:HwndHost {
         try{
             var paths=ReadShellDrop(drop);
             if(paths==null){
-                Dispatcher.BeginInvoke(new Action(()=>MessageBox.Show(DirectFiles.Invalid,"3TViewer")));return;
+                Dispatcher.BeginInvoke(new Action(()=>ViewerDialog.Show(DirectFiles.Invalid,"3TViewer")));return;
             }
             FilesDropped?.Invoke(paths);
         }finally{DragFinish(drop);}

@@ -9,9 +9,9 @@ public partial class PartnersWindow:Window {
     private void SearchChanged(object sender,System.Windows.Controls.TextChangedEventArgs e){if(store is not null)Reload();}
     private void Choose(object sender,RoutedEventArgs e){if(Partners.SelectedItem is not PartnerEntry entry)return;select(entry.Id);Close();}
     private void Remove(object sender,RoutedEventArgs e){if(Partners.SelectedItem is not PartnerEntry entry)return;Change(()=>store.Remove(entry.Id));}
-    private void Clear(object sender,RoutedEventArgs e){if(MessageBox.Show(this,"Xóa toàn bộ lịch sử đối tác trên máy này?","3TViewer",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;Change(store.Clear);}
+    private void Clear(object sender,RoutedEventArgs e){if(ViewerDialog.Show(this,"Xóa toàn bộ lịch sử đối tác trên máy này?","3TViewer",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;Change(store.Clear);}
     private void Change(Action action){
         try{action();Reload();}
-        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException){MessageBox.Show(this,"Không cập nhật được lịch sử. Kiểm tra quyền truy cập và dung lượng đĩa.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException){ViewerDialog.Show(this,"Không cập nhật được lịch sử. Kiểm tra quyền truy cập và dung lượng đĩa.","3TViewer",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
 }

@@ -1,0 +1,6 @@
+{
+  "url": "wss://3tview.ezsoft.vn/ws",
+  "certificateSha256": "EEAEC24D52AC712761CE13DD31A129C7EFF711C6CEEAFB108A1CB1D13D0ECF9A",
+  "development": false,
+  "environment": "production"
+}

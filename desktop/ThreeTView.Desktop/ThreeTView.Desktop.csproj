@@ -16,12 +16,18 @@
     <OutputPath>bin/SupportSdk/$(Configuration)/</OutputPath>
     <IntermediateOutputPath>obj/SupportSdk/$(Configuration)/</IntermediateOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../../build/call/Release/ChatDevices.dll" Link="ChatDevices.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup Condition="'$(SupportSdk)'=='true'">
+    <EmbeddedResource Include="Assets/SupportCloud.png" LogicalName="SupportCloud.png" />
+    <EmbeddedResource Include="Assets/SupportSoft.ico" LogicalName="SupportSoft.ico" />
     <Page Remove="MainWindow.xaml" />
     <Compile Remove="MainWindow.xaml.cs;LanguagePicker.cs;SdkHost.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(SupportSdk)'!='true'">
-    <Compile Remove="SupportListForm.cs;DeskLink.cs;ReviewForm.cs;SupportScreen.cs;SupportConversation.cs;SupportSession.cs;ViewerAccountForms.cs;StaffHost.cs;DeskControls.cs;ViewerKit.cs;../../shared/DeskContracts.cs" />
+    <None Update="server166.production.json" TargetPath="service-profile.json" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Remove="ChatCalls.cs;CallWire.cs;SupportListForm.cs;DeskLink.cs;ReviewForm.cs;SupportScreen.cs;SupportConversation.cs;SupportSession.cs;ViewerAccountForms.cs;StaffHost.cs;DeskControls.cs;ViewerKit.cs;../../shared/DeskContracts.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../shared/ViewerProtocol.cs" Link="ViewerProtocol.cs"/>

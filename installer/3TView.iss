@@ -29,20 +29,21 @@
 AppId={#InstallerAppId}
 AppName={#ProductName}
 AppVersion={#AppVersion}
-AppVerName={#ProductName} {#AppVersion}
+AppVerName={#ProductName}
 AppPublisher={#Publisher}
 AppComments=Bản xem thử theo từng người dùng. Không dịch vụ nền, không tự khởi động.
 VersionInfoVersion={#FileVersion}
 VersionInfoProductVersion={#FileVersion}
 VersionInfoProductName={#ProductName}
 VersionInfoCompany={#Publisher}
-VersionInfoDescription={#ProductName} Setup
+VersionInfoDescription={#ProductName}
 VersionInfoCopyright={#Copyright}
 VersionInfoOriginalFileName=3TViewer-Setup.exe
 DefaultDirName={localappdata}\Programs\3TViewer
 DefaultGroupName={#ProductName}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 MinVersion=10.0.17763
@@ -50,7 +51,7 @@ OutputDir={#OutputDir}
 OutputBaseFilename=3TViewer-Setup
 SetupIconFile=..\assets\3TView.ico
 UninstallDisplayIcon={app}\Assets\3TView-{#FileVersion}.ico
-UninstallDisplayName={#ProductName} {#AppVersion}
+UninstallDisplayName={#ProductName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -77,46 +78,62 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#ProductName} – Nhận hỗ trợ bằng ID và PIN"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"
+Name: "{group}\{#ProductName}"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"
 Name: "{group}\{cm:UninstallProgram,{#ProductName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#ProductName} – Nhận hỗ trợ bằng ID và PIN"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"; Tasks: desktopicon
+Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; Description: "Mở 3TViewer để nhận hỗ trợ bằng ID và PIN"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; Description: "Mở 3TViewer"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
-// Older shortcuts share the taskbar identity with the current support shortcut.
-// Preserve how they launch the app and replace only the bundled versioned icon.
-procedure RefreshLegacyIcon(const Shortcut: String);
+// Only migrate shortcuts targeting this installation.
+procedure MigrateShortcut(const OldPath, NewPath: String);
 var
   Shell, Link: Variant;
-  OldIcon, Prefix: String;
 begin
-  if not FileExists(Shortcut) then exit;
+  if not FileExists(OldPath) then exit;
   try
     Shell := CreateOleObject('WScript.Shell');
-    Link := Shell.CreateShortcut(Shortcut);
+    Link := Shell.CreateShortcut(OldPath);
     if (CompareText(Link.TargetPath, ExpandConstant('{app}\3TViewer.exe')) <> 0) and
        (CompareText(Link.TargetPath, ExpandConstant('{app}\3TView.exe')) <> 0) then exit;
-    OldIcon := Link.IconLocation;
-    Prefix := ExpandConstant('{app}\Assets\3TView-1.0.0.');
-    if CompareText(Copy(OldIcon, 1, Length(Prefix)), Prefix) <> 0 then exit;
-    if CompareText(ExtractFileDir(OldIcon), ExpandConstant('{app}\Assets')) <> 0 then exit;
-    Link.TargetPath := ExpandConstant('{app}\3TViewer.exe');
-    Link.IconLocation := ExpandConstant('{app}\Assets\3TView-{#FileVersion}.ico,0');
-    Link.Save;
+    if not FileExists(NewPath) then
+    begin
+      Link.TargetPath := ExpandConstant('{app}\3TViewer.exe');
+      Link.IconLocation := ExpandConstant('{app}\Assets\3TView-{#FileVersion}.ico,0');
+      Link.Save;
+      if not RenameFile(OldPath, NewPath) then Log('Cannot rename ' + OldPath);
+    end
+    else begin
+      Link := Shell.CreateShortcut(NewPath);
+      if CompareText(Link.TargetPath, ExpandConstant('{app}\3TViewer.exe')) = 0 then
+        DeleteFile(OldPath);
+    end;
   except
-    Log('Unable to refresh an older 3TViewer shortcut icon.');
+    Log('Cannot migrate ' + OldPath);
   end;
 end;
 
+procedure NormalizeLinks(const Folder, Destination: String);
+begin
+  MigrateShortcut(Folder + '\3TView.lnk', Destination);
+  MigrateShortcut(Folder + '\3TViewer – Nhận hỗ trợ bằng ID và PIN.lnk', Destination);
+  MigrateShortcut(Folder + '\3TView – Nhận hỗ trợ bằng ID và PIN.lnk', Destination);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Menu, Legacy: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    RefreshLegacyIcon(ExpandConstant('{userprograms}\3TView\3TView.lnk'));
-    RefreshLegacyIcon(ExpandConstant('{userprograms}\3TView\3TViewer.lnk'));
-    RefreshLegacyIcon(ExpandConstant('{userprograms}\3TViewer\3TViewer.lnk'));
+    Menu := ExpandConstant('{group}\3TViewer.lnk');
+    Legacy := ExpandConstant('{userprograms}\3TView');
+    NormalizeLinks(ExpandConstant('{group}'), Menu);
+    NormalizeLinks(Legacy, Menu);
+    MigrateShortcut(Legacy + '\3TViewer.lnk', Menu);
+    RemoveDir(Legacy);
+    NormalizeLinks(ExpandConstant('{userdesktop}'), ExpandConstant('{userdesktop}\3TViewer.lnk'));
   end;
 end;
 

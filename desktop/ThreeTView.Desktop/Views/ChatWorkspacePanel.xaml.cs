@@ -9,7 +9,11 @@ namespace ThreeTView.Desktop.Views;
 public partial class ChatWorkspacePanel:UserControl {
     private ChatWorkspaceViewModel? subscribed;private ScrollViewer? scroll;private bool followTail=true,scrolling;
     public ChatWorkspacePanel(){
+        PreviewGotKeyboardFocus+=(_,args)=>{
+            if(args.NewFocus is System.Windows.Controls.Primitives.ButtonBase button)button.FocusVisualStyle=null;
+        };
         InitializeComponent();
+        BroadcastHistory.Resources[new DataTemplateKey(typeof(BroadcastMessage))]=PrivateChat.Resources[new DataTemplateKey(typeof(ChatLine))];
         memberDelay.Tick+=(_,_)=>HideMembers();
         IsVisibleChanged+=(_,_)=>{if(!IsVisible)HideMembers();};
         PreviewMouseDown+=(_,_)=>{
@@ -39,7 +43,7 @@ public partial class ChatWorkspacePanel:UserControl {
         if(DataContext is not ChatWorkspaceViewModel workspace || workspace.Selected is not {IsAll:true} room)return;
         var owner=Window.GetWindow(this);
         var targets=workspace.FileRecipients();
-        if(targets.Length==0){MessageBox.Show(owner,UiLanguage.Text("Chưa có kênh truyền tệp sẵn sàng."));return;}
+        if(targets.Length==0){ViewerDialog.Show(owner,UiLanguage.Text("Chưa có kênh truyền tệp sẵn sàng."));return;}
         var picker=new Microsoft.Win32.OpenFileDialog{Multiselect=true,CheckFileExists=true,Title=UiLanguage.Text("Chọn tệp gửi trong nhóm")};
         if(paths is null){
             if(picker.ShowDialog(owner)!=true)return;
@@ -51,13 +55,19 @@ public partial class ChatWorkspacePanel:UserControl {
             // Resolve indices against the original snapshot only, even if names repeat or peers leave.
             var recipients=confirmed.Indices.Select(index=>targets[index]).ToArray();
             try{await workspace.OfferGroupFiles(room,recipients,confirmed.Paths);}
-            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){MessageBox.Show(owner,UiLanguage.Text("Không đọc được tệp. Hãy kiểm tra lại tệp đã chọn."));}
+            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){ViewerDialog.Show(owner,UiLanguage.Text("Không đọc được tệp. Hãy kiểm tra lại tệp đã chọn."));}
         }
     }
     private sealed record MemberRow(string Name,ChatRecipient? Peer);
     private readonly DispatcherTimer memberDelay=new(){Interval=TimeSpan.FromMilliseconds(360)};
     private Button? memberAnchor;
     private bool memberPinned;
+    internal void AttachMemberButton(Button button){
+        button.MouseEnter+=HoverMembers;
+        button.MouseLeave+=LeaveMembers;
+        button.Click+=ShowMembers;
+        button.Unloaded+=(_,_)=>{if(memberAnchor==button)HideMembers();};
+    }
     private void HoverMembers(object sender,MouseEventArgs e)=>DisplayMembers((Button)sender,false);
     private void ShowMembers(object sender,RoutedEventArgs e)=>DisplayMembers((Button)sender,true);
     private void EnterCard(object sender,MouseEventArgs e)=>memberDelay.Stop();
@@ -75,7 +85,7 @@ public partial class ChatWorkspacePanel:UserControl {
     private void DisplayMembers(Button anchor,bool click){
         if(DataContext is not ChatWorkspaceViewModel workspace)return;
         var room=anchor==MemberButton?workspace.Selected:anchor.DataContext as ChatRecipient;
-        if(room is not {IsAll:true} || !workspace.Recipients.Contains(room))return;
+        if(room==null || !workspace.Recipients.Contains(room))return;
         memberDelay.Stop();
         if(memberPinned && anchor==memberAnchor && room==MemberCard.Tag){
             if(click)HideMembers();
@@ -83,7 +93,7 @@ public partial class ChatWorkspacePanel:UserControl {
         }
         memberAnchor=anchor;
         memberPinned=click;
-        MemberCard.HorizontalAlignment=anchor==MemberButton?HorizontalAlignment.Right:HorizontalAlignment.Left;
+        MemberCard.HorizontalAlignment=anchor==MemberButton||MemberButton.Visibility==Visibility.Collapsed?HorizontalAlignment.Right:HorizontalAlignment.Left;
         MemberCard.Tag=room;
         RefreshCard(workspace,room);
         MemberCard.Visibility=Visibility.Visible;
@@ -93,7 +103,7 @@ public partial class ChatWorkspacePanel:UserControl {
         var rows=new List<MemberRow>{new(Environment.MachineName+UiLanguage.Text(" (bạn)"),null)};
         foreach(var peer in peers)rows.Add(new(peer.Name,peer.Stop is null?null:peer));
         var known=rows.Select(row=>row.Name).Append(Environment.MachineName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach(var name in peers.SelectMany(peer=>peer.Chat.OtherMembers))
+        foreach(var name in peers.Where(peer=>room.IsAll&&!peer.Incoming).SelectMany(peer=>peer.Chat.OtherMembers))
             if(known.Add(name))rows.Add(new(name,null));
         if(MemberCard.Content is not List<MemberRow> old || !old.SequenceEqual(rows))MemberCard.Content=rows;
     }
@@ -125,12 +135,6 @@ public partial class ChatWorkspacePanel:UserControl {
             if(IsReadingRoom())
                 subscribed.MarkRoomViewed(room);
         }else PrivateChat.MarkViewed();
-    }
-    internal string? RecipientsHeading {get;set;}
-    public void SetViewing(bool viewing)
-    {
-        if(RecipientsHeading is {} label)RecipientsLabel.Text=label;
-        else RecipientsLabel.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty,viewing?"Ui160":"Ui161");
     }
     public void FocusDraft(){if(DataContext is ChatWorkspaceViewModel{IsAll:true})BroadcastEditor.Focus();else PrivateChat.FocusDraft();}
     private void DraftKeyDown(object sender,KeyEventArgs e){if(e.Key!=Key.Enter||DataContext is not ChatWorkspaceViewModel model)return;if(model.SendAll.CanExecute(null))model.SendAll.Execute(null);e.Handled=true;}

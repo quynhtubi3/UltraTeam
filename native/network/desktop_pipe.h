@@ -87,6 +87,20 @@ public:
                 if(!ui.roleInvitations.push(std::move(*value)))reject("role-invitation-busy");
                 continue;
             }
+            if(type=="audio-route"){
+                if(!value->contains("chatEpoch")||!value->at("chatEpoch").is_number_unsigned()||
+                   !value->contains("active")||!value->at("active").is_boolean())continue;
+                ui.audioRoute=value->at("active").get<bool>()?value->at("chatEpoch").get<uint64_t>():0;
+                ui.mediaPackets.discard([](const Json& v){return v.at("packet").get_ref<const std::string&>().starts_with("1:");});
+                ui.sessionTools.discard([](const Json& v){return v.at("signal")=="sys:start";});
+                continue;
+            }
+            if(type=="media-packet"){
+                if(value->contains("chatEpoch")&&value->at("chatEpoch").is_number_unsigned()&&
+                   value->contains("packet")&&value->at("packet").is_string()&&value->at("packet").get_ref<const std::string&>().size()<=14000)
+                    ui.mediaPackets.push(std::move(*value));
+                continue;
+            }
             if(type=="session-tool"){
                 if(!value->contains("chatEpoch") || !value->at("chatEpoch").is_number_unsigned() ||
                    !value->contains("signal") || !value->at("signal").is_string() ||

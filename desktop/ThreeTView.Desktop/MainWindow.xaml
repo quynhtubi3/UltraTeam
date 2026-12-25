@@ -90,7 +90,7 @@
        </ControlTemplate>
       </Button.Template>
      </Button>
-     <Button Content="{DynamicResource Ui0}" Command="{Binding Settings}" Padding="10,5" FontSize="11" Margin="0,0,6,0"/>
+     <Button Content="&#xE713;" FontFamily="Segoe MDL2 Assets" ToolTip="{DynamicResource Ui0}" AutomationProperties.Name="{DynamicResource Ui0}" Command="{Binding Settings}" Width="32" Height="28" Padding="0" FontSize="16" Margin="0,0,6,0"/>
 
     </StackPanel>
     <TextBlock x:Name="HostHeading" Text="{DynamicResource Ui1}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
@@ -126,11 +126,11 @@
       </Canvas></Border>
       <TextBlock Text="{DynamicResource Ui4}" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontSize="15" FontWeight="SemiBold"/>
      </StackPanel>
-     <TextBlock Text="{DynamicResource Ui5}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,2,0,10"/>
+     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Height="15" Margin="0,2,0,10"><TextBlock Text="{DynamicResource Ui5}" FontSize="11" Foreground="{DynamicResource Muted}"/></Viewbox>
      <TextBlock Text="{DynamicResource Ui6}" Foreground="{DynamicResource Muted}" FontSize="11"/>
      <Border Style="{StaticResource FocusedCredentialField}" Margin="0,5,0,11">
       <DockPanel>
-       <TextBox Text="{Binding DeviceId,Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False" FontFamily="Consolas" FontSize="15" FontWeight="SemiBold" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center" Padding="10,0" AutomationProperties.Name="{Binding DeviceId}" AutomationProperties.AutomationId="LocalDeviceId"/>
+       <TextBox x:Name="LocalIdBox" Text="{Binding DeviceId,Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False" FontFamily="Consolas" FontSize="15" FontWeight="SemiBold" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center" Padding="10,0" AutomationProperties.Name="{Binding DeviceId}" AutomationProperties.AutomationId="LocalDeviceId"/>
       </DockPanel>
      </Border>
      <TextBlock Text="{DynamicResource Ui7}" Foreground="{DynamicResource Muted}" FontSize="11"/>

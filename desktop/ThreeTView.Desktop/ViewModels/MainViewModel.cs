@@ -22,7 +22,7 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
     public bool PasswordAccessEnabled {get=>passwordAccessEnabled;private set=>Set(ref passwordAccessEnabled,value);}
     public bool PasswordAccessSupported {get=>passwordAccessSupported;private set{Set(ref passwordAccessSupported,value);Changed(nameof(PasswordAccessNotice));}}
     public bool PasswordDecisionPending {get=>passwordDecisionPending;private set{Set(ref passwordDecisionPending,value);Refresh();}}
-    public string PasswordAccessNotice=>!PasswordAccessEnabled ? "Để nhận hỗ trợ, đóng ứng dụng rồi mở lối tắt “3TViewer – Nhận hỗ trợ bằng ID và PIN”." : string.Empty;
+    public string PasswordAccessNotice=>!PasswordAccessEnabled ? "Để nhận hỗ trợ, đóng ứng dụng rồi mở lối tắt “3TViewer”." : string.Empty;
     private bool concurrentControlSupported;
     public bool ConcurrentControlSupported {get=>concurrentControlSupported;private set{Set(ref concurrentControlSupported,value);Changed(nameof(ConcurrentControlNotice));}}
     public string ConcurrentControlNotice=>ConcurrentControlSupported?"Tối đa 4 người có thể dùng chung chuột và bàn phím.":"Máy chủ chưa cho phép nhiều người cùng điều khiển.";
@@ -419,7 +419,6 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
             submittedCredentials[session]=secret;
 #endif
             session.PropertyChanged+=RemoteSessionChanged;session.ActivationRequested+=ActivateRemoteSession;session.ReverseHostRequested+=offer=>JoinAsHost(offer,session.Chat);
-            AttachViewerRoom(session);
             Sessions.Add(session);SelectedSession=session;Refresh();
             var parent=await (OpenViewer?.Invoke(session)??throw new InvalidOperationException("Không có vùng hiển thị native."));
             if(epoch!=viewerGeneration || session.IsClosed || disposing){await session.CloseAsync();return;}
@@ -467,7 +466,6 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
             session.FromRoleSwap=true;
             previous.TransferSwap(session.Chat,offer);
             session.PropertyChanged+=RemoteSessionChanged;session.ActivationRequested+=ActivateRemoteSession;session.ReverseHostRequested+=offer=>JoinAsHost(offer,session.Chat);
-            AttachViewerRoom(session);
             Sessions.Add(session);SelectedSession=session;Refresh();
             var parent=await (OpenViewer?.Invoke(session)??throw new InvalidOperationException());
             if(disposing || session.IsClosed || offer.GetProperty("expires").GetDateTimeOffset()<=DateTimeOffset.UtcNow){await session.CloseAsync();return;}
@@ -507,15 +505,6 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
     private void RemoteSessionChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e){
         if(e.PropertyName==nameof(RemoteSession.IsEnded))Refresh();
         if(e.PropertyName==nameof(RemoteSession.Status) && sender is RemoteSession session && ReferenceEquals(session,SelectedSession) && !IsActive && !IsPending)Status=$"[{session.Title}] {session.Status}";
-    }
-    internal void AttachViewerRoom(RemoteSession source){
-        source.Chat.RoomMessage=(local,text)=>{
-            if(source.IsClosed || source.IsEnded || !Sessions.Contains(source))return;
-            var name=source.ComputerName;
-            var sender=local?"":PeerDisplayName.Valid(name) && System.Text.Encoding.UTF8.GetByteCount(name)<=128?name:"Thành-viên";
-            foreach(var target in Sessions.Where(s=>s!=source && !s.IsClosed && !s.IsEnded).ToArray())
-                _=target.Chat.CopyRoomMessageAsync(text,sender);
-        };
     }
     private Task OnSessionRemoved(RemoteSession session){
         session.Chat.RoomMessage=null;

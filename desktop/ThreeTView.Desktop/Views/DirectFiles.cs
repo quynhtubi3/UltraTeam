@@ -33,7 +33,7 @@ internal static class DirectFiles {
                 if(e.RoutedEvent==DragDrop.PreviewDropEvent){
                     var files=ReadFiles(e.Data);
                     if(files==null){
-                        area.Dispatcher.InvokeAsync(()=>MessageBox.Show(Invalid,"3TViewer"));
+                        area.Dispatcher.InvokeAsync(()=>ViewerDialog.Show(Invalid,"3TViewer"));
                         return;
                     }
                     submit(files);
@@ -41,7 +41,7 @@ internal static class DirectFiles {
                 e.Effects=DragDropEffects.Copy;
             }catch(Exception ex) when(ex is ExternalException or InvalidOperationException or ArgumentException or NotSupportedException){
                 if(e.RoutedEvent==DragDrop.PreviewDropEvent)
-                    area.Dispatcher.InvokeAsync(()=>MessageBox.Show(Invalid,"3TViewer"));
+                    area.Dispatcher.InvokeAsync(()=>ViewerDialog.Show(Invalid,"3TViewer"));
             }
         }
         area.PreviewDragEnter+=Route;
@@ -68,9 +68,9 @@ internal static class DirectFiles {
             e.Handled=true;
             var paths=Clipboard.GetFileDropList().Cast<string>().ToArray();
             if(Valid(paths))return paths;
-            MessageBox.Show(Invalid,"3TViewer");
+            ViewerDialog.Show(Invalid,"3TViewer");
         }catch(Exception ex) when(ex is ExternalException or InvalidOperationException){
-            if(e.Handled)MessageBox.Show("Không đọc được danh sách tệp.","3TViewer");
+            if(e.Handled)ViewerDialog.Show("Không đọc được danh sách tệp.","3TViewer");
         }
         return null;
     }

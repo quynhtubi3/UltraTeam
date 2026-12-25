@@ -161,7 +161,7 @@ internal static class ZipUpdate
             return 0;
         }catch(Exception ex){
             Trace.WriteLine("Update failed: "+ex.GetType().Name);
-            MessageBox.Show("Không thể hoàn tất cập nhật. Hãy kiểm tra phiên bản trước khi mở lại 3TViewer.","3TViewer");
+            ViewerDialog.Show("Không thể hoàn tất cập nhật. Hãy kiểm tra phiên bản trước khi mở lại 3TViewer.","3TViewer");
             return 1;
         }
     }

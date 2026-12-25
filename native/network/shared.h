@@ -22,6 +22,7 @@ public:
     bool push(T value) {std::lock_guard lock(mutex_);if(data_.size()>=Limit)return false;data_.push_back(std::move(value));return true;}
     std::optional<T> pop() {std::lock_guard lock(mutex_);if(data_.empty())return {};auto value=std::move(data_.front());data_.pop_front();return value;}
     void clear() {std::lock_guard lock(mutex_);data_.clear();}
+    template<class F> void discard(F predicate){std::lock_guard lock(mutex_);std::erase_if(data_,predicate);}
 };
 struct Decision {std::string session;bool approve;std::string permission;bool chatAllowed=false,renewable=false;};
 inline std::function<void(Json)> desktopEvent;
@@ -32,7 +33,9 @@ struct Ui {
     Queue<Decision,4> decisions;
     Queue<Json,2> displayRequests;
     std::atomic_bool playbackEnabled=false,cameraSelected=false;
+    std::atomic<uint64_t> audioRoute{0};
     Queue<Json,8> sessionTools;
+    Queue<Json,24> mediaPackets;
     Queue<Json,4> roleInvitations;
     void request(HWND window,const std::string& session,const std::string& viewer,bool renewableAvailable=false,bool passwordAccessAuthorized=false) {
         {std::lock_guard lock(mutex);pendingSession=session;pendingViewer=viewer;decisionSent=false;}

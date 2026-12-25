@@ -158,6 +158,7 @@ public sealed partial class SupportDirectory(IStaffLookup accounts, TimeProvider
         if (!slots.Wait(0)) return;
         try
         {
+            if(mode=="call"){await RunCall(ws,ip,token);return;}
             if (mode == "desk") { await RunDesk(ws,ip,token); return; }
             if (mode == "watch") { await Watch(ws,token); return; }
             if (mode != "staff") return;

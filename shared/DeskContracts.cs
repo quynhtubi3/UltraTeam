@@ -13,8 +13,9 @@ public sealed record Job(Guid Id,string CustomerId,string Account,string Request
 {
     public long Seconds => Started.HasValue && Ended.HasValue ? Math.Max(0,(long)(Ended.Value-Started.Value).TotalSeconds) : 0;
 }
+public sealed record PickupOffer(Guid RequestId,int StaffId,Guid Token);
 public sealed record MediaOffer(Guid Token,int StaffId,bool Audio,DateTimeOffset Until,string? Challenge=null);
 public sealed record DeskCommand(string Action,Guid Id=default,int StaffId=0,string Text="",int Stars=0,string Machine="",string Nonce="",int Skip=0,Guid ReadJob=default,int ReadThrough=0,Guid OfferId=default,bool WithAudio=false);
 public sealed record ThreadSummary(Guid Id,string Subject,string Requester,string Team,DateTimeOffset Ended,int? Stars,int FinalStaffId=0,DateTimeOffset? Started=null);
 public sealed record DeskView(DateTimeOffset Now,Agent[] Agents,Job[] Jobs,ChatLine[] Lines,Review[]? Reviews=null,
-    string? Error=null,string? ShareKey=null,string? ShareBox=null,string? ShareNonce=null,bool Declined=false,int Self=0,string? ShareBy=null,ThreadSummary[]? History=null,string? Scope=null,long RatingRevision=0,Guid? RatedRequest=null,int LastSequence=0,int PeerReadThrough=0,MediaOffer? Media=null);
+    string? Error=null,string? ShareKey=null,string? ShareBox=null,string? ShareNonce=null,bool Declined=false,int Self=0,string? ShareBy=null,ThreadSummary[]? History=null,string? Scope=null,long RatingRevision=0,Guid? RatedRequest=null,int LastSequence=0,int PeerReadThrough=0,MediaOffer? Media=null,Job[]? OtherWaiting=null,PickupOffer[]? Pickups=null,string? RatingComment=null);

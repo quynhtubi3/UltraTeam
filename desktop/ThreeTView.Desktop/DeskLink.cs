@@ -12,7 +12,7 @@ internal sealed class DeskLink : IDisposable
     private ClientWebSocket? socket;
     private string proof="";
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
-    private const string Pin="A88042B414292E8A88AC6C222458F97E7E8867FDD405B654EFA6125DA51F76A0";
+    internal const string Pin="A88042B414292E8A88AC6C222458F97E7E8867FDD405B654EFA6125DA51F76A0";
     public string? Leaf {get;private set;}
     public void SetProof(string value)
     {
@@ -56,7 +56,7 @@ internal sealed class DeskLink : IDisposable
         }
         catch { Dispose(); throw; }
     }
-    private static ValueTask Write(ClientWebSocket ws,object data,CancellationToken token)=>
+    internal static ValueTask Write(ClientWebSocket ws,object data,CancellationToken token)=>
         ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(data,Json).AsMemory(),WebSocketMessageType.Text,true,token);
     public void Dispose(){socket?.Dispose();socket=null;}
 }

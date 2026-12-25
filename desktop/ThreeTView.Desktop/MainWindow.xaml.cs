@@ -85,6 +85,7 @@ public partial class MainWindow:Window {
     // Contract UI fixtures can exercise the real controls without enrolling.
     internal MainWindow(string root,bool initialize):this(root,initialize,false){}
     internal MainWindow(string root,bool initialize,bool receiveSupport){profileRoot=root;InitializeComponent();model=new(root,Dispatcher);DataContext=model;InitLanguages();
+        ConfigureCredentialFocus();
         model.CredentialsCopied+=ShowCopiedGlyph;
         DataObject.AddPastingHandler(RemoteIdBox,RemoteCredentialPasting);
         DataObject.AddPastingHandler(RemoteSecret,RemoteCredentialPasting);
@@ -144,8 +145,37 @@ public partial class MainWindow:Window {
     private void ClearRecentPartners(object sender,RoutedEventArgs e){model.ClearRememberedPartners();ReloadRecentPartners();}
     private void OpenPartners(object sender,RoutedEventArgs e){
         try{var dialog=new PartnersWindow(partners??=new PartnerStore(new LocalStore(profileRoot)),id=>{RemoteSecret.Clear();model.RemoteId=id;RemoteIdBox.Focus();}){Owner=this};dialog.ShowDialog();}
-        catch(System.IO.IOException){MessageBox.Show(this,UiLanguage.Text("Không đọc được lịch sử đối tác."),"3TViewer");}
-        catch(UnauthorizedAccessException){MessageBox.Show(this,UiLanguage.Text("Không có quyền đọc lịch sử đối tác."),"3TViewer");}
+        catch(System.IO.IOException){ViewerDialog.Show(this,UiLanguage.Text("Không đọc được lịch sử đối tác."),"3TViewer");}
+        catch(UnauthorizedAccessException){ViewerDialog.Show(this,UiLanguage.Text("Không có quyền đọc lịch sử đối tác."),"3TViewer");}
+    }
+    private void ConfigureCredentialFocus(){
+        TextBox[] fields=[LocalIdBox,LocalPinText,RemoteIdBox,RemoteSecret];
+        for(int index=0;index<fields.Length;index++){
+            var field=fields[index];
+            field.TabIndex=index;
+            field.GotKeyboardFocus+=(_,_)=>field.SelectAll();
+            field.PreviewMouseLeftButtonDown+=(_,e)=>{
+                field.Focus();field.SelectAll();e.Handled=true;
+            };
+            if(field.IsReadOnly){
+                field.TextChanged+=(_,_)=>{if(field.IsKeyboardFocused)field.SelectAll();};
+                continue;
+            }
+            field.AllowDrop=false;
+            InputMethod.SetIsInputMethodEnabled(field,false);
+            field.PreviewTextInput+=(_,e)=>e.Handled=!e.Text.All(char.IsAsciiDigit);
+        }
+        ContentRendered+=(_,_)=>{LocalIdBox.Focus();LocalIdBox.SelectAll();};
+        PreviewKeyDown+=(_,e)=>{
+            if(e.Key!=Key.Tab||Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Shift))return;
+            e.Handled=true;
+            RecentPartnerToggle.IsChecked=false;
+            int at=Array.FindIndex(fields,f=>f.IsKeyboardFocusWithin);
+            bool reverse=Keyboard.Modifiers==ModifierKeys.Shift;
+            if(at<0)at=reverse?0:-1;
+            var next=fields[(at+(reverse?-1:1)+fields.Length)%fields.Length];
+            next.Focus();next.SelectAll();
+        };
     }
     private void RemotePasswordChanged(object sender,RoutedEventArgs e){
         var box=(TextBox)sender;RemoteSecretPlaceholder.Visibility=box.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -159,10 +189,13 @@ public partial class MainWindow:Window {
     // A combined payload only fills fields; connecting requires a separate
     // Enter/click gesture, including labeled credentials and restored history.
     private void RemoteCredentialPasting(object sender,DataObjectPastingEventArgs e){
-        if(!e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText,true))return;
-        if(e.SourceDataObject.GetData(DataFormats.UnicodeText) is not string text)return;
-        if(!RemoteCredentialText.TryParse(text,out var credential,out var labeled))return;
+        if(e.SourceDataObject.GetData(DataFormats.UnicodeText,true) is not string text){e.CancelCommand();return;}
+        if(!RemoteCredentialText.TryParse(text,out var credential,out var labeled)){
+            if(!text.All(c=>char.IsAsciiDigit(c)||c==' '&&sender==RemoteIdBox))e.CancelCommand();
+            return;
+        }
         e.CancelCommand();
+        if(!credential.Id.All(char.IsAsciiDigit)||!credential.Password.All(char.IsAsciiDigit))return;
         model.RemoteId=credential.Id;
         RemoteSecret.Text=credential.Password;
         model.ApplyRemoteCredential(credential,labeled);

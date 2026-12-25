@@ -9,7 +9,8 @@ public sealed class DesktopPreferencesTests {
     [Theory]
     [InlineData(false,false,true)] [InlineData(true,false,false)] [InlineData(false,true,false)]
     public void IdleCollapseDoesNotInterruptInteractionOrDraft(bool interacting,bool draft,bool expected){
-        Assert.Equal(expected,new DockPreferences().ShouldCollapse(TimeSpan.FromSeconds(21),true,interacting,draft));
+        Assert.True(DockPreferences.Load(null).Pinned);
+        Assert.Equal(expected,new DockPreferences{Pinned=false}.ShouldCollapse(TimeSpan.FromSeconds(21),true,interacting,draft));
         Assert.False(new DockPreferences().ShouldCollapse(TimeSpan.FromSeconds(19),true,false,false));
         Assert.False(new DockPreferences{AutoCollapse=false}.ShouldCollapse(TimeSpan.FromHours(1),true,false,false));
     }

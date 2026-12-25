@@ -22,25 +22,21 @@ namespace ThreeTView.Desktop
             ForeColor=Kit.Ink;
             using var resource=System.Windows.Application.GetResourceStream(App.IconUri)!.Stream;
             Icon=new Icon(resource,48,48);
-            var header=new Panel{BackColor=Color.White};
-            header.SetBounds(0,0,412,85);
-            header.Paint+=(_,e)=>{using var pen=new Pen(Kit.Line);e.Graphics.DrawLine(pen,0,header.Height-1,header.Width,header.Height-1);};
-            var logo=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom};
-            logo.SetBounds(24,22,40,40);
-            var title=new Label{Text=Text,Font=Kit.Font(13,true),ForeColor=Kit.Ink};
-            title.SetBounds(78,14,314,31);
-            var subtitle=new Label{Text="Tài khoản nhân viên và quản trị viên",Font=Kit.Font(9.5f),ForeColor=Kit.Muted};
-            subtitle.SetBounds(79,47,312,24);
-            if(action=="Đăng nhập")
+            if(action=="Đăng nhập")Text=action;
+            else
             {
-                Text=title.Text=action;
-                header.Height=60;
-                title.SetBounds(22,14,350,32);
-                header.Controls.Add(title);
-                logo.Image?.Dispose();logo.Dispose();subtitle.Dispose();
+                var header=new Panel{BackColor=Color.White};
+                header.SetBounds(0,0,412,85);
+                header.Paint+=(_,e)=>{using var pen=new Pen(Kit.Line);e.Graphics.DrawLine(pen,0,header.Height-1,header.Width,header.Height-1);};
+                var logo=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom};
+                logo.SetBounds(24,22,40,40);
+                var title=new Label{Text=Text,Font=Kit.Font(13,true),ForeColor=Kit.Ink};
+                title.SetBounds(78,14,314,31);
+                var subtitle=new Label{Text="Tài khoản nhân viên và quản trị viên",Font=Kit.Font(9.5f),ForeColor=Kit.Muted};
+                subtitle.SetBounds(79,47,312,24);
+                header.Controls.AddRange([logo,title,subtitle]);
+                Controls.Add(header);
             }
-            else header.Controls.AddRange([logo,title,subtitle]);
-            Controls.Add(header);
             var cancel=new ViewerButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=false,TabIndex=3};
             cancel.SetBounds(144,height-62,98,38);
             Confirm=new ViewerButton{Text=action,Primary=true,Glyph=action=="Đăng nhập"?"\uE72A":"\uE72B",AutoSize=false};
@@ -63,21 +59,30 @@ namespace ThreeTView.Desktop
     {
         public SupportSession? Session { get; private set; }
 
-        public ViewerLoginForm() : base("Đăng nhập", 318)
+        public ViewerLoginForm() : base("Đăng nhập", 238)
         {
-            AddLabel("Tên đăng nhập",73,23).Font=Kit.Font(9.75f,true);
+            AddLabel("Tên đăng nhập",18,23).Font=Kit.Font(9.75f,true);
             var code=new TextBox{MaxLength=50,Name="Code",AccessibleName="Tên đăng nhập",TabIndex=0};
             var userField=Kit.Field(code,40,"\uE77B");
-            userField.SetBounds(24,97,364,40);
+            userField.SetBounds(24,42,364,40);
             userField.TabIndex=0;
-            AddLabel("Mật khẩu",148,23).Font=Kit.Font(9.75f,true);
+            AddLabel("Mật khẩu",94,23).Font=Kit.Font(9.75f,true);
             var password=new TextBox{Name="Password",AccessibleName="Mật khẩu",TabIndex=0,UseSystemPasswordChar=true};
             var secret=Kit.Field(password,40,"\uE72E");
-            secret.SetBounds(24,172,364,40);
+            secret.SetBounds(24,118,364,40);
             secret.TabIndex=1;
             Controls.AddRange([userField,secret]);
             Confirm.TabIndex = 2;
-            var hint = AddLabel("", 217, 38);
+            var hint = AddLabel("", 164, 40);
+            hint.Visible=false;
+            var cancel=(Button)CancelButton!;
+            hint.TextChanged+=(_,_)=>{
+                bool show=hint.Text.Length!=0;
+                int bottom=secret.Bottom+LogicalToDeviceUnits(18)+(show?hint.Height:0);
+                ClientSize=new Size(ClientSize.Width,bottom+Confirm.Height+LogicalToDeviceUnits(24));
+                Confirm.Top=cancel.Top=bottom;
+                hint.Visible=show;
+            };
             var lifetime = new CancellationTokenSource();
             hint.ForeColor = Kit.Muted;
             Shown += (_, __) => code.Focus();

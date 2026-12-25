@@ -6,12 +6,14 @@
 #pragma comment(lib,"mmdevapi.lib")
 
 namespace nova::net {
+inline DWORD audioOwnerPid=GetCurrentProcessId();
+inline std::atomic<int64_t> chatVoiceUntil{0};
 // The project still builds with the 19041 SDK. Use the process-loopback
 // activation ABI on systems that provide the virtual endpoint.
 class ReturnFreeAudio final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,IActivateAudioInterfaceCompletionHandler,Microsoft::WRL::FtmBase> {
     HANDLE ready=CreateEvent(nullptr,FALSE,FALSE,nullptr);
     ComPtr<IAudioClient> client;
-    struct ProcessParams {UINT32 activationType,pid,mode;} params{1,GetCurrentProcessId(),1};
+    struct ProcessParams {UINT32 activationType,pid,mode;} params{1,audioOwnerPid,1};
 public:
     ~ReturnFreeAudio(){if(ready)CloseHandle(ready);}
     HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation* operation) override{
@@ -40,6 +42,6 @@ struct VoiceReturnGate {
     void played(const int16_t* pcm,size_t count,int64_t now){
         for(size_t i=0;i<count;++i)if(std::abs(int(pcm[i]))>64){until=now+180000;break;}
     }
-    bool duck(int64_t now)const{return now<until.load();}
+    bool duck(int64_t now)const{return now<until.load()||now<chatVoiceUntil.load();}
 };
 }

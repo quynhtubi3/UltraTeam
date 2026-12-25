@@ -49,5 +49,25 @@ public sealed class InjectedInputFilter:IDisposable {
         }
         return CallNextHookEx(mouse,code,wParam,lParam);
     }
+    // Camera windows only need the source flag. Never consume, replay or store mouse events.
+    internal sealed class CameraPointer:IDisposable {
+        readonly HookProcedure callback;
+        readonly Action<bool,int,int> change;
+        nint handle;
+        bool remote;
+        public CameraPointer(Action<bool,int,int> change){
+            this.change=change;callback=Observe;
+            handle=SetWindowsHookExW(MouseHookId,callback,GetModuleHandleW(null),0);
+        }
+        nint Observe(int code,nint message,nint data){
+            if(code>=0){
+                var info=Marshal.PtrToStructure<MouseInfo>(data);
+                var next=RejectInjected((info.Flags&MouseInjected)!=0,info.Extra);
+                if(next||remote){remote=next;change(next,info.Cursor.X,info.Cursor.Y);}
+            }
+            return CallNextHookEx(handle,code,message,data);
+        }
+        public void Dispose(){if(handle!=0){UnhookWindowsHookEx(handle);handle=0;}}
+    }
     public void Dispose(){if(keyboard!=0){UnhookWindowsHookEx(keyboard);keyboard=0;}if(mouse!=0){UnhookWindowsHookEx(mouse);mouse=0;}}
 }

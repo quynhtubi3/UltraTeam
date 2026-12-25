@@ -8,9 +8,9 @@ namespace ThreeTView.SupportUI
 {
     internal static class Kit
     {
-        public static readonly Color Page=Color.FromArgb(245,246,248), Ink=Color.FromArgb(33,53,71),
-            Muted=Color.FromArgb(86,107,126), Line=Color.FromArgb(211,222,232), Blue=Color.FromArgb(8,121,191),
-            Tint=Color.FromArgb(235,246,252), Green=Color.FromArgb(15,124,84), Red=Color.FromArgb(185,53,56);
+        public static readonly Color Page=Color.FromArgb(244,247,251), Ink=Color.FromArgb(35,59,82),
+            Muted=Color.FromArgb(82,111,136), Line=Color.FromArgb(207,219,231), Blue=Color.FromArgb(8,121,191),
+            Tint=Color.FromArgb(234,246,255), Green=Color.FromArgb(15,124,84), Red=Color.FromArgb(185,53,56);
         public static Font Font(float size,bool bold=false)=>new Font(bold?"Segoe UI Semibold":"Segoe UI",size);
         public static void Round(Graphics g,Rectangle bounds,int r,Color fill,Color border)
         {
@@ -43,8 +43,26 @@ namespace ThreeTView.SupportUI
             g.FillPolygon(fill,points);g.DrawPolygon(edge,points);
             g.SmoothingMode=old;
         }
+        public static void CenterGlyph(Graphics g,string text,Font font,Rectangle rect,Color color)
+        {
+            using var path=new GraphicsPath();
+            using var family=font.FontFamily;
+            float em=font.Unit==GraphicsUnit.Pixel?font.Size:font.SizeInPoints*g.DpiY/72f;
+            path.AddString(text,family,(int)font.Style,em,PointF.Empty,StringFormat.GenericTypographic);
+            if(path.PointCount==0)return;
+            var bounds=path.GetBounds();
+            using var move=new Matrix();
+            move.Translate(rect.Left+(rect.Width-bounds.Width)/2f-bounds.Left,
+                           rect.Top+(rect.Height-bounds.Height)/2f-bounds.Top);
+            path.Transform(move);
+            using var brush=new SolidBrush(color);
+            var saved=g.Save();
+            try{g.SmoothingMode=SmoothingMode.AntiAlias;g.FillPath(brush,path);}
+            finally{g.Restore(saved);}
+        }
         public static void Draw(Graphics g,string text,Font font,Rectangle rect,Color color,bool center=false)
         {
+            if(center&&font.Name=="Segoe MDL2 Assets"){CenterGlyph(g,text,font,rect,color);return;}
             TextRenderer.DrawText(g,text,font,rect,color,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|
                 TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding|
                 (center?TextFormatFlags.HorizontalCenter:TextFormatFlags.Left));
@@ -53,16 +71,13 @@ namespace ThreeTView.SupportUI
         {
             var image=new Bitmap(size,size);
             using var g=Graphics.FromImage(image);
-            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var brush=new SolidBrush(color);
             using var font=new Font("Segoe MDL2 Assets",size*.85f,GraphicsUnit.Pixel);
-            using var align=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center};
-            g.DrawString(glyph,font,brush,new RectangleF(0,0,size,size),align);
+            CenterGlyph(g,glyph,font,new Rectangle(0,0,size,size),color);
             return image;
         }
         public static Label Glyph(string glyph,int size=40)
         {
-            return new Label{Font=new Font("Segoe MDL2 Assets",size*.37f),Text=glyph,
+            return new GlyphLabel{Font=new Font("Segoe MDL2 Assets",size*.37f),Text=glyph,
                 TextAlign=ContentAlignment.MiddleCenter,ForeColor=Blue,BackColor=Tint,Size=new Size(size,size),Margin=Padding.Empty};
         }
         public static Panel Field(TextBox box,int height=40,string glyph="")
@@ -84,6 +99,18 @@ namespace ThreeTView.SupportUI
             box.LostFocus+=(_,__)=>panel.Invalidate();
             panel.Click+=(_,__)=>box.Focus();
             return panel;
+        }
+    }
+
+    internal sealed class GlyphLabel:Label
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if(string.IsNullOrEmpty(Text))return;
+            var area=ClientRectangle;
+            if(TextAlign==ContentAlignment.MiddleLeft)
+                area.Width=Math.Min(area.Width,LogicalToDeviceUnits(22));
+            Kit.CenterGlyph(e.Graphics,Text,Font,area,ForeColor);
         }
     }
 
@@ -126,7 +153,7 @@ namespace ThreeTView.SupportUI
             var g=e.Graphics;g.Clear(Parent?.BackColor??Kit.Page);
             int s=DeviceDpi;
             Color accent=Danger?Kit.Red:Kit.Blue;
-            var bg=!Enabled?Color.FromArgb(226,233,241):Primary?(hover||pressed?ControlPaint.Dark(accent,.12f):accent):hover?Kit.Tint:Color.White;
+            var bg=!Enabled?Color.FromArgb(226,233,241):Primary?(hover||pressed?ControlPaint.Dark(accent,.12f):accent):hover?Kit.Tint:Color.FromArgb(239,246,252);
             var fg=!Enabled?Kit.Muted:Primary?Color.White:accent;
             if(Star){
                 fg=ForeColor;bg=hover?Color.FromArgb(255,245,214):Parent?.BackColor??Color.White;
@@ -135,9 +162,12 @@ namespace ThreeTView.SupportUI
             var rect=ClientRectangle;
             if(Glyph.Length!=0){
                 int gap=22*s/96;
-                int x=Math.Max(0,(Width-TextRenderer.MeasureText(Text,Font).Width-gap)/2);
+                var labelWidth=TextRenderer.MeasureText(g,Text,Font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
+                int x=Math.Max(0,(Width-labelWidth-gap)/2);
                 using var font=new Font("Segoe MDL2 Assets",10.5f);
-                Kit.Draw(g,Glyph,font,new Rectangle(x,0,gap,Height),fg,true);rect.X+=gap;rect.Width-=gap;
+                int iconWidth=Math.Min(gap,LogicalToDeviceUnits(16));
+                Kit.Draw(g,Glyph,font,new Rectangle(x,0,iconWidth,Height),fg,true);
+                rect.X=x+gap;rect.Width=Math.Max(1,Math.Min(labelWidth,Width-rect.X));
             }
             if(Star)
             {

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(ChatDevices LANGUAGES CXX)
+add_library(ChatDevices SHARED devices.cpp)
+set_target_properties(ChatDevices PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_compile_features(ChatDevices PRIVATE cxx_std_20)
+target_compile_definitions(ChatDevices PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_include_directories(ChatDevices PRIVATE ../../.tools/deps/libdatachannel/deps/json/single_include)
+target_link_libraries(ChatDevices PRIVATE mfplat mf mfuuid wmcodecdspuuid ole32 oleaut32 user32 uuid winmm windowscodecs mfreadwrite)

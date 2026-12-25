@@ -1,5 +1,6 @@
 #include "transport.h"
 #include "desktop_pipe.h"
+#include "audio_return.h"
 #include "input.h"
 #include "cursor_sync.h"
 #include "failure_code.h"
@@ -136,7 +137,7 @@ int wmain(int argc,wchar_t** argv) {
             // A background tab can hide its surface; the owning application must remain visible.
             HWND ownerWindow=GetAncestor(parentWindow,GA_ROOT);DWORD windowPid=0,rootPid=0;GetWindowThreadProcessId(parentWindow,&windowPid);GetWindowThreadProcessId(ownerWindow,&rootPid);
             if(windowPid!=ownerPid || rootPid!=ownerPid || !IsWindowVisible(ownerWindow))throw std::runtime_error("Visible desktop owner required");
-            bridge=std::make_unique<nova::net::DesktopPipe>(pipeName,ownerPid,stopped);config=bridge->initialize();
+            bridge=std::make_unique<nova::net::DesktopPipe>(pipeName,ownerPid,stopped);config=bridge->initialize();nova::net::audioOwnerPid=ownerPid;
             nova::net::desktopEvent=[&](nova::net::Json event){bridge->publish(std::move(event));};
         }else{if(configPath.empty())throw std::invalid_argument("Device configuration required");std::ifstream input(configPath);input>>config;}
         if(config.at("role")!="host" && config.at("role")!="viewer")throw std::runtime_error("Invalid device role");

@@ -43,10 +43,10 @@ internal class DeskForm : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var icon=Kit.Glyph(glyph,48);
-        icon.Margin=new Padding(0,4,12,0);
+        icon.Margin=new Padding(0,0,12,0);icon.Anchor=AnchorStyles.Left;
         title.Font=Kit.Font(13,true);title.ForeColor=Kit.Ink;title.Margin=Padding.Empty;
         subtitle.Margin=new Padding(1,4,0,0);subtitle.Font=Kit.Font(9.5f);
-        var labels=LayoutRows(title,subtitle);labels.AutoSize=true;
+        var labels=LayoutRows(title,subtitle);labels.AutoSize=true;labels.Dock=DockStyle.None;labels.Anchor=AnchorStyles.Left|AnchorStyles.Right;
         row.Controls.Add(icon,0,0);row.Controls.Add(labels,1,0);
         if(extra!=null){extra.Anchor=AnchorStyles.Right;row.Controls.Add(extra,2,0);}
         return row;
@@ -68,10 +68,10 @@ internal class DeskForm : Form
             GridColor=Color.FromArgb(229,236,243),CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal,
             EnableHeadersVisualStyles=false,ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None,ColumnHeadersHeight=40,ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing};
         grid.RowTemplate.MinimumHeight=54;
-        grid.ColumnHeadersDefaultCellStyle.BackColor=Kit.Tint;
+        grid.ColumnHeadersDefaultCellStyle.BackColor=Kit.Page;
         grid.ColumnHeadersDefaultCellStyle.ForeColor=Kit.Ink;
         grid.ColumnHeadersDefaultCellStyle.Font=Kit.Font(9.5f,true);
-        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=Kit.Tint;
+        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=Kit.Page;
         grid.ColumnHeadersDefaultCellStyle.SelectionForeColor=Kit.Ink;
         grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(242,249,254);
         grid.DefaultCellStyle.SelectionForeColor=Kit.Ink;
@@ -109,6 +109,21 @@ internal sealed class DeskGrid:DataGridView
     private readonly Font clock=new("Consolas",11,FontStyle.Bold);
     internal string EmptyText="Chưa có dữ liệu";
     public DeskGrid(){DoubleBuffered=true;}
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);FitRows();
+    }
+    protected override void OnDpiChangedAfterParent(EventArgs e){
+        base.OnDpiChangedAfterParent(e);FitRows();
+    }
+    void FitRows(){
+        int h=LogicalToDeviceUnits(54);
+        ColumnHeadersHeight=LogicalToDeviceUnits(40);
+        RowTemplate.MinimumHeight=h;RowTemplate.Height=h;
+        foreach(DataGridViewRow row in Rows){
+            row.MinimumHeight=h;
+            if(AutoSizeRowsMode==DataGridViewAutoSizeRowsMode.None)row.Height=h;
+        }
+    }
     protected override void Dispose(bool disposing)
     {
         if(disposing){strong.Dispose();small.Dispose();clock.Dispose();}
@@ -147,7 +162,7 @@ internal sealed class DeskGrid:DataGridView
         if(!action && agent==null && !rating && !kind)return;
         if(agent!=null && !action && col==3)return;
         var g=e.Graphics;
-        int D(int n)=>n*DeviceDpi/96;
+        int D(int n)=>LogicalToDeviceUnits(n);
         var box=e.CellBounds;
         var rect=Rectangle.Inflate(box,-D(9),0);
         int y=box.Y+box.Height/2;
@@ -167,7 +182,7 @@ internal sealed class DeskGrid:DataGridView
         }
         else if(agent!=null && col==0)
         {
-            var circle=new Rectangle(rect.Left,y-D(16),D(32),D(32));
+            var circle=new Rectangle(rect.Left,box.Y+(box.Height-D(32))/2,D(32),D(32));
             Kit.Round(g,circle,D(16),Kit.Tint,Kit.Tint);
             string[] parts=text.Split(" · ",2);
             DeskControls.Face(g,circle,agent.Avatar,parts[0],strong);
@@ -195,12 +210,12 @@ internal sealed class DeskGrid:DataGridView
             var fill=ready?Color.FromArgb(227,247,238):Color.FromArgb(255,244,223);
             var ink=ready?Kit.Green:Color.FromArgb(147,89,6);
             int w=Math.Min(rect.Width,TextRenderer.MeasureText(text,small).Width+D(32));
-            var pill=new Rectangle(rect.Left,y-D(14),w,D(28));
+            var pill=new Rectangle(rect.Left,box.Y+(box.Height-D(28))/2,w,D(28));
             Kit.Round(g,pill,D(14),fill,fill);
             using var dot=new SolidBrush(ink);
             var smoothing=g.SmoothingMode;
             g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.FillEllipse(dot,pill.X+D(10),y-D(3),D(6),D(6));
+            g.FillEllipse(dot,pill.X+D(10),pill.Y+(pill.Height-D(6))/2f,D(6),D(6));
             g.SmoothingMode=smoothing;
             Kit.Draw(g,text,small,new Rectangle(pill.X+D(22),pill.Y,w-D(23),pill.Height),ink);
         }
@@ -208,7 +223,7 @@ internal sealed class DeskGrid:DataGridView
         {
             bool decline=Columns[col].Name=="decline";
             bool primary=!decline && (agent==null||col==5);
-            var area=new Rectangle(box.Left+D(5),y-D(16),box.Width-D(10),D(32));
+            var area=new Rectangle(box.Left+D(5),box.Y+(box.Height-D(32))/2,box.Width-2*D(5),D(32));
             var fill=decline?Color.FromArgb(255,241,241):primary?Kit.Blue:Kit.Tint;
             bool hover=box.Contains(PointToClient(MousePosition));
             Kit.Round(g,area,D(7),hover?(decline?Color.FromArgb(255,224,224):primary?ControlPaint.Dark(fill,.12f):Color.FromArgb(213,238,253)):fill,fill);
@@ -225,18 +240,18 @@ internal sealed class ReviewForm : DeskForm
     public ReviewForm(Agent agent,Review[] reviews)
     {
         Text="Đánh giá • "+agent.Name;
-        ClientSize=new Size(850,560);
-        MinimumSize=new Size(780,490);
+        ClientSize=new Size(850,497);
+        MinimumSize=new Size(780,410);
         var grid=Table();grid.Tag="fill";
         grid.Columns.Add("date","Ngày đánh giá");grid.Columns[0].FillWeight=24;
         grid.Columns.Add("stars","Số sao");grid.Columns[1].FillWeight=20;
         grid.Columns.Add("content","Bình luận");grid.Columns[2].FillWeight=75;
         grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
-        grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCells;
+        grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;
         var keyword=new TextBox{Width=210,PlaceholderText="Tìm trong bình luận",AccessibleName="Tìm trong bình luận"};
-        var stars=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=130};
+        var stars=new DeskCombo{DropDownStyle=ComboBoxStyle.DropDownList,Width=130};
         stars.Items.AddRange(["Tất cả số sao","1 sao","2 sao","3 sao","4 sao","5 sao"]);
-        var sort=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
+        var sort=new DeskCombo{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
         sort.Items.AddRange(["Mới nhất","Cũ nhất","Điểm cao nhất","Điểm thấp nhất"]);
         var from=new DeskDate("Từ ngày");
         var to=new DeskDate("Đến ngày");
@@ -317,7 +332,7 @@ internal sealed class DeclineForm : DeskForm
 internal sealed class RatingForm : DeskForm
 {
     public int Stars {get;private set;}
-    private readonly TextBox comment=new(){Multiline=true,MaxLength=1000,PlaceholderText="Chia sẻ trải nghiệm của bạn…",ScrollBars=ScrollBars.Vertical};
+    private readonly TextBox comment=new(){Multiline=true,MaxLength=1000,PlaceholderText="Nhận xét (nếu có).",ScrollBars=ScrollBars.Vertical};
     public string Comment=>comment.Text;
     public RatingForm(string name,Func<int,string,Task<string?>> save)
     {
@@ -363,7 +378,7 @@ internal sealed class RatingForm : DeskForm
             if(error==null){DialogResult=DialogResult.OK;return;}
             submit.Text="Gửi lại";
             submit.Enabled=skip.Enabled=comment.Enabled=row.Enabled=true;
-            MessageBox.Show(this,error,"Chưa lưu được đánh giá",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            SupportDialog.Show(this,error,"Chưa lưu được đánh giá",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         };
         var actions=Bar(submit,skip);actions.FlowDirection=FlowDirection.RightToLeft;
         Controls.Add(LayoutRows(Header("\uE734",Caption("Đánh giá phiên hỗ trợ"),Caption("Hỗ trợ viên: "+name)),

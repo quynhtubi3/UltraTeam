@@ -188,6 +188,9 @@ struct Peer {
     std::string localGrant,remoteGrant;
     int64_t listeningUntil=0,nextListen=0;
     bool talking=false,toolsReady=false;
+    std::shared_ptr<rtc::DataChannel> roomMedia;
+    std::shared_ptr<Queue<std::string,24>> roomInbox=std::make_shared<Queue<std::string,24>>();
+    int64_t systemUntil=0,remoteSystemUntil=0,nextSystem=0;
     CameraCapture camera;
     std::shared_ptr<rtc::DataChannel> cameraChannel;
     std::shared_ptr<Queue<std::string,2>> cameraIn=std::make_shared<Queue<std::string,2>>();
@@ -241,22 +244,29 @@ struct Peer {
         auto emit=[&](const std::string& signal){publishDesktop({{"type","session-tool"},{"signal",signal},{"chatEpoch",epoch}});};
         if(!ready || !epoch || !tools->isOpen()){
             if(toolsReady)emit("closed");
+            systemUntil=remoteSystemUntil=0;ui.mediaPackets.clear();roomInbox->clear();
             toolsReady=false;localGrant.clear();remoteGrant.clear();listeningUntil=0;incomingTools->clear();
         }else{
             if(!toolsReady && now>=nextHello){tools->send(std::string("hello"));nextHello=now+1000000;}
             if(auto command=ui.sessionTools.pop();command && command->at("chatEpoch")==epoch){
                 auto signal=command->at("signal").get<std::string>();
+                if(signal=="sys:duck"){chatVoiceUntil=now+240000;signal.clear();}
+                if(signal=="sys:start"||signal=="sys:stop"){
+                    if(host)systemUntil=signal=="sys:start"?now+1400000:0;
+                    signal.clear();
+                }
                 if(signal=="cam:off")resetCamera();
                 if(signal.size()==39&&signal.starts_with("cam:on:")){camLocal=signal.substr(7);camDeadline=now+3000000;}
                 if(signal=="off"){localGrant.clear();remoteGrant.clear();}
                 if(signal.size()==35 && signal.substr(0,3)=="on:")localGrant=signal.substr(3);
                 if(signal.starts_with("cam:keep:")){
                     if(!camLocal.empty()&&signal.substr(9)==camLocal)camDeadline=now+3000000;
-                }else tools->send(signal);
+                }else if(!signal.empty())tools->send(signal);
             }
             if(auto msg=incomingTools->pop()){
                 if(*msg=="hello")tools->send(std::string("ready"));
                 else if(*msg=="ready" && !toolsReady){toolsReady=true;emit("ready");}
+                else if(*msg=="sys:live"&&!host)remoteSystemUntil=now+1400000;
                 else if(*msg=="cam:watch"&&host)watchUntil=now+650000;
                 else if(*msg=="cam:pause"&&host)watchUntil=0;
                 else if(*msg=="cam:off"){resetCamera();emit(*msg);}
@@ -274,8 +284,26 @@ struct Peer {
         }
         try{updateCamera(ready,now,until,epoch);}
         catch(...){resetCamera();emit("cam:error");}
-        bool enabled=ready && !localGrant.empty() && localGrant==remoteGrant && (host?now<listeningUntil:selected);
-        audio->tick(now,until,enabled);
+        const bool routed=epoch&&ui.audioRoute.load()==static_cast<uint64_t>(epoch);
+        if(!routed){systemUntil=remoteSystemUntil=0;}
+        bool enabled=routed && ready && !localGrant.empty() && localGrant==remoteGrant && (host?now<listeningUntil:selected);
+        if(ready&&epoch&&toolsReady&&roomMedia&&roomMedia->isOpen()){
+            if(host&&systemUntil>now&&now>=nextSystem){
+                nextSystem=now+400000;tools->send(std::string("sys:live"));
+            }
+            for(int i=0;i<8;i++){
+                auto packet=ui.mediaPackets.pop();if(!packet)break;
+                if(packet->at("chatEpoch")!=epoch||roomMedia->bufferedAmount()>28000)continue;
+                const auto& text=packet->at("packet").get_ref<const std::string&>();
+                if(text.starts_with("2:")||host||(routed&&ui.cameraSelected.load()))roomMedia->send(text);
+            }
+            for(int i=0;i<8;i++){
+                auto packet=roomInbox->pop();if(!packet)break;
+                if(!host&&packet->starts_with("1:")&&(!routed||!ui.cameraSelected.load()||!selected))continue;
+                publishDesktop({{"type","camera-frame"},{"chatEpoch",epoch},{"packet",*packet}});
+            }
+        }
+        audio->tick(now,until,enabled||(routed&&ready&&toolsReady&&(host?now<systemUntil:selected&&now<remoteSystemUntil)));
         micSend->tick(now,until,enabled);
         micReceive->tick(now,until,enabled);
         if(talking!=enabled){talking=enabled;emit(enabled?"live":"quiet");}
@@ -375,6 +403,12 @@ struct Peer {
                     tools=pc->createDataChannel("3tviewer.session-tools.v1",aux);
                     rtc::DataChannelInit cam;cam.negotiated=true;cam.id=uint16_t{18};
                     cam.reliability.unordered=true;cam.reliability.maxRetransmits=0;
+                    auto media=cam;media.id=uint16_t{20};
+                    roomMedia=pc->createDataChannel("3tviewer.room-media.v1",media);
+                    roomMedia->onMessage(nullptr,[q=roomInbox](rtc::string text){
+                        if(text.size()<=14000&&text.size()>4&&text.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+/=:")==std::string::npos)
+                            q->push(std::move(text));
+                    });
                     cameraChannel=pc->createDataChannel("3tviewer.camera.v1",cam);
                     cameraChannel->onMessage([q=cameraIn](rtc::message_variant message){
                         if(auto data=std::get_if<rtc::binary>(&message);data&&data->size()>34&&data->size()<=10032)

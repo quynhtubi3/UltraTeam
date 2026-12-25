@@ -57,7 +57,7 @@ public sealed partial class SessionTools
             if(!Available||cameraDeadline!=0&&Environment.TickCount64>=cameraDeadline){
                 bool expired=cameraToken!=null&&cameraWindow==null;
                 StopCamera(true);
-                if(expired)MessageBox.Show("Lời mời camera đã hết hạn. Kiểm tra phiên bản 3TViewer ở cả hai máy.","3TViewer");
+                if(expired)ViewerDialog.Show("Lời mời camera đã hết hạn. Kiểm tra phiên bản 3TViewer ở cả hai máy.","3TViewer");
                 return;
             }
             if(cameraWindow==null)return;
@@ -79,15 +79,15 @@ public sealed partial class SessionTools
             }
         }catch(Exception e) when(e is not OutOfMemoryException){}
         StopCamera(true);
-        MessageBox.Show("Không thể ẩn cửa sổ camera khỏi màn hình đang chia sẻ. Camera chưa được bật.","3TViewer");
+        ViewerDialog.Show("Không thể ẩn cửa sổ camera khỏi màn hình đang chia sẻ. Camera chưa được bật.","3TViewer");
     }
     void CameraSignal(string msg,ChatViewModel chat){
         if(msg=="cam:off"||msg=="cam:error"){
             StopCamera();
-            if(msg=="cam:error")MessageBox.Show("Không mở được camera. Kiểm tra thiết bị, quyền camera và ứng dụng đang sử dụng camera.","3TViewer");
+            if(msg=="cam:error")ViewerDialog.Show("Không mở được camera. Kiểm tra thiết bị, quyền camera và ứng dụng đang sử dụng camera.","3TViewer");
         }else if(msg=="cam:live"&&cameraWindow!=null){
             cameraDeadline=Environment.TickCount64+12000;
-            if(!cameraWindow.IsVisible)cameraWindow.Show();CameraLive=true;CameraState();
+            CameraLive=true;CameraState();
         }else if(msg=="cam:quiet"&&cameraWindow!=null){
             cameraDeadline=0;cameraWindow.Pause();CameraLive=false;CameraState();
         }else if(msg.StartsWith("cam:on:",StringComparison.Ordinal)){
@@ -96,7 +96,7 @@ public sealed partial class SessionTools
             if(cameraToken!=null||cameraInvite!=null){StopCamera(true);return;}
             if(Target!=null)peerTitle=Target.RemoteName;
             var generation=epoch;var current=engine;
-            cameraInvite=new ChatInvitation(chat,"Bật camera hai chiều với "+peerTitle+"? Mỗi bên sẽ nhìn thấy người bên kia.",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{
+            cameraInvite=new ChatInvitation(chat,"Bật camera?",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{
                 if(epoch!=generation||engine!=current)return;
                 if(!yes){StopCamera(true);return;}
                 cameraInvite=null;cameraToken=msg[8..];CameraState();StartCamera(cameraToken);

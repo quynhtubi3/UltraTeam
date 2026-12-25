@@ -15,7 +15,7 @@ public partial class SettingsWindow:Window {
     private void LightTheme(object sender,RoutedEventArgs e){App.Theme(true);UpdateTheme();}
     private async void RestoreDefault(object sender,RoutedEventArgs e){try{
         var profile=ServiceProfile.BundledDefault(AppContext.BaseDirectory);
-        if(MessageBox.Show(this,string.Format(UiLanguage.Text("Dùng máy chủ {0} từ bộ cài và thay cấu hình kết nối hiện tại? ID được giữ nguyên. Ứng dụng sẽ xác thực lại, không cài chứng chỉ hoặc đổi firewall."),profile.Url),UiLanguage.Text("3TViewer — Xác nhận máy chủ"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(ViewerDialog.Show(this,string.Format(UiLanguage.Text("Dùng máy chủ {0} từ bộ cài và thay cấu hình kết nối hiện tại? ID được giữ nguyên. Ứng dụng sẽ xác thực lại, không cài chứng chỉ hoặc đổi firewall."),profile.Url),UiLanguage.Text("3TViewer — Xác nhận máy chủ"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         await model.SaveProfileAsync(profile);Close();model.Resume.Execute(null);
     }catch(Exception){Error.Text=UiLanguage.Text("Không dùng được cấu hình mặc định. Hãy nhận bộ cài có cấu hình TLS công cộng hợp lệ từ đơn vị vận hành.");}}
     private async void Save(object sender,RoutedEventArgs e){try{

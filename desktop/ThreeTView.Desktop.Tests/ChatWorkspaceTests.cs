@@ -21,7 +21,7 @@ public sealed class ChatWorkspaceTests {
             // Room membership updates share the channel with user messages.
             chat.SendRoomCopy=(text,sender,_)=>{if(sender=="")sent.Add(name+text);return Task.CompletedTask;};
             chat.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=1}));
-            workspace.Upsert(name,name,chat,incoming:name=="C");
+            workspace.Upsert(name,name,chat,incoming:name!="C");
         }
         workspace.Selected=workspace.All;
         await workspace.SendAllAsync();Assert.Empty(sent);
@@ -43,7 +43,7 @@ public sealed class ChatWorkspaceTests {
             };
             recipient.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=1}));
         }
-        using var workspace=new ChatWorkspaceViewModel();workspace.Upsert("a","A",a);workspace.Upsert("b","B",b);
+        using var workspace=new ChatWorkspaceViewModel();workspace.Upsert("a","A",a,incoming:true);workspace.Upsert("b","B",b,incoming:true);
         Assert.Single(workspace.Recipients,item=>item.IsAll);workspace.Selected=workspace.All;
         workspace.Draft="Xin chào cả hai";await workspace.SendAllAsync();
         var batch=Assert.Single(workspace.Broadcasts);Assert.Equal(2,batch.Deliveries.Count);Assert.All(batch.Deliveries,item=>Assert.Contains("chờ",item.Attempt.Status));
@@ -56,7 +56,7 @@ public sealed class ChatWorkspaceTests {
         var a=new ChatViewModel(_=>gate.Task);var b=new ChatViewModel(_=>{++bCalls;return Task.CompletedTask;});a.SetReady(true);b.SetReady(true);
         a.SendRoomCopy=(_,_,_)=>gate.Task;b.SendRoomCopy=(_,sender,_)=>{if(sender=="")++bCalls;return Task.CompletedTask;};
         foreach(var item in new[]{a,b})item.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=1}));
-        using var workspace=new ChatWorkspaceViewModel();workspace.Upsert("a","A",a);workspace.Upsert("b","B",b);workspace.Selected=workspace.All;workspace.Draft="Không chuyển sang phiên mới";
+        using var workspace=new ChatWorkspaceViewModel();workspace.Upsert("a","A",a,incoming:true);workspace.Upsert("b","B",b,incoming:true);workspace.Selected=workspace.All;workspace.Draft="Không chuyển sang phiên mới";
         var sending=workspace.SendAllAsync();var sent=Assert.Single(workspace.Broadcasts);b.SetReady(false);b.SetReady(true);gate.SetResult();await sending;
         Assert.Equal(0,bCalls);Assert.Contains("Chưa gửi",sent.Deliveries[1].Attempt.Status);
     }
@@ -75,7 +75,7 @@ public sealed class ChatWorkspaceTests {
             return chat;
         }
         using var w=new ChatWorkspaceViewModel();var b=Peer();var c=Peer();
-        w.Upsert("b","B",b);w.Upsert("c","C",c);w.Selected=w.All;
+        w.Upsert("b","B",b,incoming:true);w.Upsert("c","C",c,incoming:true);w.Selected=w.All;
         for(int i=0;i<11;i++)b.ObserveMessage(JsonSerializer.SerializeToElement(new{local=false,roomSender="",text="test",chatEpoch=1}));
         Assert.Equal("9+",w.BadgeLabel);Assert.Equal("9+",b.BadgeLabel);Assert.Equal(0,c.BadgeCount);
         Assert.Equal(11,b.PreviewMessages.Count);Assert.Empty(b.Messages);Assert.Equal(11,w.All.Unread);
@@ -99,9 +99,9 @@ public sealed class ChatWorkspaceTests {
             return chat;
         }
         using var w=new ChatWorkspaceViewModel();
-        var b=Link("B");w.Upsert("B","B",b);Assert.False(w.HasGroup);Assert.False(b.InGroup);
-        var c=Link("C");w.Upsert("C","C",c);Assert.True(w.HasGroup);Assert.True(b.InGroup);Assert.True(c.InGroup);
-        var a=Link("A");w.Upsert("A","A",a,incoming:true);
+        var b=Link("B");w.Upsert("B","B",b,incoming:true);Assert.False(w.HasGroup);Assert.False(b.InGroup);
+        var c=Link("C");w.Upsert("C","C",c,incoming:true);Assert.True(w.HasGroup);Assert.True(b.InGroup);Assert.True(c.InGroup);
+        var a=Link("A");w.Upsert("A","A",a,incoming:false);
         a.ObserveMessage(JsonSerializer.SerializeToElement(new{local=false,roomSender=" /members/ ",text=JsonSerializer.Serialize(new[]{"D"}),chatEpoch=1}));
         var rooms=w.Recipients.Where(r=>r.IsAll).ToArray();Assert.Equal(2,rooms.Length);
         var file=Path.GetTempFileName();
@@ -124,7 +124,7 @@ public sealed class ChatWorkspaceTests {
             var chat=new ChatViewModel(_=>Task.CompletedTask);
             if(group)chat.SendRoomCopy=(_,_,_)=>Task.CompletedTask;
             chat.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=group,chatEpoch=1}));
-            workspace.Upsert(name,name,chat,new ActionCommand(()=>{stopped.Add(name);workspace.Remove(name);}));
+            workspace.Upsert(name,name,chat,new ActionCommand(()=>{stopped.Add(name);workspace.Remove(name);}),incoming:true);
         }
         Add("A",true);Add("B",true);Add("C",false);
         workspace.Select("B");
@@ -160,7 +160,7 @@ public sealed class ChatWorkspaceTests {
             member.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=1}));
             member.Files=new(_=>Task.CompletedTask,(_,_,_)=>Task.CompletedTask,_=>Task.CompletedTask,_=>Task.CompletedTask);
             member.Files.Apply(JsonSerializer.SerializeToElement(new{type="file-state",ready=true,multiOffer=true}));
-            if(group)workspace.Upsert(member,"Peer",member);
+            if(group)workspace.Upsert(member,"Peer",member,incoming:true);
         }
         if(group)workspace.Selected=workspace.All;
         var history=group?workspace.RoomConversation:chat.History;
@@ -223,7 +223,7 @@ public sealed class ChatWorkspaceTests {
         foreach(var member in new[]{chat,new ChatViewModel(_=>Task.CompletedTask)}){
             member.SendRoomCopy=(_,_,_)=>Task.CompletedTask;
             member.ObserveChannel(JsonSerializer.SerializeToElement(new{ready=true,viewerRoom=true,chatEpoch=3}));
-            workspace.Upsert(member,"Máy",member);
+            workspace.Upsert(member,"Máy",member,incoming:true);
         }
         workspace.Selected=workspace.All;workspace.Draft="nhóm";await workspace.SendAllAsync();
         chat.PauseChannel();Assert.Single(workspace.Broadcasts);Assert.False(chat.GroupReady);
