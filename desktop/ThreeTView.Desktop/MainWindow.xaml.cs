@@ -116,7 +116,7 @@ public partial class MainWindow:Window {
         // Host chat is independent of every outgoing viewer tab and its dock.
         model.OpenChat=()=>{UpdateChats();chats.Select(model);sharing?.ExpandChat();};
         model.CloseChat=()=>{}; // Peer reset archives its chat; never close other peers' panels.
-        model.OpenSettings=()=>{var window=new SettingsWindow(model){Owner=this};window.ShowDialog();};
+        model.OpenSettings=()=>{var window=new SettingsWindow(model){Owner=this,Width=ActualWidth,Height=ActualHeight,SizeToContent=SizeToContent.Manual};window.ShowDialog();};
         if(initialize)Loaded+=async (_,_)=>await model.InitializeAsync(receiveSupport);Closing+=ClosingAsync;
         Closed+=(_,_)=>{
             model.CredentialsCopied-=ShowCopiedGlyph;
@@ -155,7 +155,11 @@ public partial class MainWindow:Window {
             field.TabIndex=index;
             field.GotKeyboardFocus+=(_,_)=>field.SelectAll();
             field.PreviewMouseLeftButtonDown+=(_,e)=>{
-                field.Focus();field.SelectAll();e.Handled=true;
+                if(field.IsKeyboardFocused&&field.SelectionLength==field.Text.Length&&field.Text.Length>0){
+                    int pos=field.GetCharacterIndexFromPoint(e.GetPosition(field),true);
+                    field.Select(pos<0?field.Text.Length:pos,0);
+                }else{field.Focus();field.SelectAll();}
+                e.Handled=true;
             };
             if(field.IsReadOnly){
                 field.TextChanged+=(_,_)=>{if(field.IsKeyboardFocused)field.SelectAll();};
@@ -199,6 +203,7 @@ public partial class MainWindow:Window {
         model.RemoteId=credential.Id;
         RemoteSecret.Text=credential.Password;
         model.ApplyRemoteCredential(credential,labeled);
+        RemoteSecret.Focus();RemoteSecret.Select(RemoteSecret.Text.Length,0);
     }
     private void ClosingAsync(object? sender,CancelEventArgs e){if(allowClose)return;e.Cancel=true;if(closing)return;closing=true;sharing?.CloseFromEngine();sharing=null;Dispatcher.BeginInvoke(new Action(async()=>{try{await model.DisposeAsync();}finally{chats.Dispose();allowClose=true;Close();}}));}
 }

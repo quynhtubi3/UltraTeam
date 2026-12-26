@@ -10,10 +10,13 @@ public sealed class ChatRecipient:Observable {
     public object? InlineStatus {get;internal set;}
     public ChatViewModel Chat {get;}
     private string name;
-    public string Name {get=>!IsAll&&Chat.PeerComputerName.Length>0?Chat.PeerComputerName:name;set=>Set(ref name,value);}
+    internal Action<int>? RequestDisconnect {get;set;}
+    internal string[] SupportNames {get;set;}=[];
+    public string Name {get=>SupportNames.Length>0?"Nhóm hỗ trợ · "+(SupportNames.Length+1):!IsAll&&Chat.PeerComputerName.Length>0?Chat.PeerComputerName:name;set=>Set(ref name,value);}
+    public bool GroupHeader=>IsAll||SupportNames.Length>0;
     public bool IsAll {get;}
     internal bool Incoming {get;set;}
-    internal readonly bool[] Sharing=new bool[3];
+    internal bool[] Sharing=>Chat.MediaIntent;
     internal ObservableCollection<BroadcastMessage> Timeline {get;}=[];
     internal ObservableCollection<object> Conversation {get;}=[];
     internal string RoomDraft {get;set;}="";
@@ -29,6 +32,10 @@ public sealed class ChatRecipient:Observable {
     public ICommand? Stop {get;}
     public string StopLabel {get;}
     public ChatRecipient(object key,string name,ChatViewModel chat,ICommand? stop=null,string stopLabel="Ngắt phiên",bool all=false){Key=key;this.name=name;Chat=chat;Stop=stop;StopLabel=stopLabel;IsAll=all;}
+    internal void SetSupportNames(string[] names){
+        if(SupportNames.SequenceEqual(names))return;
+        SupportNames=names;MemberNames=Name+"  |  "+string.Join("  |  ",names.Prepend("Bạn"));Changed(nameof(GroupHeader));Changed(nameof(Name));Changed(nameof(SupportNames));
+    }
     internal void Refresh(){Chat.RemoteName=Name;Changed(nameof(Name));Changed(nameof(State));Changed(nameof(Unread));Changed(nameof(Badge));}
 }
 public sealed class BroadcastDelivery(string name,ChatSendAttempt attempt) {
@@ -114,6 +121,13 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
         chat.RemoteName=name;
         var item=new ChatRecipient(key,name,chat,stop,stopLabel){Incoming=incoming};
         PropertyChangedEventHandler changed=(_,_)=>{item.Refresh();Refresh();};
+        if(incoming)chat.DisconnectPeer=(slot,name)=>{
+            if(RoomFor(item)!=all||!Participants(all).Contains(item))return;
+            var target=Participants(all).Where(p=>p!=item).ElementAtOrDefault(slot);
+            if(target==null)return;
+            var expected=target.Chat.PeerComputerName.Length>0?target.Chat.PeerComputerName:"Máy-đối-tác";
+            if(name==expected&&target.Stop?.CanExecute(null)==true)target.Stop.Execute(null);
+        };
         void ReceiveGroup(string author,string text){
             if(RoomFor(item) is not {} room)return;
             if(text.StartsWith("⟦3TVG1:",StringComparison.Ordinal)&&text.EndsWith('⟧')){
@@ -142,10 +156,11 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
     }
     public void Remove(object key){
         if(!live.Remove(key,out var entry))return;
-        entry.Item.Chat.RoomMessage=null;
+        entry.Item.Chat.DisconnectPeer=null;entry.Item.Chat.RoomMessage=null;
 #if !SUPPORT_SDK
         entry.Item.Chat.Tools.MediaReceived=null;
         (entry.Item.Calls as LocalMedia)?.Dispose();
+        entry.Item.Chat.DetachMediaIntent();
 #endif
         entry.Item.Chat.InGroup=false;entry.Item.Chat.SnapshotGroup=null;entry.Item.Chat.PropertyChanged-=entry.Changed;entry.Item.Chat.GroupReceived-=entry.Group;entry.Item.Chat.ClearGroupAlerts();
         if(remoteRooms.Remove(entry.Item,out var room))RemoveRoom(room);
@@ -269,7 +284,7 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
 #if !SUPPORT_SDK
     void ForwardMedia(ChatRecipient sender,string packet){
         var destination=RoomFor(sender)??sender;
-        if(destination.Calls is LocalMedia media)media.Receive(sender,packet,destination==all);
+        if(destination.Calls is LocalMedia media)media.Receive(sender,packet,destination==all,destination==all?Participants(all).ToArray():null);
     }
 #endif
     public void Dispose(){
@@ -278,5 +293,5 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
             (peer.Calls as LocalMedia)?.Dispose();peer.Chat.Tools.MediaReceived=null;
         }
 #endif
-        foreach(var entry in live.Values){entry.Item.Chat.RoomMessage=null;entry.Item.Chat.InGroup=false;entry.Item.Chat.SnapshotGroup=null;entry.Item.Chat.PropertyChanged-=entry.Changed;entry.Item.Chat.GroupReceived-=entry.Group;entry.Item.Chat.ClearGroupAlerts();}live.Clear();members=[];Recipients.Clear();Broadcasts.Clear();selected=null;all.Conversation.Clear();all.RoomDraft="";remoteRooms.Clear();}
+        foreach(var entry in live.Values){entry.Item.Chat.DisconnectPeer=null;entry.Item.Chat.RoomMessage=null;entry.Item.Chat.InGroup=false;entry.Item.Chat.SnapshotGroup=null;entry.Item.Chat.PropertyChanged-=entry.Changed;entry.Item.Chat.GroupReceived-=entry.Group;entry.Item.Chat.ClearGroupAlerts();}live.Clear();members=[];Recipients.Clear();Broadcasts.Clear();selected=null;all.Conversation.Clear();all.RoomDraft="";remoteRooms.Clear();}
 }

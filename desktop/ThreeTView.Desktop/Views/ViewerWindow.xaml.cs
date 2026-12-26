@@ -738,12 +738,12 @@ public partial class ViewerWindow:Window {
         if(key==Key.Escape && fullscreen){if(down && !e.IsRepeat)Toggle();e.Handled=true;return;}
         var session=selectedSession;
         if(retired || closing || !IsActive || WindowState==WindowState.Minimized || LocalTextInput(e) || session?.CanControl!=true)return;
-        if(down && !e.IsRepeat && session.HasInputFocus && (key is Key.C or Key.X) && Keyboard.Modifiers==ModifierKeys.Control)
+        if(session.Presenting && session.LinkState==RemoteLinkState.Live && down && !e.IsRepeat && session.HasInputFocus && (key is Key.C or Key.X) && Keyboard.Modifiers==ModifierKeys.Control)
         {
             session.ClipboardAtRemoteCopy=GetClipboardSequenceNumber();
             if(key==Key.C && LocalConsentInput.IsLocalGesture())session.Chat.Tools.ExpectCopy();
         }
-        if(down && !e.IsRepeat && key==Key.V && Keyboard.Modifiers==ModifierKeys.Control &&
+        if(session.Presenting && session.LinkState==RemoteLinkState.Live && down && !e.IsRepeat && key==Key.V && Keyboard.Modifiers==ModifierKeys.Control &&
            LocalTextPaste.UseLocal(session.ClipboardAtRemoteCopy,GetClipboardSequenceNumber(),LocalConsentInput.IsLocalGesture())){
             CancelPaste();
             var generation=pasteGeneration;

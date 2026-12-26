@@ -125,16 +125,27 @@
           <Border Style="{StaticResource SessionBadge}">
            <views:ChatHoverPreview x:Name="UnreadBadge"/>
           </Border>
-          <TextBlock Width="20" Height="20" Margin="3,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                     TextAlignment="Center" LineHeight="20" LineStackingStrategy="BlockLineHeight"
-                     ToolTip="{Binding AudioHint}" AutomationProperties.Name="{Binding AudioHint}">
-           <TextBlock.Style><Style TargetType="TextBlock">
-            <Setter Property="Text" Value="&#xE74F;"/><Setter Property="Foreground" Value="#E97476"/>
-            <Style.Triggers><DataTrigger Binding="{Binding RemoteAudio}" Value="True">
-             <Setter Property="Text" Value="&#xE767;"/><Setter Property="Foreground" Value="#26BE88"/>
-            </DataTrigger></Style.Triggers>
-           </Style></TextBlock.Style>
-          </TextBlock>
+          <ContentControl Width="20" Height="20" Margin="3,0,0,0" Focusable="False" Foreground="{TemplateBinding Foreground}" ToolTip="{Binding AudioHint}" AutomationProperties.Name="{Binding AudioHint}">
+           <ContentControl.Template><ControlTemplate TargetType="ContentControl">
+            <Grid Width="20" Height="20">
+             <Grid.RenderTransform><ScaleTransform CenterX="10" CenterY="10" ScaleX="0.76" ScaleY="0.76"/></Grid.RenderTransform>
+             <Path x:Name="Cone" Data="M1 8 H4 L8 4 V16 L4 12 H1 Z" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.45" StrokeLineJoin="Round"/>
+             <Path x:Name="Muted" Data="M11.5 7.5 L16.5 12.5 M16.5 7.5 L11.5 12.5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+             <Grid x:Name="Waves" Visibility="Collapsed">
+             <Path x:Name="One" Data="M10.5 8 Q12 10 10.5 12" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Path x:Name="Two" Data="M13 6 Q16 10 13 14" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Path x:Name="Three" Data="M15.5 4 Q20 10 15.5 16" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+             </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+             <DataTrigger Binding="{Binding RemoteAudio}" Value="True"><Setter TargetName="Muted" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Waves" Property="Visibility" Value="Visible"/>
+              </DataTrigger>
+             <DataTrigger Binding="{Binding Chat.Tools.Meter.Level}" Value="1"><Setter TargetName="One" Property="Stroke" Value="#10BE86"/></DataTrigger>
+<DataTrigger Binding="{Binding Chat.Tools.Meter.Level}" Value="2"><Setter TargetName="One" Property="Stroke" Value="#10BE86"/><Setter TargetName="Two" Property="Stroke" Value="#10BE86"/></DataTrigger>
+<DataTrigger Binding="{Binding Chat.Tools.Meter.Level}" Value="3"><Setter TargetName="One" Property="Stroke" Value="#10BE86"/><Setter TargetName="Two" Property="Stroke" Value="#10BE86"/><Setter TargetName="Three" Property="Stroke" Value="#10BE86"/></DataTrigger>
+
+            </ControlTemplate.Triggers>
+           </ControlTemplate></ContentControl.Template>
+          </ContentControl>
          </StackPanel>
         </Grid>
         <Button x:Name="Close" Grid.Column="1" Style="{StaticResource TabCloseButton}" VerticalAlignment="Center" ToolTip="{Binding CloseShortcutHint}" AutomationProperties.Name="{Binding CloseShortcutHint}" AutomationProperties.AutomationId="CloseRemoteSession" Command="{Binding CloseTabCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" CommandParameter="{Binding}"/>

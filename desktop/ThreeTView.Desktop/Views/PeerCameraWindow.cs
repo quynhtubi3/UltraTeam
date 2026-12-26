@@ -43,11 +43,27 @@ internal sealed class PeerCameraWindow:Window
         }finally{if(point!=0)DeleteObject(point);if(full!=0)DeleteObject(full);}
     }
     InjectedInputFilter.CameraPointer? pointer;
+    static readonly List<PeerCameraWindow> tiles=[];
+    static void Tile(){
+        var area=SystemParameters.WorkArea;
+        const double gap=6;
+        int columns=Math.Max(1,(int)((area.Width+gap)/(320+gap)));
+        int rows=Math.Max(1,(int)((area.Height+gap)/(216+gap)));
+        int i=0;
+        foreach(var w in tiles.Where(w=>w.WindowState==WindowState.Normal)){
+            int slot=i++%(columns*rows);
+            w.Left=area.Left+slot%columns*(320+gap);
+            w.Top=area.Top+slot/columns*(216+gap);
+        }
+    }
     internal PeerCameraWindow(string peer){
         Title="3TViewer • Camera";
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowActivated=false;
         Topmost=true;ShowInTaskbar=true;Width=320;Height=216;
-        Left=SystemParameters.WorkArea.Right-Width-18;Top=SystemParameters.WorkArea.Top+18;
+        WindowStartupLocation=WindowStartupLocation.Manual;
+        SourceInitialized+=(_,_)=>{tiles.Add(this);Tile();};
+        StateChanged+=(_,_)=>Tile();
+        Closed+=(_,_)=>{tiles.Remove(this);Tile();};
         Background=new SolidColorBrush(Color.FromRgb(18,40,61));
         var layout=new DockPanel();
         var top=new DockPanel{Height=36,Background=Brushes.White};

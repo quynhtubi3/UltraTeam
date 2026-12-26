@@ -24,16 +24,15 @@
 <DataTemplate DataType="{x:Type vm:ChatLine}">
       <StackPanel Margin="0,1"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ChatTimeBreak}"/>
        <StackPanel x:Name="MessageRow" HorizontalAlignment="Left" Margin="2,1">
-        <Grid x:Name="BubbleArea" Background="Transparent">
-       <Border x:Name="Bubble" MaxWidth="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=ListBox},Converter={StaticResource BubbleLimit}}" HorizontalAlignment="Left" Background="{DynamicResource PanelAlt}" CornerRadius="10,10,10,3" Padding="9,5" AutomationProperties.AutomationId="ChatBubble">
+        <Grid x:Name="BubbleArea" Panel.ZIndex="1" Background="Transparent">
+       <Border x:Name="Bubble" MinWidth="58" MaxWidth="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=ListBox},Converter={StaticResource BubbleLimit}}" HorizontalAlignment="Left" Background="{DynamicResource PanelAlt}" CornerRadius="10,10,10,3" Padding="9,5" AutomationProperties.AutomationId="ChatBubble">
         <Border.Effect><DropShadowEffect Color="#234A72" BlurRadius="5" ShadowDepth="1.5" Direction="270" Opacity="0.16"/></Border.Effect>
         <StackPanel>
          <TextBlock Text="{Binding ArchiveSender}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground,ElementName=Body}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
          <chatui:SelectableMessage x:Name="Body" Message="{Binding Text,Mode=OneWay}" FontSize="12" Foreground="{DynamicResource Ink}"/>
          <Path x:Name="Like" Style="{StaticResource MessageLike}"/>
          <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTime,Converter={StaticResource BoolVisibility}}" HorizontalAlignment="Left" Margin="0,2,0,0">
-          <TextBlock x:Name="Tick" Text="{Binding State}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,4,0" Visibility="Collapsed" AutomationProperties.AutomationId="ChatDelivered"/>
-          <TextBlock x:Name="TimeText" Text="{Binding Time}" FontSize="10" Opacity=".78" Foreground="{DynamicResource Muted}"/>
+          <TextBlock x:Name="TimeText" Text="{Binding Time}" FontSize="9" Opacity=".78" Foreground="{DynamicResource Muted}"/>
          </StackPanel>
         </StackPanel>
        </Border>
@@ -48,35 +47,57 @@
          <chatui:ReactionFace Kind="{Binding SelectedFace}" Width="13" Height="13"/>
         </Button>
         </Grid>
+        <Border x:Name="Receipt" HorizontalAlignment="Right" Visibility="Collapsed"
+                Margin="0,-8,0,1" Background="#A4AAB3" CornerRadius="8" Padding="4,1" MaxWidth="49" Height="15"
+                AutomationProperties.AutomationId="ChatDelivered">
+         <Viewbox StretchDirection="DownOnly" Stretch="Uniform">
+         <StackPanel Orientation="Horizontal">
+          <Path x:Name="ReceiptMark" Data="M1 5 L4 8 L10 2" Width="13" Height="10" VerticalAlignment="Center"
+                Stroke="White" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+          <TextBlock x:Name="ReceiptLabel" Text="Đã gửi" Foreground="White" FontSize="10.5" FontWeight="SemiBold"
+                     Margin="3,0,0,0" VerticalAlignment="Center"/>
+         </StackPanel></Viewbox>
+        </Border>
        </StackPanel>
       </StackPanel>
       <DataTemplate.Triggers>
+       <MultiDataTrigger><MultiDataTrigger.Conditions>
+        <Condition Binding="{Binding TrackReceipt}" Value="True"/>
+        <Condition Binding="{Binding LastMessage}" Value="True"/>
+       </MultiDataTrigger.Conditions><Setter TargetName="Receipt" Property="Visibility" Value="Visible"/>
+       <Setter TargetName="BubbleArea" Property="Margin" Value="0,0,0,10"/></MultiDataTrigger>
+       <DataTrigger Binding="{Binding Delivered}" Value="True">
+        <Setter TargetName="ReceiptMark" Property="Data" Value="M1 5 L4 8 L10 2 M7.5 7 L8.5 8 L14.5 2"/>
+        <Setter TargetName="ReceiptMark" Property="Width" Value="16"/>
+        <Setter TargetName="ReceiptLabel" Property="Text" Value="Đã nhận"/>
+       </DataTrigger>
        <DataTrigger Binding="{Binding Text}" Value="👍"><Setter TargetName="Body" Property="Visibility" Value="Collapsed"/></DataTrigger>
        <DataTrigger Binding="{Binding LayoutTransform.ScaleX,RelativeSource={RelativeSource AncestorType=chatui:ChatPanel}}" Value="1.25"><Setter TargetName="Body" Property="FontSize" Value="11.2"/></DataTrigger>
-       <DataTrigger Binding="{Binding CanReact}" Value="True"><Setter TargetName="BubbleArea" Property="Margin" Value="0,0,0,10"/></DataTrigger>
+       
        
        <DataTrigger Binding="{Binding HasReactions}" Value="True"><Setter TargetName="BubbleArea" Property="Margin" Value="0,0,0,10"/></DataTrigger>
        <MultiDataTrigger><MultiDataTrigger.Conditions>
         <Condition Binding="{Binding CanReact}" Value="True"/>
         <Condition Binding="{Binding HasReactions}" Value="False"/>
-        <Condition Binding="{Binding LastBySender}" Value="True"/>
-       </MultiDataTrigger.Conditions><Setter TargetName="PickReaction" Property="Visibility" Value="Visible"/></MultiDataTrigger>
+        <Condition Binding="{Binding LastReceived}" Value="True"/>
+       </MultiDataTrigger.Conditions><Setter TargetName="BubbleArea" Property="Margin" Value="0,0,0,10"/><Setter TargetName="PickReaction" Property="Visibility" Value="Visible"/></MultiDataTrigger>
        <MultiDataTrigger><MultiDataTrigger.Conditions>
         <Condition Binding="{Binding CanReact}" Value="True"/>
         <Condition Binding="{Binding HasReactions}" Value="False"/>
         <Condition Binding="{Binding IsMouseOver,ElementName=BubbleArea}" Value="True"/>
        </MultiDataTrigger.Conditions><Setter TargetName="PickReaction" Property="Visibility" Value="Visible"/></MultiDataTrigger><DataTrigger Binding="{Binding IsLocal}" Value="True">
        <Setter TargetName="PickReaction" Property="HorizontalAlignment" Value="Left"/>
-       <Setter TargetName="PickReaction" Property="Margin" Value="3,0,0,-9.5"/>
+       <Setter TargetName="PickReaction" Property="Margin" Value="-1,0,0,-9.5"/>
        <Setter TargetName="ReactionRow" Property="HorizontalAlignment" Value="Left"/>
+       <Setter TargetName="ReactionRow" Property="Margin" Value="-1,0,0,-9.5"/>
+       <Setter TargetName="TimeText" Property="Margin" Value="11,0,0,0"/>
        <Setter TargetName="MessageRow" Property="HorizontalAlignment" Value="Right"/>
+       <Setter TargetName="BubbleArea" Property="HorizontalAlignment" Value="Right"/>
        <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
        <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource Accent}"/>
        <Setter TargetName="Bubble" Property="CornerRadius" Value="10,10,3,10"/>
        <Setter TargetName="Body" Property="Foreground" Value="{DynamicResource AccentInk}"/>
-       <Setter TargetName="Tick" Property="Foreground" Value="{DynamicResource AccentInk}"/>
        <Setter TargetName="TimeText" Property="Foreground" Value="{DynamicResource AccentInk}"/>
-       <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
       </DataTrigger></DataTemplate.Triggers>
      </DataTemplate>
 <DataTemplate DataType="{x:Type vm:PrivateFileMessage}">
@@ -110,7 +131,9 @@
    </TextBlock>
    <Border Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="4">
     <ListBox x:Name="Lines" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" Padding="4,3" Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" PreviewMouseWheel="ReadingHistory" PreviewMouseLeftButtonDown="ReadingHistory" AutomationProperties.AutomationId="ChatMessages">
-     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="Focusable" Value="False"/><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}: {1}"><Binding Path="Sender"/><Binding Path="Text"/></MultiBinding></Setter.Value></Setter><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="Stretch"/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="Focusable" Value="False"/><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}: {1}"><Binding Path="Sender"/><Binding Path="Text"/></MultiBinding></Setter.Value></Setter><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="Stretch"/></ControlTemplate></Setter.Value></Setter><Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Panel.ZIndex" Value="2"/></Trigger>
+     </Style.Triggers></Style></ListBox.ItemContainerStyle>
 
     </ListBox>
    </Border>

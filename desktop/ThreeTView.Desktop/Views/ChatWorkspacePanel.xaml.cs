@@ -58,7 +58,7 @@ public partial class ChatWorkspacePanel:UserControl {
             catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){ViewerDialog.Show(owner,UiLanguage.Text("Không đọc được tệp. Hãy kiểm tra lại tệp đã chọn."));}
         }
     }
-    private sealed record MemberRow(string Name,ChatRecipient? Peer);
+    private sealed record MemberRow(string Name,ChatRecipient? Peer,int Slot=-1);
     private readonly DispatcherTimer memberDelay=new(){Interval=TimeSpan.FromMilliseconds(360)};
     private Button? memberAnchor;
     private bool memberPinned;
@@ -101,10 +101,13 @@ public partial class ChatWorkspacePanel:UserControl {
     private void RefreshCard(ChatWorkspaceViewModel workspace,ChatRecipient room){
         var peers=workspace.MembersFor(room);
         var rows=new List<MemberRow>{new(Environment.MachineName+UiLanguage.Text(" (bạn)"),null)};
-        foreach(var peer in peers)rows.Add(new(peer.Name,peer.Stop is null?null:peer));
-        var known=rows.Select(row=>row.Name).Append(Environment.MachineName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach(var name in peers.Where(peer=>room.IsAll&&!peer.Incoming).SelectMany(peer=>peer.Chat.OtherMembers))
-            if(known.Add(name))rows.Add(new(name,null));
+        foreach(var peer in peers){
+            if(peer.SupportNames.Length>0){
+                for(int i=0;i<peer.SupportNames.Length;i++)rows.Add(new(peer.SupportNames[i],peer,i));
+            }else rows.Add(new(peer.Name,peer.Stop is null?null:peer));
+        }
+        foreach(var peer in peers.Where(peer=>room.IsAll&&!peer.Incoming))
+            for(int i=0;i<peer.Chat.OtherMembers.Count;i++)rows.Add(new(peer.Chat.OtherMembers[i],peer,i));
         if(MemberCard.Content is not List<MemberRow> old || !old.SequenceEqual(rows))MemberCard.Content=rows;
     }
     private void WorkspaceChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e){
@@ -117,10 +120,17 @@ public partial class ChatWorkspacePanel:UserControl {
             RefreshCard(subscribed,room);
     }
     private void DisconnectMember(object sender,RoutedEventArgs e){
-        if(sender is not Button{DataContext:MemberRow {Peer:{} peer}} ||
+        if(sender is not Button{DataContext:MemberRow {Peer:{} peer} member} ||
            DataContext is not ChatWorkspaceViewModel workspace || MemberCard.Tag is not ChatRecipient room ||
            !workspace.MembersFor(room).Contains(peer))return;
         HideMembers();
+        if(member.Slot>=0){
+            if(peer.SupportNames.Length>0){
+                if(peer.SupportNames.ElementAtOrDefault(member.Slot)==member.Name)peer.RequestDisconnect?.Invoke(member.Slot);
+            }else if(room.IsAll&&!peer.Incoming&&peer.Chat.OtherMembers.ElementAtOrDefault(member.Slot)==member.Name)
+                _=peer.Chat.DisconnectPeerAsync(member.Slot,member.Name);
+            return;
+        }
         if(peer.Stop?.CanExecute(null)==true)peer.Stop.Execute(null);
     }
     private void Subscribe(){Unsubscribe();subscribed=DataContext as ChatWorkspaceViewModel;if(subscribed is not null){subscribed.PropertyChanged+=WorkspaceChanged;subscribed.ViewingRoom=IsReadingRoom;}((INotifyCollectionChanged)BroadcastHistory.Items).CollectionChanged+=Appended;BroadcastHistory.ApplyTemplate();scroll=FindScroll(BroadcastHistory);if(scroll is not null)scroll.ScrollChanged+=Scrolled;}

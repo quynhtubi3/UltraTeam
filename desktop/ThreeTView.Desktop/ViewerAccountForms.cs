@@ -23,20 +23,6 @@ namespace ThreeTView.Desktop
             using var resource=System.Windows.Application.GetResourceStream(App.IconUri)!.Stream;
             Icon=new Icon(resource,48,48);
             if(action=="Đăng nhập")Text=action;
-            else
-            {
-                var header=new Panel{BackColor=Color.White};
-                header.SetBounds(0,0,412,85);
-                header.Paint+=(_,e)=>{using var pen=new Pen(Kit.Line);e.Graphics.DrawLine(pen,0,header.Height-1,header.Width,header.Height-1);};
-                var logo=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom};
-                logo.SetBounds(24,22,40,40);
-                var title=new Label{Text=Text,Font=Kit.Font(13,true),ForeColor=Kit.Ink};
-                title.SetBounds(78,14,314,31);
-                var subtitle=new Label{Text="Tài khoản nhân viên và quản trị viên",Font=Kit.Font(9.5f),ForeColor=Kit.Muted};
-                subtitle.SetBounds(79,47,312,24);
-                header.Controls.AddRange([logo,title,subtitle]);
-                Controls.Add(header);
-            }
             var cancel=new ViewerButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=false,TabIndex=3};
             cancel.SetBounds(144,height-62,98,38);
             Confirm=new ViewerButton{Text=action,Primary=true,Glyph=action=="Đăng nhập"?"\uE72A":"\uE72B",AutoSize=false};
@@ -144,10 +130,10 @@ namespace ThreeTView.Desktop
 
     internal sealed class ViewerLogoutForm : ViewerAccountForm
     {
-        public ViewerLogoutForm(string code) : base("Đăng xuất", 244)
+        public ViewerLogoutForm(string code) : base("Đăng xuất", 159)
         {
-            AddLabel("Bạn muốn đăng xuất khỏi tài khoản này?", 103, 26);
-            var account=AddLabel(code,132,32);
+            AddLabel("Bạn muốn đăng xuất khỏi tài khoản này?", 18, 26);
+            var account=AddLabel(code,47,32);
             account.Font=Kit.Font(12,true);
             account.ForeColor=Kit.Blue;
             ((ViewerButton)Confirm).Danger=true;

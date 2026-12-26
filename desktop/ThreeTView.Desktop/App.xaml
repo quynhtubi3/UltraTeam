@@ -193,6 +193,9 @@
   </Style>
   <DataTemplate x:Key="ChatScreenGlyph">
    <Grid Width="20" Height="20" IsHitTestVisible="False">
+    <Canvas Margin="1,1.25,0,0" Clip="M4 2.5 H14 Q16 2.5 16 4.5 V10 Q16 12 14 12 H4 Q2 12 2 10 V4.5 Q2 2.5 4 2.5 Z">
+     <Path x:Name="Sweep" Data="M-1 13 L5 2 H11 L5 13 Z" Fill="#13BE79" Canvas.Left="-12"/>
+    </Canvas>
     <Path x:Name="Glyph" Data="M4 2.5 H14 Q16 2.5 16 4.5 V10 Q16 12 14 12 H4 Q2 12 2 10 V4.5 Q2 2.5 4 2.5 Z M9 12 V15 M6 15 H12" Margin="1,1.25,0,0" Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
     <Ellipse x:Name="Signal" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
    </Grid>
@@ -201,7 +204,7 @@
      <Setter TargetName="Signal" Property="Fill" Value="#13BE79"/>
      <Setter TargetName="Glyph" Property="Stroke" Value="#098865"/>
      <DataTrigger.EnterActions><BeginStoryboard Name="Pulse"><Storyboard>
-      <DoubleAnimation Storyboard.TargetName="Signal" Storyboard.TargetProperty="Opacity" From="1" To=".4" Duration="0:0:0.65" AutoReverse="True" RepeatBehavior="Forever"/>
+      <DoubleAnimation Storyboard.TargetName="Sweep" Storyboard.TargetProperty="(Canvas.Left)" From="-8" To="16" Duration="0:0:1.55" RepeatBehavior="Forever"/>
      </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
      <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
     </DataTrigger>
@@ -214,7 +217,7 @@
    <Grid Width="20" Height="20" IsHitTestVisible="False">
     <Path x:Name="CameraBody" Margin=".75,1,0,0" Data="M3.5 4 H10 Q12 4 12 6 V12 Q12 14 10 14 H3.5 Q1.5 14 1.5 12 V6 Q1.5 4 3.5 4 Z M12 7.5 L17 4.7 V13.3 L12 10.5"
           Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-    <Ellipse x:Name="Lens" Width="4" Height="4" Margin="5.75,8,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="#0AA977" Opacity="0"/>
+    <Ellipse x:Name="Lens" Width="4" Height="4" Margin="5.15,8,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="#0AA977" Opacity="0" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform></Ellipse>
     <Ellipse x:Name="Dot" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
    </Grid>
    <DataTemplate.Triggers>
@@ -229,7 +232,7 @@
      <Setter TargetName="CameraBody" Property="Stroke" Value="#098865"/>
      <Setter TargetName="Dot" Property="Fill" Value="#13BE79"/>
      <DataTrigger.EnterActions><BeginStoryboard Name="Recording"><Storyboard>
-      <DoubleAnimation Storyboard.TargetName="Lens" Storyboard.TargetProperty="Opacity" From="1" To=".15" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+      <DoubleAnimation Storyboard.TargetName="Lens" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1.28" To=".65" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/><DoubleAnimation Storyboard.TargetName="Lens" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1.28" To=".65" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/><DoubleAnimation Storyboard.TargetName="Lens" Storyboard.TargetProperty="Opacity" From="1" To=".15" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
      </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
      <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Recording"/></DataTrigger.ExitActions>
     </DataTrigger>
@@ -240,22 +243,21 @@
   </DataTemplate>
   <DataTemplate x:Key="ChatAudioGlyph">
    <Grid Width="20" Height="20" IsHitTestVisible="False">
-    <Path x:Name="Glyph" Data="M2.5 11 V8.5 A6.5 6.5 0 0 1 15.5 8.5 V11 M2.5 9 H4.6 Q6 9 6 10.4 V13.6 Q6 15 4.6 15 H4 Q2.5 15 2.5 13.5 Z M15.5 9 H13.4 Q12 9 12 10.4 V13.6 Q12 15 13.4 15 H14 Q15.5 15 15.5 13.5 Z" Margin="1,1.5,0,0" Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-    <Ellipse x:Name="Signal" Width="6" Height="6" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+    <Path x:Name="Glyph" Data="M5 12 V9 A5 5 0 0 1 15 9 V12 M5 10 H7.6 V15 H6 Q5 15 5 14 Z M15 10 H12.4 V15 H14 Q15 15 15 14 Z" Stroke="#285273" StrokeThickness="1.45" StrokeLineJoin="Round"/>
+    <Path x:Name="Near" Data="M3 10 Q2 12 3 14 M17 10 Q18 12 17 14" Stroke="#91A7BC" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Path x:Name="Far" Data="M1.35 8.6 Q-.25 12 1.35 15.4 M18.65 8.6 Q20.25 12 18.65 15.4" Stroke="#91A7BC" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Ellipse x:Name="Signal" Width="5" Height="5" Fill="#F15E62" Stroke="{DynamicResource Panel}" StrokeThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
    </Grid>
    <DataTemplate.Triggers>
-    <DataTrigger Binding="{Binding}" Value="True">
+    <DataTrigger Binding="{Binding Live}" Value="True">
      <Setter TargetName="Signal" Property="Fill" Value="#13BE79"/>
      <Setter TargetName="Glyph" Property="Stroke" Value="#098865"/>
-     <DataTrigger.EnterActions><BeginStoryboard Name="Pulse"><Storyboard>
-      <DoubleAnimation Storyboard.TargetName="Signal" Storyboard.TargetProperty="Opacity" From="1" To=".4" Duration="0:0:0.65" AutoReverse="True" RepeatBehavior="Forever"/>
-     </Storyboard></BeginStoryboard></DataTrigger.EnterActions>
-     <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Pulse"/></DataTrigger.ExitActions>
-    </DataTrigger>
-    <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+     </DataTrigger>
+<DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
      <Setter TargetName="Glyph" Property="Stroke" Value="#008CFF"/>
     </DataTrigger>
-   </DataTemplate.Triggers>
+   <DataTrigger Binding="{Binding Meter.Level}" Value="1"><Setter TargetName="Near" Property="Stroke" Value="#10BE86"/></DataTrigger>
+<DataTrigger Binding="{Binding Meter.Level}" Value="2"><Setter TargetName="Near" Property="Stroke" Value="#10BE86"/><Setter TargetName="Far" Property="Stroke" Value="#10BE86"/></DataTrigger>
+<DataTrigger Binding="{Binding Meter.Level}" Value="3"><Setter TargetName="Near" Property="Stroke" Value="#10BE86"/><Setter TargetName="Far" Property="Stroke" Value="#10BE86"/></DataTrigger>
+</DataTemplate.Triggers>
   </DataTemplate>
   <ControlTemplate x:Key="SupportActionIcon" TargetType="Button">
    <Border x:Name="Surface" CornerRadius="8" Background="Transparent">

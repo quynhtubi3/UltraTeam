@@ -27,6 +27,7 @@ public sealed partial class SessionTools : Observable
 #endif
     private ChatInvitation? invitation;
     internal ChatViewModel? Target;
+    public VoiceMeter Meter {get;}=new();
     public bool Live {get=>live;private set=>Set(ref live,value);}
     public bool Available=>engine!=null&&epoch>0;
     public string Hint=>Live?"Dừng chia sẻ âm thanh":grant!=null?"Hủy âm thanh":"Yêu cầu mic hai chiều và âm thanh máy được điều khiển";
@@ -91,16 +92,20 @@ public sealed partial class SessionTools : Observable
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint GetClipboardOwner();
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window,out uint pid);
     private readonly ClipboardParts incoming=new();
-    internal void ExpectCopy(){incoming.Clear();copyUntil=Environment.TickCount64+2200;}
+    private NativeEngine? streamingSource;
+    private bool ClipboardReady=>engine!=null&&engine==streamingSource&&epoch>0;
+    internal void ExpectCopy(){if(!ClipboardReady)return;incoming.Clear();copyUntil=Environment.TickCount64+2200;}
     private void ClearClipboardState(){
         incoming.Clear();DirectPaste=false;copyUntil=0;ack?.TrySetResult(false);ack=null;pasteId=null;
     }
     internal Task<bool> PasteAsync(string text)=>DirectPaste?Transmit(text,false):Task.FromResult(false);
     private async Task<bool> Transmit(string text,bool returning){
-        if(!Available||text.Length==0)return false;
+        if(!ClipboardReady||!Available||text.Length==0)return false;
+        var origin=engine;var channel=epoch;
         string transfer=Guid.NewGuid().ToString("N");
         int index=0;
         foreach(var piece in ClipboardParts.Split(text)){
+            if(!ClipboardReady||engine!=origin||epoch!=channel)return false;
             bool single=index==0 && piece.Last;
             if(single && returning){await Send("clip:r:"+piece.Data);return true;}
             ack?.TrySetResult(false);
@@ -120,7 +125,7 @@ public sealed partial class SessionTools : Observable
         // Only read a fresh copy owned by the foreground app that received Ctrl+C.
         for(int i=0;i<32;i++){
             await Task.Delay(25);
-            if(engine!=source||epoch!=id)return;
+            if(!ClipboardReady||engine!=source||epoch!=id)return;
             uint current=GetClipboardSequenceNumber();
             if(current==0||current==before)continue;
             GetWindowThreadProcessId(GetClipboardOwner(),out var owner);
@@ -135,6 +140,11 @@ public sealed partial class SessionTools : Observable
     }
     internal void Observe(NativeEngine source,JsonElement e,ChatViewModel owner,RemoteSession? viewer=null){
         var kind=e.GetProperty("type").GetString();
+        if(kind=="state"){
+            streamingSource=e.GetProperty("state").GetString()=="Streaming"?source:null;
+            if(streamingSource==null)ClearClipboardState();
+        }
+        if(kind is "ended" or "failure" or "session-ended" or "exited" or "interruption")streamingSource=null;
         if(kind=="camera-frame"){
             if(e.TryGetProperty("packet",out var packet)){
                 if(engine==source&&epoch>0&&epoch==e.GetProperty("chatEpoch").GetInt64()){
@@ -173,6 +183,8 @@ public sealed partial class SessionTools : Observable
                 else _=Send("off");
             });
         }
+        if((msg=="remote-copy"||msg.StartsWith("clip:",StringComparison.Ordinal)&&msg is not ("clip:cap" or "clip:query")) &&
+            (!ClipboardReady||source!=streamingSource||viewer!=null&&(!viewer.Presenting||!viewer.CanControl)))return;
         if(viewer==null && msg=="remote-copy"){
             _=ReturnCopy(source,id,e.GetProperty("sequence").GetUInt32(),e.GetProperty("owner").GetUInt32());return;
         }

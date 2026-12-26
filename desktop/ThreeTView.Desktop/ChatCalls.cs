@@ -32,10 +32,22 @@ internal sealed class ChatCalls:LocalMedia
         routedTools=active?chat.Tools:null;
         chat.Tools.SetAudioFocus(active);
     }
-    public void Connect(string credentials,int staff){
-        if(proof==credentials&&owner==staff)return;
+    internal Action<string>? DisconnectRequested;
+    internal void RequestDisconnect(int slot){
+        if(slot<0||slot>=names.Length)return;
+        var b=new byte[16];b[0]=(byte)slot;wire?.Send(2,7,new Guid(b));
+    }
+    string[] names=[];
+    public void Connect(string credentials,int staff,ThreeTView.Support.Job? info=null){
+        var roster=info?.Members is {Length:>1} members?new[]{info.Requester}.Concat(members.Select(m=>m.Name)).ToArray():Array.Empty<string>();
+        var sameSession=proof==credentials&&staff>0&&credentials.Length>0&&info?.Id==job;
+        bool sameTransport=sameSession&&((names.Length>0&&roster.Length>0)||owner==staff&&names.Length==roster.Length);
+        names=roster;
+        if(sameTransport){owner=staff;return;}
+        // A new relay for the same request must retain the user's device choices.
         bool selected=AudioSelected;
-        Dispose();
+        if(sameSession){lifetime?.Cancel();lifetime?.Dispose();lifetime=null;Reset();}
+        else Dispose();
         if(selected)SelectAudio(true);
         proof=credentials;owner=staff;
         if(staff<=0||credentials.Length==0)return;
@@ -52,7 +64,7 @@ internal sealed class ChatCalls:LocalMedia
                 join.CancelAfter(9000);
                 await ws.ConnectAsync(new Uri("wss://3tview.ezsoft.vn/ws"),join.Token);
                 await DeskLink.Write(ws,new{type="support-v1",mode="call"},join.Token);
-                await DeskLink.Write(ws,new{proof=credentials,job},join.Token);
+                await DeskLink.Write(ws,new{proof=credentials,job,group=names.Length>0},join.Token);
                 token.ThrowIfCancellationRequested();
                 wire=new(ws,()=>Interlocked.Exchange(ref heartbeat,Environment.TickCount64));
                 Interlocked.Exchange(ref heartbeat,Environment.TickCount64);
@@ -81,6 +93,7 @@ internal sealed class ChatCalls:LocalMedia
     // for either direction. Receiving an offer never turns on the local device.
     protected override bool StartTransport(byte k){
         if(wire==null)return false;
+        if(names.Length>0)return true;
         if(channels[k]==Guid.Empty){
             var id=Guid.NewGuid().ToByteArray();
             "AV168"u8.CopyTo(id);
@@ -90,12 +103,21 @@ internal sealed class ChatCalls:LocalMedia
         return true;
     }
     protected override void Transmit(byte k,byte[] bytes){
-        if(!open[k]||wire==null)return;
+        if(wire==null||names.Length==0&&!open[k])return;
         if(bytes.Length!=0){wire.Send(k,4,channels[k],bytes);return;}
         wire.Send(k,4,channels[k],k==1?new byte[640]:"3TV:pause"u8.ToArray());
     }
     void Receive(byte k,byte op,Guid id,byte[] bytes){
         if(k is not (1 or 2)||wire==null)return;
+        if(names.Length>0){
+            int slot=id.ToByteArray()[0];
+            if(slot>=names.Length)return;
+            if(op==7){DisconnectRequested?.Invoke(names[slot]);return;}
+            if(op!=4)return;
+            if(k==1&&slot==0)chat.Tools.Meter.Push(bytes);
+            Play(k,slot,bytes.AsSpan().SequenceEqual("3TV:pause"u8)?[]:bytes,names[slot]);
+            return;
+        }
         if(op==1){
             if(open[k]&&channels[k]==id){wire.Send(k,2,id);return;}
             if(!id.ToByteArray().AsSpan().StartsWith("AV168"u8)||open[k]){
@@ -109,6 +131,7 @@ internal sealed class ChatCalls:LocalMedia
         if(op==3){
             channels[k]=Guid.Empty;open[k]=false;RetryTransport(k);Play(k,0,[],chat.RemoteName);
         }
+        if(op==4&&open[k]&&k==1)chat.Tools.Meter.Push(bytes);
         if(op==4&&open[k])Play(k,0,bytes.AsSpan().SequenceEqual("3TV:pause"u8)?[]:bytes,chat.RemoteName);
     }
 }

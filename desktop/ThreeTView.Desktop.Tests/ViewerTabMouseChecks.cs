@@ -32,10 +32,7 @@ internal static class ViewerTabMouseChecks {
             Assert.Same(first,model.SelectedSession);
             Assert.True(first.PlaybackEnabled);
             Assert.False(second.PlaybackEnabled);
-            var speaker=Visuals(tabA).OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
-            speaker.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,true);Pump();
-            Assert.True(first.AudioMuted);
-            Assert.False(first.PlaybackEnabled);
+            Assert.Empty(Visuals(tabA).OfType<System.Windows.Controls.Primitives.ToggleButton>());
             var nativeHosts=host.Children.OfType<NativeSurface>().ToArray();
             var surfaceA=nativeHosts[0];
             var surfaceB=nativeHosts[1];
@@ -45,7 +42,7 @@ internal static class ViewerTabMouseChecks {
                 // Route mouse-down from the actual title, not IsSelected/Select().
                 var title=Visuals(container).OfType<TextBlock>().First();
                 title.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){RoutedEvent=Mouse.MouseDownEvent});Pump();
-                Assert.False(first.PlaybackEnabled);
+                Assert.Equal(next==first,first.PlaybackEnabled);
                 Assert.Equal(next==second,second.PlaybackEnabled);
                 Assert.Same(next,list.SelectedItem);Assert.Same(next,model.SelectedSession);
                 Assert.Equal(next==first?Visibility.Visible:Visibility.Hidden,surfaceA.Visibility);

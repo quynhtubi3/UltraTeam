@@ -14,6 +14,12 @@ public sealed partial class SupportDirectory
         var proof=Json.Text(join,"proof",4096);
         if(!Guid.TryParse(Json.Text(join,"job",36),out var id))return;
         var actor=Resolve(proof,ip);
+        if(join.TryGetProperty("group",out var group)&&group.ValueKind==System.Text.Json.JsonValueKind.True){
+            int slot=await desk.CallSlot(id,actor,ct);
+            if(slot<0)return;
+            await calls.Group(ws,id,slot,async t=>await desk.CallSlot(id,Resolve(proof,ip),t)==slot,ct);
+            return;
+        }
         var staff=await desk.CallOwner(id,actor,ct);
         if(staff<=0)return;
         await calls.Serve(ws,id,staff,actor!.Staff!=null,async t=>
@@ -23,6 +29,15 @@ public sealed partial class SupportDirectory
 
 public sealed partial class SupportDesk
 {
+    internal async Task<int> CallSlot(Guid id,Actor? actor,CancellationToken ct){
+        await gate.WaitAsync(ct);
+        try{
+            if(actor==null||jobs==null||!jobs.TryGetValue(id,out var j)||j.Cancelled||j.Started==null||j.Ended!=null||j.Members is not {Length:>1 and <=4} members)return -1;
+            if(actor.Client?.Id==j.CustomerId)return 0;
+            int index=Array.FindIndex(members,m=>m.Id==actor.Staff?.Id);
+            return index<0?-1:index+1;
+        }finally{gate.Release();}
+    }
     public async Task<int> CallOwner(Guid id,Actor? actor,CancellationToken ct){
         await gate.WaitAsync(ct);
         try{
@@ -38,6 +53,68 @@ public sealed class CallRelay
     sealed class Peer(CancellationTokenSource stop){
         public readonly Channel<byte[]> Queue=Channel.CreateBounded<byte[]>(32);
         public void Send(byte[] data){if(!Queue.Writer.TryWrite(data))stop.Cancel();}
+    }
+    // Slots are assigned by the authenticated support roster, never by a client.
+    readonly Dictionary<Guid,Dictionary<int,Channel<byte[]>>> groups=[];
+    internal async Task Group(WebSocket socket,Guid job,int slot,Func<CancellationToken,Task<bool>> valid,CancellationToken ct){
+        using var life=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token=life.Token;
+        var queue=Channel.CreateBounded<byte[]>(new BoundedChannelOptions(32){FullMode=BoundedChannelFullMode.DropOldest});
+        Dictionary<int,Channel<byte[]>> room;
+        lock(groups){
+            if(!groups.TryGetValue(job,out var existing))groups[job]=existing=new();
+            room=existing;
+            if(!room.TryAdd(slot,queue))return;
+        }
+        long last=Environment.TickCount64;
+        async Task Check(){
+            while(await valid(token)&&Environment.TickCount64-Interlocked.Read(ref last)<15000){
+                queue.Writer.TryWrite([0,0]);
+                await Task.Delay(2000,token);
+            }
+        }
+        async Task Write(){
+            await foreach(var frame in queue.Reader.ReadAllAsync(token))
+                await socket.SendAsync(frame.AsMemory(),WebSocketMessageType.Binary,true,token);
+        }
+        async Task Read(){
+            var data=new byte[10018];
+            int count=0;long start=0;var lastRequest=new Dictionary<int,long>();
+            while(true){
+                int n=0;
+                while(true){
+                    var part=await socket.ReceiveAsync(data.AsMemory(n),token);
+                    if(part.MessageType!=WebSocketMessageType.Binary)return;
+                    n+=part.Count;
+                    if(part.EndOfMessage)break;
+                    if(n>=data.Length)return;
+                }
+                var now=Environment.TickCount64;
+                Interlocked.Exchange(ref last,now);
+                if(now-start>=1000){count=0;start=now;}
+                if(++count>110)return;
+                if(n==2&&data[0]==0)continue;
+                if(n==18&&data[0]==2&&data[1]==7){
+                    int target=data[2];
+                    if(target!=slot&&(!lastRequest.TryGetValue(target,out var sent)||now-sent>=500)){
+                        lastRequest[target]=now;Array.Clear(data,2,16);data[2]=(byte)slot;
+                        lock(groups)if(room.TryGetValue(target,out var to))to.Writer.TryWrite(data[..n]);
+                    }
+                    continue;
+                }
+                if(n<18||data[1]!=4||data[0] is not (1 or 2)||(data[0]==1?n!=658:n<22))return;
+                Array.Clear(data,2,16);data[2]=(byte)slot;
+                var packet=data[..n];
+                lock(groups)foreach(var member in room)if(member.Key!=slot)member.Value.Writer.TryWrite(packet);
+            }
+        }
+        var tasks=new[]{Read(),Write(),Check()};
+        try{await Task.WhenAny(tasks);}
+        finally{
+            lock(groups){room.Remove(slot);if(room.Count==0)groups.Remove(job);}
+            life.Cancel();
+            try{await Task.WhenAll(tasks);}catch(OperationCanceledException){}catch(WebSocketException){}
+        }
     }
     sealed record Offer(Guid Id,Peer Sender,long Until,bool Live=false);
     sealed class Room{

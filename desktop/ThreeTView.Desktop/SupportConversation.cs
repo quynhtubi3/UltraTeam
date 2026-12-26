@@ -28,7 +28,7 @@ internal sealed class SupportConversation : IDisposable
 
     internal SupportConversation(Job job,bool staff,Func<string,Task> send,Action share,Action finish,Action showQueue)
     {
-        agentName=job.StaffName;target=job.StaffId;
+        requester=job.Requester;agentName=job.StaffName;target=job.StaffId;
         Id=job.Id;
         this.staff=staff;
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -43,6 +43,9 @@ internal sealed class SupportConversation : IDisposable
         workspace.Select(this);
         workspace.Selected!.Calls=Calls=new(Chat,Id);
         Calls.SelectAudio(true);
+        Calls.DisconnectRequested=_=>{
+            if(!disposed&&Group)StopScreen?.Invoke();
+        };
         dock=new SharingWindow(this,releaseInput:()=>ReleaseInput?.Invoke(),workspace:workspace,preferencesRoot:root);
         dock.Activated+=(_,_)=>{if(!large&&!disposed)Calls.SelectAudio(true);};
         dock.OpenSessionButton.Content="3TViewer • Hỗ trợ";
@@ -70,6 +73,9 @@ internal sealed class SupportConversation : IDisposable
         reactionSender=send;
         Chat.AppendText(!staff,job.Content,1,null,false,job.Requested);
         Track(1);
+        foreach(var decision in job.PickupHistory??[])
+            _=new ChatInvitation(Chat,decision.Name.Split(" · ")[0]+" muốn được tiếp nhận yêu cầu của bạn?",
+                decision.At,_=>{},resolved:decision.Accepted?"Đã chấp nhận":"Đã từ chối");
     }
 
     internal void UpdateSession(string time,int waiting)
@@ -78,10 +84,12 @@ internal sealed class SupportConversation : IDisposable
         queue.Header=$"Hàng chờ ({waiting})";
     }
 
+    internal bool Streaming=>sharing;
     internal void SetStreaming(bool active)
     {
         if(disposed||sharing==active)return;
-        sharing=active;RefreshScreen(false);
+        if(active&&localOffer is {StaffId:0} batch)Extension=batch.Token;
+        sharing=active;if(!active&&Extension!=default){ClearOffer("Đã dừng chia sẻ");Extension=default;}RefreshScreen(false);
 
     }
 
@@ -111,38 +119,66 @@ internal sealed class SupportConversation : IDisposable
     void SendOffer(bool audio){
         if(staff||disposed||target<=0||sharing||waitingForScreen||!LocalConsentInput.IsLocalGesture())return;
         if(localOffer!=null)return;
-        var offer=new MediaOffer(Guid.NewGuid(),target,audio,DateTimeOffset.UtcNow.AddSeconds(90));
+        var offer=new MediaOffer(Guid.NewGuid(),Group?0:target,audio,DateTimeOffset.UtcNow.AddSeconds(90));
         localOffer=offer;shown=default;
-        MediaCommand?.Invoke(new("media",Id,StaffId:target,OfferId:offer.Token,WithAudio:audio));
+        MediaCommand?.Invoke(new("media",Id,StaffId:offer.StaffId,OfferId:offer.Token,WithAudio:audio));
     }
     internal void ClearOffer(string status){
         mediaCard?.End(status);mediaCard=null;shown=default;localOffer=null;
     }
+    internal Guid Extension {get;private set;}
+    internal bool Joining;
     internal void UpdateMedia(Job job,DeskView view){
+        var members=job.Members??[];
+        Group=members.Length>1;
+        if(workspace.Selected is {} selected){
+            var slots=new[]{0}.Concat(Enumerable.Range(1,members.Length))
+                .Where(i=>i==0?staff:!staff||members[i-1].Id!=Self).ToArray();
+            selected.RequestDisconnect=i=>{if(i>=0&&i<slots.Length)Calls.RequestDisconnect(slots[i]);};
+        }
+        workspace.Selected?.SetSupportNames(Group?
+            (staff?new[]{job.Requester}:Array.Empty<string>()).Concat(members.Where(m=>!staff||m.Id!=Self).Select(m=>m.Name)).ToArray():[]);
+        bool extend=!staff&&sharing&&Group&&target!=job.StaffId&&members[^1].Id==job.StaffId&&members.Any(m=>m.Id==target);
         if(target!=job.StaffId){ClearOffer("Đã chuyển hỗ trợ viên");}
         target=job.StaffId;agentName=job.StaffName;
+        if(extend&&view.Media==null&&view.ShareNonce==null){
+            Extension=Guid.NewGuid();
+            localOffer=new MediaOffer(Extension,target,false,DateTimeOffset.UtcNow.AddSeconds(45));
+            shown=Extension;
+            MediaCommand?.Invoke(new("media",Id,StaffId:target,OfferId:Extension));
+            return;
+        }
         var offer=view.Media;
-        if(offer==null||offer.StaffId!=target||offer.Until<=view.Now){
+        if(offer==null||offer.StaffId!=(staff?Self:target)&&!(Group&&members.Any(m=>m.Id==offer.StaffId))||offer.Until<=view.Now){
             // A poll started before the click may finish while the send is queued.
             if(shown==default && localOffer!=null && localOffer.Until>DateTimeOffset.UtcNow)return;
             ClearOffer("Yêu cầu đã đóng");return;
         }
         if(offer.Token==shown||offer.Challenge!=null)return;
-        if(staff?Self!=target:localOffer?.Token!=offer.Token)return;
+        if(staff&&Joining&&!offer.GroupInvite&&Group&&Self==target&&!offer.Audio&&view.Now-members[^1].Joined<TimeSpan.FromSeconds(45)){
+            Joining=false;shown=offer.Token;
+            MediaCommand?.Invoke(new("share",Id,OfferId:offer.Token));
+            return;
+        }
+        if(staff?Self!=offer.StaffId:localOffer?.Token!=offer.Token)return;
         mediaCard?.End();shown=offer.Token;
         var scope=offer.Audio?"màn hình, quyền điều khiển, mic hai chiều và tiếng thiết bị":"màn hình và quyền điều khiển";
-        string prompt=staff?"Khách muốn chia sẻ "+scope+". Kết nối ngay?":"Đã mời "+agentName+" nhận chia sẻ "+scope+".";
+        string prompt=staff?"Khách muốn chia sẻ "+scope+". Kết nối ngay?":"Đã mời "+(localOffer?.StaffId==0?"tất cả hỗ trợ viên trong nhóm":agentName)+" nhận chia sẻ "+scope+".";
         mediaCard=new ChatInvitation(Chat,prompt,DateTimeOffset.UtcNow+(offer.Until-view.Now),yes=>{
-            if(disposed||shown!=offer.Token||target!=offer.StaffId)return;
+            if(disposed||shown!=offer.Token||staff&&Self!=offer.StaffId)return;
             if(!yes){localOffer=null;MediaCommand?.Invoke(new("cancel-media",Id,OfferId:offer.Token));}
             else if(staff&&!sharing&&!waitingForScreen)MediaCommand?.Invoke(new("share",Id,OfferId:offer.Token,WithAudio:offer.Audio));
         },outgoing:!staff);
     }
     internal MediaOffer? ConsumeOffer(DeskView view,string nonce){
         var issued=localOffer;
-        if(staff||disposed||sharing||issued==null||issued.Until<=DateTimeOffset.UtcNow||
+        if(staff||disposed||issued==null||sharing!=(Extension==issued.Token)||issued.Until<=DateTimeOffset.UtcNow||
            view.Media is not {} offer||offer.Until<=view.Now||offer.Challenge!=nonce||offer.Token!=issued.Token||
-           offer.StaffId!=target||offer.Audio!=issued.Audio||view.ShareNonce!=nonce)return null;
+           issued.StaffId!=0&&offer.StaffId!=target||offer.Audio!=issued.Audio||view.ShareNonce!=nonce)return null;
+        if(issued.StaffId==0){
+            mediaCard?.End("Đã chấp nhận");mediaCard=null;shown=issued.Token;
+            return issued with {StaffId=offer.StaffId};
+        }
         ClearOffer("Đã chấp nhận");return issued;
     }
     bool waitingForScreen;
@@ -206,6 +242,7 @@ internal sealed class SupportConversation : IDisposable
         line.SendReaction=choice=>disposed?Task.CompletedTask:reactionSender(ReactionLog.Encode(sequence,choice));
         if(tracked.Count>200)tracked.Remove(tracked.Keys.Min());
     }
+    readonly string requester;
     private int lastSequence;
     internal int ReadThrough=>!disposed && panel.PrivateChat.ShowingLatest?lastSequence:0;
     internal void Sync(Line[] lines,int last,int peerReadThrough)
@@ -223,8 +260,13 @@ internal sealed class SupportConversation : IDisposable
             if(ReactionLog.Apply(line,tracked,staff,Self))continue;
 
             bool mine=staff?line.Staff&&(line.SenderId==0||line.SenderId==Self):!line.Staff;
-            Chat.AppendText(mine,!mine && Group && line.Sender.Length>0?line.Sender+" · "+line.Text:line.Text,sequence,null,!initial,line.At,!mine && line.Staff?line.SenderId.ToString():"");
+            Chat.AppendText(mine,line.Text,sequence,null,!initial,line.At,!mine && line.Staff?line.SenderId.ToString():"");
             Track(sequence);
+        }
+        if(Group){
+            if(tracked.TryGetValue(1,out var subject))subject.ArchiveSender=requester;
+            for(int i=0;i<lines.Length;i++)
+                if(tracked.TryGetValue(last-lines.Length+i+1,out var bubble))bubble.ArchiveSender=lines[i].Sender;
         }
         lastSequence=last;
         Chat.SupportReceipt(peerReadThrough);

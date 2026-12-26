@@ -96,7 +96,8 @@ internal sealed partial class ChatHub : Window
             bool pending=!staff||string.IsNullOrWhiteSpace(tag);
             var score=Btn(staff?tag??"Phân loại":"Đánh giá",()=>Read(row,FinishMode.Modal),pending);
             if(pending){score.BorderBrush=score.Background;score.FontWeight=FontWeights.SemiBold;}
-            score.MaxWidth=136;score.Padding=new Thickness(9,3,9,3);score.FontSize=12;score.Margin=default;
+            if(staff&&!pending)score.Content=new TextBlock{Text=tag,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=88,VerticalAlignment=VerticalAlignment.Center};
+            score.MaxWidth=110;score.Padding=new Thickness(9,3,9,3);score.FontSize=12;score.Margin=default;
             score.ToolTip=staff?tag??"Phân loại":"Đánh giá";
             score.Click+=(_,e)=>e.Handled=true;
             rating=score;
@@ -192,7 +193,6 @@ internal sealed partial class ChatHub : Window
             teamHeader.Children.Add(teamName);DockTop(right,teamHeader);
         }
         else {
-            DockTop(right,pickupNotice);
             newRequest=Btn("Tạo yêu cầu hỗ trợ",()=>{if(current==null)create(null);},true);
             newRequest.Visibility=Visibility.Collapsed;
             newRequest.Margin=new Thickness(1,10,1,0);
@@ -254,10 +254,8 @@ internal sealed partial class ChatHub : Window
         var changed=current?.Id!=job?.Id || live!=session;
         if(!changed && current!=null && job!=null && (current.StaffId!=job.StaffId || current.StaffName!=job.StaffName)){
             current=job;
-            if(!staff&&!Mini){
-                pinned.Children.Clear();tools.Children.Clear();
-                Active();
-            }
+            pinned.Children.Clear();tools.Children.Clear();
+            if(!Mini&&selected==Guid.Empty)Active();else BuildPinned(ActivePeer());
         }
         if(changed){
             bool preserve=job==null && selected!=Guid.Empty;
@@ -279,7 +277,10 @@ internal sealed partial class ChatHub : Window
             online=agents;Roster(agents);
         }
     }
-    static Border WaitingCard(DateTimeOffset requested)
+    static System.Windows.Media.Effects.DropShadowEffect WaitingShadow()=>new(){
+        BlurRadius=18,ShadowDepth=3,Opacity=0.12,Color=System.Windows.Media.Color.FromRgb(29,82,130)
+    };
+    FrameworkElement WaitingCard(DateTimeOffset requested)
     {
         var body=new StackPanel();
         var clock=Text("",30,"#0879BF",true);
@@ -295,8 +296,7 @@ internal sealed partial class ChatHub : Window
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
             CornerRadius=new CornerRadius(16),Padding=new Thickness(28,16,28,19),
             Background=Brushes.White,BorderBrush=Color("#D5E6F6"),BorderThickness=new Thickness(1),
-            Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=18,ShadowDepth=3,
-                Opacity=0.12,Color=System.Windows.Media.Color.FromRgb(29,82,130)},Child=body
+            Effect=WaitingShadow(),Child=body
         };
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
         void Tick()
@@ -316,19 +316,22 @@ internal sealed partial class ChatHub : Window
             else timer.Stop();
         };
         card.Unloaded+=(_,_)=>timer.Stop();
-        return card;
+        if(pickupNotice.Parent is Panel previous)previous.Children.Remove(pickupNotice);
+        var stack=new StackPanel{MaxWidth=350,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        card.HorizontalAlignment=HorizontalAlignment.Stretch;stack.Children.Add(card);stack.Children.Add(pickupNotice);
+        return stack;
     }
     void Empty(){
         selected=default;selection++;if(tools.Parent is Panel owner)owner.Children.Remove(tools);
         head.Children.Clear();toolbar.Children.Clear();
         var p=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         p.Children.Add(Text("3TViewer",26,"#0879BF",true));
-        var hint=Text(staff?"Chọn một yêu cầu để xem lại.":"Chọn hoặc tạo mới yêu cầu hỗ trợ để bắt đầu",14,"#60768D");
+        var hint=Text(staff?"Chọn một yêu cầu để xem lại":"Chọn hoặc tạo mới yêu cầu hỗ trợ để bắt đầu",14,"#60768D");
         hint.TextAlignment=TextAlignment.Center;
         hint.TextWrapping=TextWrapping.Wrap;
         p.Children.Add(hint);
         p.Children.Add(Btn(staff?"Mở hàng chờ":"Tạo yêu cầu hỗ trợ",()=>{if(staff)queue();else create(null);},true));
-        if(!staff)foreach(FrameworkElement item in p.Children)item.HorizontalAlignment=HorizontalAlignment.Center;
+        foreach(FrameworkElement item in p.Children)item.HorizontalAlignment=HorizontalAlignment.Center;
         center.Content=p;
     }
     void HeaderTools(SupportConversation? session,StackPanel tools){
@@ -377,16 +380,17 @@ internal sealed partial class ChatHub : Window
         if(session!=null){
             audio.DataContext=session.Calls;
             audio.SetBinding(Button.CommandProperty,"Audio");
-            audio.SetBinding(ContentControl.ContentProperty,"Live");
+            audio.SetBinding(ContentControl.ContentProperty,".");
             audio.SetBinding(ToolTipProperty,"Hint");
-        }else audio.Content=false;
+        }else audio.Content=new {Live=false,Meter=new ViewModels.VoiceMeter()};
         ToolTipService.SetInitialShowDelay(screen,200);
         ToolTipService.SetInitialShowDelay(audio,200);
         if(staff)Add("M2 6 H18 M13 1 L18 6 L13 11 M18 14 H2 M7 9 L2 14 L7 19","Chuyển người hỗ trợ",()=>session?.Transfer?.Invoke());
         Add("M2 8 V2 H18 V18 H12 M2 12 H8 V18 H2 Z M9 10 L14 5","Thu nhỏ",Shrink);
         var members=Add("M6.5,10 A3.5,3.5 0 1 0 6.5,3 A3.5,3.5 0 1 0 6.5,10 M1,18 C1,10 12,10 12,18 M13,3 A3.5,3.5 0 0 1 13,10 M14,12 Q19,12 19,18","Thành viên",()=>{});
         members.Width=members.Height=32;
-        members.Visibility=Visibility.Collapsed; // Temporarily hidden in the large chat only.
+        if(session?.Group==true)session.AttachMemberButton(members);
+        else members.Visibility=Visibility.Collapsed;
         bool closed=session==null;
         var shackle=closed?"M6 9 V6 A4 4 0 0 1 14 6 V9":"M6 9 L5.05 7.22 A4.2 4.2 0 0 1 12.47 3.28 L13.18 4.61";
         var end=Add(shackle+" M5.5 9 H14.5 Q17 9 17 11.5 V16 Q17 18.5 14.5 18.5 H5.5 Q3 18.5 3 16 V11.5 Q3 9 5.5 9 Z M10 12.8 V14.8",
@@ -402,12 +406,21 @@ internal sealed partial class ChatHub : Window
         if(current==null)return;
         selected=default;selection++;if(tools.Parent is Panel owner)owner.Children.Remove(tools);
         head.Children.Clear();toolbar.Children.Clear();
-        string peer=staff?current.Requester:current.Automatic&&current.Started==null?"Tất cả":current.StaffName.Length>0?current.StaffName:"Hỗ trợ trực tuyến";
-        if(pinned.Children.Count==0){
+        var peer=ActivePeer();
+        BuildPinned(peer);
+        SelectCard((Button)pinned.Children[0],true);
+        ShowHeader(peer,current.Content,current.StaffId,live,tools);
+        live?.Calls.SelectAudio(true);
+        center.Content=live==null?WaitingCard(current.Requested):live.TakePanel();
+        Render();
+    }
+    string ActivePeer()=>current!.Members is {Length:>1} team?"Nhóm hỗ trợ · "+(team.Length+1):staff?current.Requester:current.Automatic&&current.Started==null?"Tất cả":current.StaffName.Length>0?current.StaffName:"Hỗ trợ trực tuyến";
+    void BuildPinned(string peer){
+        if(current!=null&&pinned.Children.Count==0){
             var card=new StackPanel();
             card.Children.Add(Text(live==null?"●  Chờ tiếp nhận":"●  Đang hỗ trợ",12,"#13795B",true));
             card.Children.Add(RequestTitle(current.Content));
-            card.Children.Add(WithPortrait(peer,staff?0:current.StaffId,30,Text(peer,13,"#526F88")));
+            card.Children.Add(WithPortrait(peer,staff||live?.Group==true?0:current.StaffId,30,Text(peer,13,"#526F88")));
             var back=Btn(card,Active);
             back.ToolTip=RequestTip(current.Content);ToolTipService.SetShowDuration(back,60000);
             card.SetBinding(WidthProperty,new System.Windows.Data.Binding("ActualWidth"){Source=back,Converter=new CardWidth()});
@@ -417,11 +430,6 @@ internal sealed partial class ChatHub : Window
                 HeaderTools(live,tools);
             }
         }
-        SelectCard((Button)pinned.Children[0],true);
-        ShowHeader(peer,current.Content,current.StaffId,live,tools);
-        live?.Calls.SelectAudio(true);
-        center.Content=live==null?WaitingCard(current.Requested):live.TakePanel();
-        Render();
     }
     void ShowHeader(string peer,string subject,int staffId,SupportConversation? session,StackPanel tools){
         var title=new DockPanel{MinHeight=39};
@@ -431,10 +439,10 @@ internal sealed partial class ChatHub : Window
                 Margin=new Thickness(2,0,9,0)};
             DockPanel.SetDock(clock,Dock.Left);title.Children.Add(clock);
         }
-        title.Children.Add(Portrait(peer,staff?0:staffId,36));
+        title.Children.Add(Portrait(peer,staff||session?.Group==true?0:staffId,36));
         var name=Text(peer,16,bold:true);name.VerticalAlignment=VerticalAlignment.Center;
-        name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;name.ToolTip=peer;
-        if(staff||session==null){
+        name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;name.ToolTip=session?.Group==true?session.Recipient.MemberNames:peer;
+        if(staff||session==null||session.Group){
             var identity=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             name.Margin=new Thickness(2,0,2,0);
             identity.Children.Add(name);
@@ -598,6 +606,7 @@ internal sealed partial class ChatHub : Window
     }
     readonly ContentControl pickupNotice=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
     internal Func<DeskCommand,Task>? PickupCommand;
+    PickupDecision? displayedDecision;
     PickupOffer? displayedOffer;
     Agent? displayedAgent;
     HashSet<Guid> awaiting=[];
@@ -611,10 +620,23 @@ internal sealed partial class ChatHub : Window
     void ShowPickup(DeskView data){
         var offer=data.Pickups?.FirstOrDefault(o=>data.Jobs.Any(j=>j.Id==o.RequestId && j.Started==null && j.Ended==null));
         var agent=offer==null?null:data.Agents.FirstOrDefault(a=>a.Id==offer.StaffId);
-        if(displayedOffer==offer&&displayedAgent==agent)return;
+        var decision=data.Jobs.FirstOrDefault(j=>j.Started==null&&j.Ended==null)?.PickupHistory?.LastOrDefault();
+        if(displayedOffer==offer&&displayedAgent==agent&&displayedDecision==decision)return;
+        displayedDecision=decision;
         displayedOffer=offer;displayedAgent=agent;
         pickupNotice.Content=null;
-        if(offer==null||agent==null)return;
+        if(offer==null||agent==null){
+            if(decision is {Accepted:false}){
+                var rejected=new StackPanel();
+                rejected.Children.Add(Text(decision.Name.Split(" · ")[0]+" muốn được tiếp nhận yêu cầu của bạn?",13,"#81313A",true));
+                var status=Text("Đã từ chối",13,"#BB2436",true);
+                status.HorizontalAlignment=HorizontalAlignment.Right;status.Margin=new Thickness(0,8,0,0);
+                rejected.Children.Add(status);
+                pickupNotice.Content=new Border{Child=rejected,Effect=WaitingShadow(),CornerRadius=new CornerRadius(16),Padding=new Thickness(16,12,16,12),
+                    Margin=new Thickness(0,12,0,0),Background=Color("#FFEBED"),BorderBrush=Color("#FAC4CA"),BorderThickness=new Thickness(1)};
+            }
+            return;
+        }
         Photos([agent]);
         var body=new StackPanel();
         var display=agent.Name.Split(" · ")[0];
@@ -637,8 +659,8 @@ internal sealed partial class ChatHub : Window
         reviews.Template=(ControlTemplate)FindResource("HubQuietButton");
         ratings.Children.Add(reviews);
         row.Children.Add(ratings);body.Children.Add(row);
-        pickupNotice.Content=new Border{Child=body,CornerRadius=new CornerRadius(10),Padding=new Thickness(9),
-            Margin=new Thickness(1,0,2,10),Background=Color("#F5FAFF"),BorderBrush=Color("#CEE3F4"),BorderThickness=new Thickness(1)};
+        pickupNotice.Content=new Border{Child=body,Effect=WaitingShadow(),CornerRadius=new CornerRadius(16),Padding=new Thickness(16,12,16,12),
+            Margin=new Thickness(0,12,0,0),Background=Color("#FFF6D9"),BorderBrush=Color("#F7DB89"),BorderThickness=new Thickness(1)};
     }
     readonly StackPanel waiting=new();
     readonly TextBlock queueTitle=Text("Chờ tiếp nhận",15,bold:true);
@@ -802,7 +824,7 @@ internal sealed partial class ChatHub : Window
         var shape=text.BuildGeometry(new Point());
         var bounds=shape.Bounds;
         circle.Children.Add(new System.Windows.Shapes.Ellipse{Fill=Color("#DCEEFF")});
-        if(clean=="Tất cả" && staffId==0){
+        if(clean=="Tất cả" && staffId==0||clean.StartsWith("Nhóm hỗ trợ · ",StringComparison.Ordinal)){
             circle.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M6 9 A3 3 0 1 0 6 3 A3 3 0 1 0 6 9 M1 17 C1 9 11 9 11 17 M13 4 A3 3 0 0 1 13 10 M14 12 Q19 12 19 17"),
                 Stretch=Stretch.Uniform,Width=size*.58,Height=size*.58,Stroke=ink,StrokeThickness=size*.048,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center});

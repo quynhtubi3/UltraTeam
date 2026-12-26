@@ -20,6 +20,7 @@ internal partial class LocalMedia
         if(selected)Volatile.Read(ref audioOwner)?.SelectAudio(false);
         Volatile.Write(ref audioOwner,selected?this:null);
         Interlocked.Increment(ref routeVersion);
+        if(!selected)Meter.Clear();
         RouteAudio(selected);
         if(selected&&broadcasting[1]&&Available)ShareSystem(true);
         if(!selected){

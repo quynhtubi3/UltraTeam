@@ -385,7 +385,7 @@ internal sealed class SupportListForm : DeskForm
     private async void MediaCommand(DeskCommand command){
         while(busy&&!closing&&active?.Id==command.Id)await Task.Delay(50);
         if(closing||active?.Id!=command.Id||conversation==null)return;
-        if(command.Action=="media" && (screen!=null || active.StaffId!=command.StaffId || !stopping.IsCompleted)){
+        if(command.Action=="media" && ((screen!=null)!=(command.OfferId==conversation.Extension) || (command.StaffId==0?!conversation.Group:active.StaffId!=command.StaffId) || !stopping.IsCompleted)){
             conversation.ClearOffer("Phiên đã thay đổi");return;
         }
         if(command.Action=="share"){
@@ -460,16 +460,15 @@ internal sealed class SupportListForm : DeskForm
             ApplyView(result,cmd.Action=="end"?cmd.Id:Guid.Empty);
             if(ratingsChanged && !endedHere)hub?.RefreshHistory();
             if(cmd.Action=="transfer")SupportDialog.Show("Đã gửi lời mời tham gia phiên hỗ trợ.",Text);
-            if(cmd.Action=="accept"&&active?.Members?.Length>1)RequestShare(active.Id);
             if(result.Declined)
                 SupportDialog.Show(this,"Hỗ trợ viên đã từ chối yêu cầu. Bạn có thể chọn nhân viên khác và gửi lại.","3TViewer",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            if(customer && result.ShareKey!=null && result.ShareNonce!=selectedNonce && active!=null)
+            if(customer && (screen==null||conversation?.Streaming==true) && result.ShareKey!=null && result.ShareNonce!=selectedNonce && active!=null)
             {
                 selectedNonce=result.ShareNonce!;
                 var job=active;
                 var nonce=selectedNonce;
                 if(result.Media?.Challenge==nonce){
-                    var consent=screen==null?conversation?.ConsumeOffer(result,nonce):null;
+                    var consent=conversation?.ConsumeOffer(result,nonce);
                     _=RespondToScreen(job.Id,nonce,result.ShareKey,consent!=null,consent);
                 }else conversation?.AskScreen(result.ShareBy??job.StaffName,yes=>_=RespondToScreen(job.Id,nonce,result.ShareKey,yes));
             }
@@ -531,7 +530,8 @@ internal sealed class SupportListForm : DeskForm
             conversation.StopScreen=CloseScreen;
             conversation.Self=data.Self;
             conversation.MediaCommand=MediaCommand;
-            conversation.Calls.Connect(proof,acceptedJob.StaffId);
+            conversation.Calls.Connect(proof,acceptedJob.StaffId,acceptedJob);
+            if(first&&staff&&acceptedJob.Members is {Length:>1} roster&&roster[^1].Id==data.Self)conversation.Joining=true;
             conversation.UpdateMedia(acceptedJob,data);
             conversation.Group=acceptedJob.Members?.Length>1;
             conversation.Transfer=Transfer;
@@ -648,9 +648,9 @@ internal sealed class SupportListForm : DeskForm
             {
                 var fresh=await link.Call(new("sync"),stop.Token);
                 if(fresh.Error!=null||fresh.ShareNonce!=nonce||fresh.ShareKey!=publicKey||closing||screen!=existing)return;
-                if(issued!=null&&(existing!=null||fresh.Media?.Token!=issued.Token||fresh.Media.Challenge!=nonce||
+                if(issued!=null&&((existing!=null)!=(conversation.Extension==issued.Token)||fresh.Media?.Token!=issued.Token||fresh.Media.Challenge!=nonce||
                     fresh.Media.StaffId!=issued.StaffId||fresh.Media.Audio!=issued.Audio||fresh.Media.Until<=fresh.Now||
-                    issued.Until<=DateTimeOffset.UtcNow||!fresh.Jobs.Any(j=>j.Id==id&&j.StaffId==issued.StaffId&&j.Ended==null)))return;
+                    issued.Until<=DateTimeOffset.UtcNow||!fresh.Jobs.Any(j=>j.Id==id&&(j.StaffId==issued.StaffId||j.Members?.Any(m=>m.Id==issued.StaffId)==true)&&j.Ended==null)))return;
                 stage="mở phiên";
                 opened=existing??await OpenScreenAsync(issued is {Audio:true}?issued.Token:default);
                 box=existing==null?await opened.ShareAsync(id,nonce,publicKey,fresh.ShareBy??active.StaffName):await opened.InviteMore(id,nonce,publicKey);

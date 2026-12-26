@@ -2,7 +2,7 @@ using ThreeTView.Signaling;
 using ThreeTView.Support;
 using Xunit;
 
-public sealed class DeskTests : IDisposable
+public sealed partial class DeskTests : IDisposable
 {
     private sealed class Clock : TimeProvider
     {
@@ -57,6 +57,11 @@ public sealed class DeskTests : IDisposable
         var accepted=Assert.Single((await Do(client,new("approvePickup",job.Id,OfferId:next))).Jobs);
         Assert.Equal(12,accepted.StaffId);Assert.NotNull(accepted.Started);Assert.Equal(12,Assert.Single(accepted.Members!).Id);
         Assert.Empty((await Do(staff,new("sync"))).Jobs);
+        Assert.Equal(new[]{false,true},accepted.PickupHistory!.Select(x=>x.Accepted));
+        Assert.Equal(12,accepted.PickupHistory![1].StaffId);
+        desk=new(new FileDeskStore(folder),clock);
+        var restored=Assert.Single((await Do(client,new("sync"))).Jobs);
+        Assert.Equal(accepted.PickupHistory,restored.PickupHistory);
         Assert.Null((await Do(boss,new("chat",job.Id,Text:"ok"))).Error);
     }
     [Fact] public async Task PickupClearsOnOfflineAndOriginalAcceptance(){
@@ -265,6 +270,61 @@ public sealed class DeskTests : IDisposable
         Assert.Equal(4,(await Do(client,new("sync"))).Agents.Single(a=>a.Id==winner.Staff.Id).Average);
     }
 
+    [Fact] public async Task GroupRosterAndFourIndependentInvitations(){
+        var third=new Actor(new StaffIdentity(13,"Bình"),null,"ip5");
+        var fourth=new Actor(new StaffIdentity(14,"Lan"),null,"ip6");
+        var people=new[]{staff,boss,third,fourth};
+        online=people.Select(p=>p.Staff!).ToArray();
+        var id=Assert.Single((await Do(client,new("create",StaffId:11,Text:"test"))).Jobs).Id;
+        await Do(staff,new("accept",id));
+        Assert.Equal(-1,await desk.CallSlot(id,client,default));
+        for(int i=1;i<4;i++){
+            Assert.Null((await Do(people[i-1],new("transfer",id,11+i))).Error);
+            Assert.Equal(-1,await desk.CallSlot(id,people[i],default));
+            Assert.Null((await Do(people[i],new("accept",id))).Error);
+            Assert.Equal(0,await desk.CallSlot(id,client,default));
+            for(int j=0;j<=i;j++)Assert.Equal(j+1,await desk.CallSlot(id,people[j],default));
+        }
+        Assert.Equal(-1,await desk.CallSlot(id,other,default));
+        var token=Guid.NewGuid();
+        Assert.Null((await Do(client,new("media",id,OfferId:token))).Error);
+        foreach(var person in people){
+            var offer=(await Do(person,new("sync"))).Media!;
+            Assert.Equal(person.Staff!.Id,offer.StaffId);
+            Assert.Equal(token,offer.Token);
+        }
+        await Do(client,new("end",id));
+        foreach(var person in people)Assert.Equal(-1,await desk.CallSlot(id,person,default));
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GroupScreenOffersAreIndependent(bool declineFirst){
+        var job=Assert.Single((await Do(client,new("create",StaffId:11,Text:"test"))).Jobs);
+        await Do(staff,new("accept",job.Id));
+        await Do(staff,new("transfer",job.Id,12));
+        await Do(boss,new("accept",job.Id));
+        var token=Guid.NewGuid();
+        Assert.Null((await Do(client,new("media",job.Id,OfferId:token))).Error);
+        Assert.True((await Do(boss,new("sync"))).Media!.GroupInvite);
+        Assert.Equal(11,(await Do(staff,new("sync"))).Media!.StaffId);
+        Assert.Equal(12,(await Do(boss,new("sync"))).Media!.StaffId);
+        var a=Guid.NewGuid().ToString("N");var b=Guid.NewGuid().ToString("N");
+        if(declineFirst)Assert.Null((await Do(staff,new("cancel-media",job.Id,OfferId:token))).Media);
+        else Assert.Null((await Do(staff,new("share",job.Id,Text:"A",Nonce:a,OfferId:token))).Error);
+        Assert.Null((await Do(boss,new("share",job.Id,Text:"B",Nonce:b,OfferId:token))).Error);
+        var todo=declineFirst?new[]{b}:new[]{a,b};
+        foreach(var _ in todo){
+            var result=await Do(client,new("sync"));
+            var nonce=result.ShareNonce!;
+            Assert.Contains(nonce,todo);
+            Assert.Equal(nonce==a?11:12,result.Media!.StaffId);
+            Assert.Null((await Do(client,new("answer",job.Id,Text:"box"+nonce,Nonce:nonce))).Error);
+        }
+        Assert.Null((await Do(staff,new("sync",Nonce:b))).ShareBox);
+        Assert.Equal("box"+b,(await Do(boss,new("sync",Nonce:b))).ShareBox);
+        if(!declineFirst)Assert.Equal("box"+a,(await Do(staff,new("sync",Nonce:a))).ShareBox);
+    }
     [Fact] public async Task MediaOfferBoundToCustomerAndAcceptedOnce(){
         var job=Assert.Single((await Do(client,new("create",Text:"test"))).Jobs);
         await Do(boss,new("accept",job.Id));

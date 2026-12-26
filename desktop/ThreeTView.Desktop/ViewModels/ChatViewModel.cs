@@ -29,13 +29,23 @@ public class ChatLine:TimedMessage {
     internal int MyReaction {get;private set;}
     Func<int,Task>? sendReaction;
     internal Func<int,Task>? SendReaction {get=>sendReaction;set{sendReaction=value;Changed(nameof(CanReact));}}
-    bool lastBySender;
+    bool lastBySender,lastReceived,lastMessage;
+    public bool LastMessage{get=>lastMessage;private set=>Set(ref lastMessage,value);}
+    public bool LastReceived{get=>lastReceived;private set=>Set(ref lastReceived,value);}
     public bool LastBySender{get=>lastBySender;internal set=>Set(ref lastBySender,value);}
     internal string AuthorKey {get;set;}="";
     internal void MarkLatest(IEnumerable<ChatLine> earlier){
+        var last=earlier.LastOrDefault(m=>m!=this);
+        if(last!=null)last.LastMessage=false;
+        LastMessage=true;
         var prior=earlier.LastOrDefault(m=>m!=this && m.IsLocal==IsLocal && m.AuthorKey==AuthorKey && m.Sender==Sender);
         if(prior!=null)prior.LastBySender=false;
         LastBySender=true;
+        if(!IsLocal){
+            var previous=earlier.LastOrDefault(m=>m!=this&&!m.IsLocal);
+            if(previous!=null)previous.LastReceived=false;
+            LastReceived=true;
+        }
     }
     public bool CanReact=>SendReaction!=null;
     public bool HasReactions=>reactions.Count>0;
@@ -47,12 +57,14 @@ public class ChatLine:TimedMessage {
         if(mine)MyReaction=index;
         Changed(nameof(SelectedFace));Changed(nameof(HasReactions));Changed(nameof(ReactionHint));
     }
-    public string ArchiveSender {get;init;}="";
+    string archiveSender="";
+    public string ArchiveSender {get=>archiveSender;set=>Set(ref archiveSender,value);}
     private bool delivered;
     private static long nextArrival;
     public long ArrivalOrder {get;}=Interlocked.Increment(ref nextArrival);
     public long Sequence {get;private set;}
-    internal void EndDeliveryTracking(){Sequence=0;SendReaction=null;}
+    public bool TrackReceipt=>IsLocal && Sequence>0;
+    internal void EndDeliveryTracking(){Sequence=0;Changed(nameof(TrackReceipt));SendReaction=null;}
     public string Sender {get;}
     public string Text {get;}
     public bool IsLocal {get;}
@@ -131,6 +143,9 @@ public sealed class ChatViewModel:Observable {
     private void ClearGroupAttempt(){groupAttempt?.Fail();groupAttempt=null;groupText="";}
 
     // This reserved label contains spaces, which a validated computer name cannot contain.
+    internal Action<int,string>? DisconnectPeer;
+    internal Task DisconnectPeerAsync(int slot,string peer)=>CopyRoomMessageAsync(
+        System.Text.Json.JsonSerializer.Serialize(new {disconnect=slot,peer}),RosterLabel);
     private const string RosterLabel=" /members/ ";
     private string? advertisedRoster;
     internal IReadOnlyList<string> OtherMembers {get;private set;}=[];
@@ -148,7 +163,9 @@ public sealed class ChatViewModel:Observable {
     internal Action<bool,string>? RoomMessage;
     internal Func<string,string,long,Task>? SendRoomCopy;
     public string ConversationTitle=>PeerComputerName.Length>0?PeerComputerName:RemoteName;
-    private sealed record Conversation(string Invitation,DateTimeOffset Until,ChatLine[] Lines,BroadcastMessage[] Group,DateTimeOffset Start);
+    internal bool[] MediaIntent {get;private set;}=new bool[3];
+    internal void DetachMediaIntent()=>MediaIntent=new bool[3];
+    private sealed record Conversation(string Invitation,DateTimeOffset Until,ChatLine[] Lines,BroadcastMessage[] Group,DateTimeOffset Start,bool[] Intent);
     internal bool InGroup {get;set;}
     internal Func<BroadcastMessage[]>? SnapshotGroup;
     internal BroadcastMessage[] RestoredGroup {get;set;}=[];
@@ -159,7 +176,7 @@ public sealed class ChatViewModel:Observable {
                 var copy=new ChatLine(line.Sender,line.Text,line.IsLocal,0,line.Time,line.At);
                 if(line.Delivered)copy.MarkDelivered();
                 return copy;
-            }).ToArray(),SnapshotGroup?.Invoke()??[],StartedAt);
+            }).ToArray(),SnapshotGroup?.Invoke()??[],StartedAt,MediaIntent);
     }
     internal void TransferSwap(ChatViewModel destination,System.Text.Json.JsonElement offer){
         var saved=pendingSwap;
@@ -179,6 +196,8 @@ public sealed class ChatViewModel:Observable {
             if(saved.Until>DateTimeOffset.UtcNow && value.TryGetProperty("reverseInvitation",out var id) && id.GetString()==saved.Invitation)
             {
                 StartedAt=saved.Start;
+                Array.Copy(saved.Intent,MediaIntent,3);
+                Changed(nameof(MediaIntent));
                 foreach(var line in saved.Lines)Messages.Add(line);
                 RestoredGroup=saved.Group;
             }
@@ -202,6 +221,11 @@ public sealed class ChatViewModel:Observable {
                     var roster=doc.RootElement;
                     DateTimeOffset? first=null;
                     if(roster.ValueKind==System.Text.Json.JsonValueKind.Object){
+                        if(roster.TryGetProperty("disconnect",out var index)&&index.ValueKind==System.Text.Json.JsonValueKind.Number&&
+                            index.TryGetInt32(out var slot)&&slot>=0&&slot<12&&roster.TryGetProperty("peer",out var peer)&&
+                            peer.ValueKind==System.Text.Json.JsonValueKind.String){
+                            DisconnectPeer?.Invoke(slot,peer.GetString()!);return;
+                        }
                         if(roster.TryGetProperty("start",out var start)&&start.ValueKind==System.Text.Json.JsonValueKind.String&&
                             start.TryGetDateTimeOffset(out var when)&&when<=DateTimeOffset.UtcNow)first=when;
                         if(!roster.TryGetProperty("people",out roster))return;

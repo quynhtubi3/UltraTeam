@@ -17,6 +17,11 @@ public partial class ChatPanel:UserControl {
         e.Handled=true;
         ShowReactions(sender);
     }
+    private static ListBoxItem? FindMessageRow(DependencyObject child){
+        for(DependencyObject? node=child;node!=null;node=VisualTreeHelper.GetParent(node))
+            if(node is ListBoxItem row)return row;
+        return null;
+    }
     private void ShowReactions(object sender){
         if(sender is not Button button||button.DataContext is not ChatLine line||!line.CanReact)return;
         if(reactionPicker?.PlacementTarget==button)return;
@@ -50,7 +55,7 @@ public partial class ChatPanel:UserControl {
             b.MouseEnter+=(_,_)=>icon.Width=icon.Height=22;b.MouseLeave+=(_,_)=>icon.Width=icon.Height=19;
             b.Click+=async (_,_)=>{
                 popup.IsOpen=false;
-                if(line.SendReaction==null||!IsVisible)return;
+                if(line.SendReaction==null||!button.IsVisible||button.DataContext!=line)return;
                 try{await line.SendReaction(line.MyReaction==n?0:n);}
                 catch(OperationCanceledException){}
                 catch(IOException ex){ViewerDialog.Show(ex.Message);}
@@ -59,24 +64,40 @@ public partial class ChatPanel:UserControl {
         }
         RoutedEventHandler close=(_,_)=>popup.IsOpen=false;
         reactionPicker=popup;
+        // Keep the entire row above adjacent bubbles while the pointer is in the popup.
+        var row=FindMessageRow(button);
+        if(row!=null)Panel.SetZIndex(row,3);
         bool trigger=button.Name=="PickReaction";
         if(trigger)button.Visibility=Visibility.Visible;
-        var dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
+        // A transparent Popup has a separate HWND. WPF can report both surfaces
+        // as not hovered while the pointer crosses the shadow or a scaled edge.
+        var dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(65)};
+        long lastInside=Environment.TickCount64;
+        bool Near(FrameworkElement element,Point screen){
+            if(!element.IsVisible||PresentationSource.FromVisual(element)==null)return false;
+            var area=new Rect(element.RenderSize);
+            area.Inflate(5,7);
+            return area.Contains(element.PointFromScreen(screen));
+        }
         dismiss.Tick+=(_,_)=>{
-            dismiss.Stop();
-            if(!button.IsMouseOver&&!popup.Child.IsMouseOver)popup.IsOpen=false;
+            if(!popup.IsOpen||!button.IsVisible){dismiss.Stop();popup.IsOpen=false;return;}
+            var cursor=System.Windows.Forms.Cursor.Position;
+            var point=new Point(cursor.X,cursor.Y);
+            if(Near(button,point)||Near(strip,point))lastInside=Environment.TickCount64;
+            else if(Environment.TickCount64-lastInside>=350)popup.IsOpen=false;
         };
-        MouseEventHandler leave=(_,_)=>dismiss.Start();
+        popup.Opened+=(_,_)=>{lastInside=Environment.TickCount64;dismiss.Start();};
         DependencyPropertyChangedEventHandler recycled=(_,_)=>popup.IsOpen=false;
         button.DataContextChanged+=recycled;
-        button.MouseLeave+=leave;
-        popup.Child.MouseLeave+=leave;
+
+
         button.Unloaded+=close;
         popup.Closed+=(_,_)=>{
             dismiss.Stop();
             button.Unloaded-=close;
             button.DataContextChanged-=recycled;
-            button.MouseLeave-=leave;
+
+            if(row!=null)row.ClearValue(Panel.ZIndexProperty);
             if(trigger)button.ClearValue(VisibilityProperty);
             if(reactionPicker==popup)reactionPicker=null;
         };

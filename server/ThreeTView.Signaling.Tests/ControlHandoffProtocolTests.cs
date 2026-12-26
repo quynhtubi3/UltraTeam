@@ -118,7 +118,8 @@ public sealed class ControlHandoffProtocolTests {
         Assert.Equal(1,f.Hub.SessionCount);
     }
     [Theory][InlineData("join")][InlineData("host-invite")][InlineData("parallel")][InlineData("expire")][InlineData("disconnect")][InlineData("revoke")]
-    public void ReversePairRequiresBothAuthenticatedRolesAndSingleUseTickets(string outcome){
+    public Task ReversePairRequiresBothAuthenticatedRolesAndSingleUseTickets(string outcome)=>RunReverse(outcome);
+    internal static async Task RunReverse(string outcome,Func<Task>? pendingAction=null,Func<Task>? releasedAction=null){
         var clock=new Clock();var directory=new DesktopDirectory(clock);
         DesktopEnrollmentReply Enroll(){
             using var key=ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -174,11 +175,13 @@ public sealed class ControlHandoffProtocolTests {
             var invite=prompt.GetProperty("inviteId").GetString()!;
             var accept=Envelope("role-answer",grant,("inviteId",invite),("accepted",true));
             Assert.Throws<ProtocolException>(()=>hub.Handle(inviter,accept));
+            if(pendingAction!=null)await pendingAction();
             hub.Handle(responder,accept);
             hub.Handle(h,Envelope("role-released",grant,("inviteId",invite),("nativeGeneration",5),
                 ("epochFenced",true),("keysReleased",true),("buttonsReleased",true),("osLeaseReleased",true)));
             JsonElement Join(Peer old)=>M(new{type="role-join",sessionId,ticket=Take(old,"role-join-ready").GetProperty("ticket").GetString()});
             var forHost=Join(v);var forViewer=Join(h);
+            if(releasedAction!=null)await releasedAction();
             Assert.Throws<ProtocolException>(()=>hub.Handle(reverseHost,forViewer));
             Assert.Throws<ProtocolException>(()=>hub.Handle(v,forViewer));
             hub.Handle(reverseHost,forHost);

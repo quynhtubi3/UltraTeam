@@ -94,8 +94,17 @@ internal sealed class SupportScreen : IAsyncDisposable
                 if(!hosting || !customer){Dispatcher.CurrentDispatcher.BeginInvoke(new Action(RequestStop));return;}
                 if(!model.PasswordDecisionPending && consent==null){consent=new IncomingWindow(model);consent.Show();}
             };
+            void StopIfEmpty(){
+                if(disposed||!hosting||!streaming||model.IsActive||model.IsPending||model.HasAdditionalHostSessions)return;
+                RequestStop();
+            }
+            model.PropertyChanged+=(_,change)=>{
+                if(change.PropertyName==nameof(MainViewModel.HasAdditionalHostSessions)&&streaming)
+                    Dispatcher.CurrentDispatcher.BeginInvoke(new Action(StopIfEmpty));
+            };
             model.SharingChanged=active=>{
                 if(disposed||!hosting)return;
+                if(!active&&model.HasAdditionalHostSessions)return;
                 conversation.SetStreaming(active);
                 if(active){
                     if(streaming)return;
@@ -104,7 +113,7 @@ internal sealed class SupportScreen : IAsyncDisposable
                         if(previous!=viewer && !previous.IsClosed)_=previous.CloseAsync();
 
                 }
-                else if(streaming)Dispatcher.CurrentDispatcher.BeginInvoke(new Action(()=>{if(hosting)RequestStop();}));
+                else if(streaming)Dispatcher.CurrentDispatcher.BeginInvoke(new Action(StopIfEmpty));
             };
             timeout.Tick+=(_,_)=>RequestStop();
         }

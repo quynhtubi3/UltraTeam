@@ -20,11 +20,11 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
     private readonly SemaphoreSlim gate=new(1,1);
     private Dictionary<Guid,Job>? jobs;
     private readonly Dictionary<Guid,PickupOffer> pickups=[];
-    private readonly Dictionary<Guid,MediaOffer> media=[];
+    private readonly Dictionary<(Guid Job,int Staff),MediaOffer> media=[];
     private readonly Dictionary<Guid,List<ChatLine>> chats=[];
     // Position 1 is the request, followed by the full transcript, not the 200-line window.
     private readonly Dictionary<Guid,(int Customer,int Staff)> seen=[];
-    private readonly Dictionary<Guid,(string Key,string Nonce,string? Box,DateTimeOffset Expires,string Owner,string Sender)> shares=[];
+    private readonly Dictionary<(Guid Job,int Staff),(string Key,string Nonce,string? Box,DateTimeOffset Expires,string Owner,string Sender)> shares=[];
     private readonly Dictionary<int,List<Review>> reviews=[];
     private long ratingRevision;
 
@@ -115,6 +115,18 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
             }
             var current=jobs.Values.Where(j=>j.Ended==null).ToArray();
             bool Available(int id)=>online.Any(a=>a.Id==id)&&!current.Any(j=>j.Started!=null&&Eligible(j,id));
+            // Revoke a pending transfer as soon as the roster observes an unavailable recipient.
+            // Persist the revocation so reconnecting or restarting cannot revive the invitation.
+            async Task CleanTransfers(){
+                for(int i=0;i<current.Length;i++){
+                    var item=current[i];
+                    if(item.Invite==0||Available(item.Invite))continue;
+                    var cleared=item with {Invite=0,Inviter=0};
+                    await Save(cleared);
+                    current[i]=cleared;
+                }
+            }
+            await CleanTransfers();
             void CleanPickups(){
                 foreach(var p in pickups.Values.ToArray())
                     if(!Available(p.StaffId)||!jobs.TryGetValue(p.RequestId,out var item)||item.Started!=null||item.Ended!=null)
@@ -152,11 +164,12 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 if(staff!=null||!jobs.TryGetValue(c.Id,out var pending)||!Mine(pending)||
                     !pickups.TryGetValue(c.Id,out var offer)||offer.Token!=c.OfferId)
                     return Error("Đề nghị tiếp nhận không còn hiệu lực.");
-                if(c.Action=="approvePickup"){
-                    var agent=online.First(a=>a.Id==offer.StaffId);
-                    await Save(pending with {Started=now,StaffId=agent.Id,StaffName=agent.Name,
-                        Members=[new Member(agent.Id,agent.Name,now)]});
-                }
+                var applicant=online.First(a=>a.Id==offer.StaffId);
+                var approved=c.Action=="approvePickup";
+                pending=pending with {PickupHistory=[..pending.PickupHistory??[],new PickupDecision(applicant.Id,applicant.Name,approved,now)]};
+                if(approved)pending=pending with {Started=now,StaffId=applicant.Id,StaffName=applicant.Name,
+                    Members=[new Member(applicant.Id,applicant.Name,now)]};
+                await Save(pending);
                 pickups.Remove(c.Id);
             }
             else if(c.Action=="create" && who.Client is {} customer)
@@ -211,7 +224,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                         var from=members.First(m=>m.Id==job.Inviter);
                         await Save(job with {Invite=0,Inviter=0,StaffId=next.Id,StaffName=next.Name,
                             Members=[..members,new Member(next.Id,next.Name,now,from.Name)]});
-                        if(media.Remove(job.Id,out var oldOffer)&&oldOffer.Challenge!=null)shares.Remove(job.Id);
+                        foreach(var k in media.Keys.Where(k=>k.Job==job.Id).ToArray())if(media.Remove(k,out var oldOffer)&&oldOffer.Challenge!=null)shares.Remove(k);
                     }
                 }
                 else if(c.Action=="decline")
@@ -238,7 +251,9 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 else if(c.Action=="end" && (job.Started!=null || staff==null))
                 {
                     await Save(job with {Ended=now,Invite=0,Inviter=0,Cancelled=job.Started==null});
-                    media.Remove(job.Id);chats.Remove(job.Id); shares.Remove(job.Id);seen.Remove(job.Id);
+                    foreach(var k in media.Keys.Where(k=>k.Job==job.Id).ToArray())media.Remove(k);
+                    foreach(var k in shares.Keys.Where(k=>k.Job==job.Id).ToArray())shares.Remove(k);
+                    chats.Remove(job.Id);seen.Remove(job.Id);
                 }
                 else if(job.Started==null) return Error("Chưa tiếp nhận yêu cầu.");
                 else if(c.Action=="chat" && !string.IsNullOrWhiteSpace(c.Text))
@@ -249,32 +264,41 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                     lines.Add(line);
                     if(lines.Count>200) lines.RemoveAt(0);
                 }
-                else if(c.Action=="media" && staff==null && c.OfferId!=Guid.Empty && c.StaffId==job.StaffId &&
-                        !shares.ContainsKey(job.Id) && !media.ContainsKey(job.Id)){
-                    media[job.Id]=new(c.OfferId,job.StaffId,c.WithAudio,now.AddSeconds(90));
+                else if(c.Action=="media" && staff==null && c.OfferId!=Guid.Empty &&
+                    (c.StaffId==job.StaffId || c.StaffId==0 && job.Members is {Length:>1}) &&
+                    !shares.Any(p=>p.Key.Job==job.Id&&p.Value.Box==null)&&!media.Keys.Any(k=>k.Job==job.Id)){
+                    var ids=c.StaffId==0?job.Members!.Select(m=>m.Id).Distinct().ToArray():new[]{job.StaffId};
+                    foreach(var id in ids)media[(job.Id,id)]=new(c.OfferId,id,c.WithAudio,now.AddSeconds(90),GroupInvite:c.StaffId==0);
                 }
-                else if(c.Action=="cancel-media" && media.TryGetValue(job.Id,out var pending) && pending.Token==c.OfferId &&
-                        (staff==null||staff.Id==pending.StaffId)){
-                    media.Remove(job.Id);
-                    if(pending.Challenge!=null)shares.Remove(job.Id);
+                else if(c.Action=="cancel-media"){
+                    foreach(var k in media.Where(p=>p.Key.Job==job.Id&&p.Value.Token==c.OfferId&&
+                        (staff==null||staff.Id==p.Key.Staff)).Select(p=>p.Key).ToArray()){
+                        if(media[k].Challenge!=null)shares.Remove(k);
+                        media.Remove(k);
+                    }
                 }
-                else if(c.Action=="share" && staff!=null && c.Text.Length>0 && c.Nonce.Length==32 && !shares.ContainsKey(job.Id)){
+                else if(c.Action=="share" && staff!=null && c.Text.Length>0 && c.Nonce.Length==32 &&
+                    !shares.ContainsKey((job.Id,staff.Id))&&!shares.Any(p=>p.Key.Job==job.Id&&p.Value.Nonce==c.Nonce)){
+                    var k=(job.Id,staff.Id);
                     if(c.OfferId!=Guid.Empty){
-                        if(!media.TryGetValue(job.Id,out var offer)||offer.Token!=c.OfferId||offer.StaffId!=staff.Id||
-                           job.StaffId!=staff.Id||offer.Challenge!=null)return Error("Lời mời không còn hiệu lực.");
-                        media[job.Id]=offer with {Challenge=c.Nonce};
-                    }else if(media.ContainsKey(job.Id))return Error("Vui lòng trả lời lời mời trong chat.");
-                    shares[job.Id]=(c.Text,c.Nonce,null,now.AddSeconds(90),who.Session,staff.Name);
+                        if(!media.TryGetValue(k,out var offer)||offer.Token!=c.OfferId||offer.Challenge!=null||
+                            !Eligible(job,staff.Id))return Error("Lời mời không còn hiệu lực.");
+                        media[k]=offer with {Challenge=c.Nonce};
+                    }else if(media.Keys.Any(m=>m.Job==job.Id)||shares.Keys.Any(m=>m.Job==job.Id))
+                        return Error("Vui lòng trả lời lời mời trong chat.");
+                    shares[k]=(c.Text,c.Nonce,null,now.AddSeconds(90),who.Session,staff.Name);
                 }
-                else if(c.Action=="answer" && staff==null && shares.TryGetValue(job.Id,out var q) && q.Nonce==c.Nonce && q.Box==null)
-                {
-                    media.Remove(job.Id);
-                    if(c.Text.Length==0) shares.Remove(job.Id);
-                    else shares[job.Id]=(q.Key,q.Nonce,c.Text,now.AddSeconds(20),q.Owner,q.Sender);
+                else if(c.Action=="answer" && staff==null){
+                    var k=shares.FirstOrDefault(p=>p.Key.Job==job.Id&&p.Value.Nonce==c.Nonce&&p.Value.Box==null).Key;
+                    if(k.Job!=job.Id||!shares.TryGetValue(k,out var q))return Error("Lời mời không còn hiệu lực.");
+                    media.Remove(k);
+                    if(c.Text.Length==0)shares.Remove(k);
+                    else shares[k]=(q.Key,q.Nonce,c.Text,now.AddSeconds(20),q.Owner,q.Sender);
                 }
                 else return Error("Thao tác không còn phù hợp với phiên.");
             }
             current=jobs.Values.Where(j=>j.Ended==null).ToArray();
+            await CleanTransfers();
             CleanPickups();
             var mine=current.Where(Mine).OrderBy(j=>j.Automatic).ThenBy(j=>j.Requested).ToList();
             // Only signal the outcome to the requesting customer, never the staff's internal notes.
@@ -295,17 +319,20 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 else read.Staff=Math.Max(read.Staff,c.ReadThrough);
                 seen[activeId]=read;
             }
-            var pendingMedia=media.GetValueOrDefault(activeId);
-            if(staff!=null && pendingMedia?.StaffId!=staff.Id)pendingMedia=null;
-            var share=shares.GetValueOrDefault(activeId);
+            // Serialize customer handshakes by arrival. Replies remain private to each accepting session.
+            var route=staff!=null?(activeId,staff.Id):shares.Where(p=>p.Key.Job==activeId&&p.Value.Box==null)
+                .OrderBy(p=>p.Value.Expires).Select(p=>p.Key).FirstOrDefault();
+            var pendingMedia=media.GetValueOrDefault(route);
+            if(staff==null&&route==default)pendingMedia=media.FirstOrDefault(p=>p.Key.Job==activeId).Value;
+            var share=shares.GetValueOrDefault(route);
             var deliver=staff!=null && share.Box!=null && c.Nonce==share.Nonce && share.Owner==who.Session;
-            if(deliver) shares.Remove(activeId);
+            if(deliver) shares.Remove(route);
             // Never expose decline notes or machine details to the shared queue.
             var visible=mine.Select(j=>staff!=null && SharedWaiting(j)
                 ? j with {StaffId=0,StaffName="",CustomerId="",Machine="",Address="",Declines=null}
                 : j with {Declines=null}).ToArray();
             if(staff!=null)visible=[..visible,..current.Where(j=>j.Invite==staff.Id).Select(j=>j with {Started=null,Automatic=false,Machine="",Address="",Declines=null,Transcript=null})];
-            visible=visible.Select(j=>j with {Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
+            visible=visible.Select(j=>j with {PickupHistory=staff!=null&&j.Started==null?null:j.PickupHistory,Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
             // Read-only cards are separate from actionable jobs and notifications.
             Job[]? others=staff==null?null:current
                 .Where(j=>!j.Automatic && j.Started==null && !j.Cancelled && !Mine(j) && j.Invite!=staff.Id)

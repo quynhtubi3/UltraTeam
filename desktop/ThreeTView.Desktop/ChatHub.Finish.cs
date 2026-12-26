@@ -54,7 +54,7 @@ internal sealed partial class ChatHub
             saved.MaxWidth=260;
             ((ViewModels.ChatViewModel)panel.DataContext).History.Add(saved);
         }
-        if(row.Stars is int savedStars)ShowRating(savedStars,comment);
+        if(!staff && row.Stars is int savedStars)ShowRating(savedStars,comment);
         if(!staff&&(row.Stars!=null||row.Started==null)){
             if(mode==FinishMode.End)panel.Loaded+=(_,_)=>scroll.ScrollIntoView(scroll.Items[^1]);
             return root;

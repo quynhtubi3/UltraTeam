@@ -31,6 +31,7 @@ internal partial class LocalMedia:Observable,IDisposable
     ChatRecipient[] peers=[];
     long lease;
     readonly bool[] broadcasting=new bool[3];
+    public VoiceMeter Meter {get;}=new();
     public bool Live=>wanted[1];
     public bool CameraLive=>wanted[2];
     public bool CameraPending=>false;
@@ -56,7 +57,10 @@ internal partial class LocalMedia:Observable,IDisposable
         Audio.Refresh();Camera.Refresh();
     }
     internal void Bind(ChatRecipient[] endpoints){
-        if(peers.SequenceEqual(endpoints)){ResumeSharing();Refresh();return;}
+        if(peers.SequenceEqual(endpoints)){
+            for(byte k=1;k<=2;k++)if(!wanted[k]&&peers.Any(p=>p.Sharing[k]))wanted[k]=true;
+            ResumeSharing();Refresh();return;
+        }
         Clear();
         foreach(var p in peers)p.Chat.Tools.PropertyChanged-=ChangedTools;
         if(AudioSelected)RouteAudio(false);
@@ -120,6 +124,7 @@ internal partial class LocalMedia:Observable,IDisposable
             if(local[kind]!=source||ct.IsCancellationRequested||(kind==1&&!AudioSelected))return;
             if(!Available||!broadcasting[kind]&&!StartTransport(kind)){Stop(kind);return;}
             if(!broadcasting[kind]){broadcasting[kind]=true;if(kind==1)ShareSystem(true);Refresh();}
+            if(kind==1)Meter.Push(frame);
             Transmit(kind,frame);
         }
 
@@ -146,6 +151,7 @@ internal partial class LocalMedia:Observable,IDisposable
     }
     protected void Stop(byte kind){
         var source=local[kind];if(source==null)return;
+        if(kind==1)Meter.Clear();
         local[kind]=null;source.Cancel();
         if(broadcasting[kind]){
             broadcasting[kind]=false;
@@ -154,8 +160,9 @@ internal partial class LocalMedia:Observable,IDisposable
         }
         Refresh();
     }
-    internal void Receive(ChatRecipient sender,string packet,bool hub){
-        int index=Array.IndexOf(peers,sender);
+    internal void Receive(ChatRecipient sender,string packet,bool hub,ChatRecipient[]? routes=null){
+        routes??=peers;
+        int index=Array.IndexOf(routes,sender);
         if(index<0||packet.Length<4||packet.Length>14000||packet[1]!=':'||packet[3]!=':'||
            packet[0] is not ('1' or '2')||packet[2] is <'0' or >'9')return;
         int slot=packet[2]-'0';
@@ -165,11 +172,12 @@ internal partial class LocalMedia:Observable,IDisposable
         try{bytes=Convert.FromBase64String(packet[4..]);}catch(FormatException){return;}
         if(kind==2&&bytes.AsSpan().SequenceEqual("3TV:no-camera"u8))bytes=[];
         if(!Valid(kind,bytes))return;
+        if(kind==1&&slot==0&&!sender.Incoming)sender.Chat.Tools.Meter.Push(bytes);
         if(hub){
             slot=index+1;
-            for(int i=0;i<peers.Length;i++)if(i!=index){
+            for(int i=0;i<routes.Length;i++)if(i!=index){
                 var remoteSlot=i<index?index:index+1;
-                peers[i].Chat.Tools.SendMedia(kind+":"+remoteSlot+":"+packet[4..]);
+                routes[i].Chat.Tools.SendMedia(kind+":"+remoteSlot+":"+packet[4..]);
             }
         }
         string name=sender.Name;
@@ -209,9 +217,6 @@ internal partial class LocalMedia:Observable,IDisposable
                     var w=feed.Window=new PeerCameraWindow(name);
                     w.Closed+=(_,_)=>{feed.Hidden=true;feed.Window=null;};
                     if(!w.OpenProtected()){feed.Close();feed.Hidden=true;return;}
-                    var position=System.Windows.Application.Current.Windows.OfType<PeerCameraWindow>().Count(x=>x!=w);
-                    w.Left=Math.Max(System.Windows.SystemParameters.WorkArea.Left,w.Left-326*(position%3));
-                    w.Top+=222*(position/3);
                 }
                 if(feed.Window?.Protected==true)feed.Window.Display(bytes);else Drop(key);
             }

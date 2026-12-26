@@ -9,12 +9,13 @@ public sealed record StaffDecline(int StaffId,DateTimeOffset At,string Content);
 public sealed record Job(Guid Id,string CustomerId,string Account,string Requester,string Content,string Machine,string Address,
     int StaffId,string StaffName,bool Automatic,DateTimeOffset Requested,DateTimeOffset? Started=null,
     DateTimeOffset? Ended=null,int? Stars=null,string Comment="",DateTimeOffset? Rated=null,bool Cancelled=false,string? OriginalContent=null,StaffDecline[]? Declines=null,
-    string Source="3TCloud",string AccountCode="",Member[]? Members=null,int Invite=0,int Inviter=0,ChatLine[]? Transcript=null,string CloudDatabase="")
+    string Source="3TCloud",string AccountCode="",Member[]? Members=null,int Invite=0,int Inviter=0,ChatLine[]? Transcript=null,string CloudDatabase="",PickupDecision[]? PickupHistory=null)
 {
     public long Seconds => Started.HasValue && Ended.HasValue ? Math.Max(0,(long)(Ended.Value-Started.Value).TotalSeconds) : 0;
 }
+public sealed record PickupDecision(int StaffId,string Name,bool Accepted,DateTimeOffset At);
 public sealed record PickupOffer(Guid RequestId,int StaffId,Guid Token);
-public sealed record MediaOffer(Guid Token,int StaffId,bool Audio,DateTimeOffset Until,string? Challenge=null);
+public sealed record MediaOffer(Guid Token,int StaffId,bool Audio,DateTimeOffset Until,string? Challenge=null,bool GroupInvite=false);
 public sealed record DeskCommand(string Action,Guid Id=default,int StaffId=0,string Text="",int Stars=0,string Machine="",string Nonce="",int Skip=0,Guid ReadJob=default,int ReadThrough=0,Guid OfferId=default,bool WithAudio=false);
 public sealed record ThreadSummary(Guid Id,string Subject,string Requester,string Team,DateTimeOffset Ended,int? Stars,int FinalStaffId=0,DateTimeOffset? Started=null);
 public sealed record DeskView(DateTimeOffset Now,Agent[] Agents,Job[] Jobs,ChatLine[] Lines,Review[]? Reviews=null,
