@@ -223,7 +223,8 @@ void Codec::send(IMFSample* sample,const std::atomic_bool& stop) {
     check(transform_->ProcessInput(inputId_,sample,0),"MFT ProcessInput");
     if(asynchronous_) inputCredits_.consume();
 }
-ComPtr<IMFSample> Codec::receive() {
+ComPtr<IMFSample> Codec::receive(bool* needsInput) {
+    if(needsInput)*needsInput=false;
     for(int attempt=0;attempt<4;++attempt) {
         // An async output event authorizes exactly one ProcessOutput call,
         // including a call returning STREAM_CHANGE or NEED_MORE_INPUT.
@@ -251,7 +252,7 @@ ComPtr<IMFSample> Codec::receive() {
             if(encoding_)selectEncodedType();else selectDecodedType();
             continue;
         }
-        if(hr==MF_E_TRANSFORM_NEED_MORE_INPUT) return {};
+        if(hr==MF_E_TRANSFORM_NEED_MORE_INPUT){if(needsInput)*needsInput=true;return {};}
         check(hr,"MFT ProcessOutput");
         if(!mftHasSample(output.dwStatus)) return {};
         if(!result) throw std::runtime_error("MFT succeeded without a sample or NO_SAMPLE status");

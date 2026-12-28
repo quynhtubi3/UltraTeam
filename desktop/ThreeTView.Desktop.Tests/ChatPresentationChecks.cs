@@ -38,7 +38,7 @@ internal static class ChatPresentationChecks {
                 Assert.NotEqual(((SolidColorBrush)incoming.Background).Color,((SolidColorBrush)outgoing.Background).Color);
                 Capture(window,Path.Combine(previews,$"{(docked?"dock":"window")}-{(light?"light":"dark")}.png"));
             }
-            Assert.True(Find<TextBlock>(outgoing,t=>t.Name=="Body").IsVisible);
+            Assert.True(Find<SelectableMessage>(outgoing,t=>t.Name=="Body").IsVisible);
             Assert.False(Find<System.Windows.Shapes.Path>(outgoing,p=>p.Name=="Like").IsVisible);
             model.SetReady(false);model.SetReady(true);
             model.Add(false,"👍");model.Add(true,"👍");Pump();
@@ -47,7 +47,7 @@ internal static class ChatPresentationChecks {
                 var like=Find<System.Windows.Shapes.Path>(bubble,p=>p.Name=="Like");
                 Assert.True(like.IsVisible);
                 Assert.Equal(25d,like.ActualWidth);
-                Assert.False(Find<TextBlock>(bubble,t=>t.Name=="Body").IsVisible);
+                Assert.False(Find<SelectableMessage>(bubble,t=>t.Name=="Body").IsVisible);
             }
             foreach(bool light in new[]{true,false}){
                 App.Theme(light,persist:false);Pump();

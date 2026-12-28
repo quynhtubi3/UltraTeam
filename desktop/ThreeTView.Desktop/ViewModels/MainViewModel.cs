@@ -424,7 +424,7 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
             if(epoch!=viewerGeneration || session.IsClosed || disposing){await session.CloseAsync();return;}
             const string mode="balanced";
             await session.StartAsync(currentClient.NativeConfig(currentEnrollment,false,target,secret,mode),parent,Path.Combine(root,"diagnostics",Guid.NewGuid().ToString("N")));
-            ClearSubmittedCredential(requestedId,secret);
+            // Keep the visible PIN for this partner. Changing RemoteId clears it.
         }catch(OperationCanceledException) when(disposing || session?.IsClosed==true){if(session is not null)await session.CloseAsync();}
         catch{if(session is not null)await session.CloseAsync();throw;}
         // OpenViewer consumes the one-shot hint; clear it even when the attempt
@@ -485,12 +485,6 @@ public sealed class MainViewModel:Observable,IAsyncDisposable {
         return true;
     }
     private void ActivateRemoteSession(RemoteSession session){if(!session.IsClosed && ReferenceEquals(session,SelectedSession))ScheduleInputFocus();}
-    internal void ClearSubmittedCredential(string id,string submittedPassword){
-        // Startup of C must not erase D's newly typed credentials while C awaits
-        // its native pipe. Successful credentials use a separate DPAPI store.
-        if(NormalizeId(RemoteId)!=id||RemotePassword.Trim().Replace(" ","").ToUpperInvariant()!=submittedPassword)return;
-        RemotePassword="";ClearRemotePassword?.Invoke();
-    }
     public bool RestoreRecentSession(string id){
         var compact=NormalizeId(id);var session=Sessions.FirstOrDefault(s=>!s.IsClosed&&!s.IsEnded&&(s.ConnectionId==compact||s.TargetId==compact));
         if(session is null)return false;SelectedSession=session;RestoreViewer?.Invoke(session);return true;

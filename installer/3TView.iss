@@ -1,4 +1,4 @@
-; 3TViewer per-user installer. Build with scripts/build-release.ps1; do not compile by hand.
+﻿; 3TViewer per-user installer. Build with scripts/build-release.ps1; do not compile by hand.
 #ifndef StageDir
   #error Pass /DStageDir=<packaged publish directory> to ISCC
 #endif
@@ -59,15 +59,15 @@ ChangesAssociations=no
 ChangesEnvironment=no
 CloseApplications=yes
 RestartApplications=no
-InfoBeforeFile=PREINSTALL-VI.txt
-ShowLanguageDialog=auto
+DisableWelcomePage=yes
+ShowLanguageDialog=no
+UsePreviousLanguage=no
 SetupLogging=yes
 Uninstallable=yes
 UsePreviousAppDir=yes
 
 [Languages]
 Name: "vietnamese"; MessagesFile: "Vietnamese.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

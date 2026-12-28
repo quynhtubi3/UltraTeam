@@ -153,13 +153,14 @@ public partial class MainWindow:Window {
         for(int index=0;index<fields.Length;index++){
             var field=fields[index];
             field.TabIndex=index;
-            field.GotKeyboardFocus+=(_,_)=>field.SelectAll();
+            field.IsReadOnlyCaretVisible=true;
+            field.GotKeyboardFocus+=(_,_)=>{
+                if(Mouse.LeftButton!=MouseButtonState.Pressed)field.SelectAll();
+            };
             field.PreviewMouseLeftButtonDown+=(_,e)=>{
-                if(field.IsKeyboardFocused&&field.SelectionLength==field.Text.Length&&field.Text.Length>0){
-                    int pos=field.GetCharacterIndexFromPoint(e.GetPosition(field),true);
-                    field.Select(pos<0?field.Text.Length:pos,0);
-                }else{field.Focus();field.SelectAll();}
-                e.Handled=true;
+                // Leave single clicks and drag selection to WPF's text hit testing.
+                if(e.ClickCount!=2)return;
+                field.Focus();field.SelectAll();e.Handled=true;
             };
             if(field.IsReadOnly){
                 field.TextChanged+=(_,_)=>{if(field.IsKeyboardFocused)field.SelectAll();};

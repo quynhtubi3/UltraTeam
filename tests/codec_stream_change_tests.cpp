@@ -145,7 +145,9 @@ void extraPaths(){
         if(variant==1)transform->outputStatus=MFT_OUTPUT_DATA_BUFFER_NO_SAMPLE;
         if(variant==2)transform->eventResult=E_ACCESSDENIED;
         CodecTestAccess::setup(codec,transform.Get(),true);
-        bool errored=false;try{require(!codec.receive(),"No sample on NEED_MORE_INPUT/NO_SAMPLE");}catch(const Error& error){errored=error.hr==E_ACCESSDENIED;}
+        bool need=false;
+        bool errored=false;try{require(!codec.receive(&need),"No sample on NEED_MORE_INPUT/NO_SAMPLE");}catch(const Error& error){errored=error.hr==E_ACCESSDENIED;}
+        require(need==(variant==0),"Only NEED_MORE_INPUT permits immediate resubmission");
         require(errored==(variant==2),"In-band error must propagate unchanged");
         require(!codec.receive()&&transform->calls==1,"Failed/no-sample output must consume async event");transform->released();
     }

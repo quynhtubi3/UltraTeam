@@ -30,7 +30,7 @@ class ReceiverBitrate {
 public:
     explicit ReceiverBitrate(uint32_t ceiling):ceiling_(ceiling),target_(clampFeedbackBitrate(ceiling,ceiling)){}
     uint32_t target()const{return target_;}
-    uint32_t sample(uint64_t received,uint64_t lost,uint64_t overflows,uint64_t aged=0,bool delayed=false) {
+    uint32_t sample(uint64_t received,uint64_t lost,uint64_t overflows,uint64_t aged=0,bool delayed=false,bool decoderFault=false) {
         if(received<received_ || overflows<overflows_ || aged<aged_){
             received_=received;lost_=lost;overflows_=overflows;aged_=aged;healthy_=0;pressure_=false;return target_;
         }
@@ -41,14 +41,16 @@ public:
         // A single late packet on a sparse desktop or a one-off scheduling
         // hiccup is weak evidence. Require two adjacent intervals for these.
         const bool loss=total>0 && static_cast<long double>(missing)/total>0.02L;
-        const bool pressure=stale || loss || (delayed && packets>=50);
-        const bool reduce=overflow || (loss && (total>=50 || missing>=3)) ||
-                          stale>=2 || (pressure && pressure_);
+        // Queue pressure caused by decoder recovery is not proof of network loss.
+        // Keep responding to actual loss, and let healthy packet flow restore quality.
+        const bool pressure=loss || (!decoderFault && (stale || (delayed && packets>=50)));
+        const bool reduce=(!decoderFault && (overflow || stale>=2)) ||
+                          (loss && (total>=50 || missing>=3)) || (pressure && pressure_);
         pressure_=pressure && !reduce;
         if(reduce) {
             // A higher baseline RTT alone must not collapse image quality.
             auto next=static_cast<uint32_t>(uint64_t(target_)*3/4);
-            if(!loss && !stale && !overflow)next=std::max(next,std::min(target_,ceiling_/2));
+            if(!loss)next=std::max(next,std::min(target_,ceiling_/2));
             healthy_=0;target_=clampFeedbackBitrate(next,ceiling_);
         }else if(packets>0 && !pressure) {
             if(++healthy_>=3){target_=static_cast<uint32_t>(std::min<uint64_t>(ceiling_,uint64_t(target_)+std::max<uint32_t>(250000,target_/8)));healthy_=0;}

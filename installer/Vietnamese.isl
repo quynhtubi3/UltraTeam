@@ -51,8 +51,8 @@ WinVersionTooLowError=Phần mềm này yêu cầu %1 phiên bản %2 hoặc m�
 WinVersionTooHighError=Không thể cài phần mềm này trên %1 phiên bản %2 hoặc mới hơn.
 AdminPrivilegesRequired=Bạn cần đăng nhập bằng tài khoản Quản trị viên (Administrator) để cài đặt phần mềm này.
 PowerUserPrivilegesRequired=Bạn cần đăng nhập bằng tài khoản Quản trị viên (Admin) hoặc thuộc nhóm Power Users để cài đặt phần mềm này.
-SetupAppRunningError=Hệ thống phát hiện %1 hiện đang chạy.%n%nVui lòng đóng tất cả các cửa sổ của ứng dụng đó lại, sau đó nhấn OK để tiếp tục, hoặc nhấn Hủy để thoát.
-UninstallAppRunningError=Hệ thống phát hiện %1 hiện đang chạy.%n%nVui lòng đóng tất cả các cửa sổ của ứng dụng đó lại, sau đó nhấn OK để tiếp tục, hoặc nhấn Hủy để thoát.
+SetupAppRunningError=Hệ thống phát hiện %1 hiện đang chạy.%n%nVui lòng đóng tất cả các cửa sổ của ứng dụng đó lại, sau đó nhấn Đồng ý để tiếp tục, hoặc nhấn Hủy để thoát.
+UninstallAppRunningError=Hệ thống phát hiện %1 hiện đang chạy.%n%nVui lòng đóng tất cả các cửa sổ của ứng dụng đó lại, sau đó nhấn Đồng ý để tiếp tục, hoặc nhấn Hủy để thoát.
 
 ; *** Startup questions
 PrivilegesRequiredOverrideTitle=Chọn Chế độ Cài đặt
@@ -81,7 +81,7 @@ TranslatorNote=Vietnamese translation by memecoder
 ButtonBack=< &Quay lại
 ButtonNext=&Tiếp theo >
 ButtonInstall=&Cài đặt
-ButtonOK=OK
+ButtonOK=Đồng ý
 ButtonCancel=Hủy
 ButtonYes=&Có
 ButtonYesToAll=Có với &Tất cả
@@ -100,7 +100,7 @@ SelectLanguageLabel=Vui lòng chọn ngôn ngữ bạn muốn sử dụng trong 
 ClickNext=Nhấn 'Tiếp theo' để tiếp tục, hoặc 'Hủy' để thoát.
 BeveledLabel=
 BrowseDialogTitle=Chọn thư mục
-BrowseDialogLabel=Vui lòng chọn một thư mục trong danh sách bên dưới, sau đó nhấn OK.
+BrowseDialogLabel=Vui lòng chọn một thư mục trong danh sách bên dưới, sau đó nhấn Đồng ý.
 NewFolderName=Thư mục mới
 
 ; *** "Welcome" wizard page
@@ -178,16 +178,16 @@ WizardSelectTasks=Các thiết lập bổ sung
 SelectTasksDesc=Bạn muốn thực hiện thêm các tùy chọn nào?
 SelectTasksLabel2=Chọn các thiết lập bổ sung mà bạn muốn thực hiện khi cài đặt [name], sau đó nhấn 'Tiếp theo'.
 
-; *** "Select Start Menu Folder" wizard page
-WizardSelectProgramGroup=Chọn thư mục trên Start Menu
+; *** "Select trình đơn Bắt đầu Folder" wizard page
+WizardSelectProgramGroup=Chọn thư mục trên trình đơn Bắt đầu
 SelectStartMenuFolderDesc=Bạn muốn đặt biểu tượng của ứng dụng ở đâu?
-SelectStartMenuFolderLabel3=Chương trình sẽ tạo các biểu tượng ứng dụng trong thư mục Start Menu dưới đây.
+SelectStartMenuFolderLabel3=Chương trình sẽ tạo các biểu tượng ứng dụng trong thư mục trình đơn Bắt đầu dưới đây.
 SelectStartMenuFolderBrowseLabel=Nhấn 'Tiếp theo' để tiếp tục. Nếu bạn muốn chọn thư mục khác, hãy nhấn 'Duyệt'.
 MustEnterGroupName=Bạn cần nhập một tên cho thư mục.
 GroupNameTooLong=Tên thư mục hoặc đường dẫn quá dài.
 InvalidGroupName=Tên thư mục không hợp lệ.
 BadGroupName=Tên thư mục không được chứa bất kỳ ký tự nào sau đây:%n%n%1
-NoProgramGroupCheck2=&Không tạo thư mục trên Start Menu
+NoProgramGroupCheck2=&Không tạo thư mục trên trình đơn Bắt đầu
 
 ; *** "Ready to Install" wizard page
 WizardReady=Sẵn sàng Cài đặt
@@ -198,7 +198,7 @@ ReadyMemoUserInfo=Thông tin người dùng:
 ReadyMemoDir=Vị trí cài đặt:
 ReadyMemoType=Kiểu cài đặt:
 ReadyMemoComponents=Các thành phần đã chọn:
-ReadyMemoGroup=Thư mục Start Menu:
+ReadyMemoGroup=Thư mục trình đơn Bắt đầu:
 ReadyMemoTasks=Thiết lập bổ sung:
 
 ; *** TDownloadWizardPage wizard page and DownloadTemporaryFile
@@ -241,8 +241,8 @@ InstallingLabel=Vui lòng đợi trong giây lát, [name] đang được cài đ
 
 ; *** "Setup Completed" wizard page
 FinishedHeadingLabel=Đã hoàn tất quá trình cài đặt [name]
-FinishedLabelNoIcons=Quá trình cài đặt [name] đã thành công tốt đẹp.
-FinishedLabel=Quá trình cài đặt [name] đã thành công tốt đẹp. Bạn có thể mở ứng dụng bằng các biểu tượng vừa được tạo.
+FinishedLabelNoIcons=Đã cài đặt [name] thành công.
+FinishedLabel=Đã cài đặt [name] thành công. Bạn có thể mở ứng dụng bằng các biểu tượng vừa được tạo.
 ClickFinish=Nhấn 'Hoàn tất' để thoát khỏi chương trình cài đặt.
 FinishedRestartLabel=Để việc cài đặt [name] hoàn tất 100%, máy tính của bạn cần được khởi động lại. Bạn có muốn khởi động lại ngay bây giờ không?
 FinishedRestartMessage=Để việc cài đặt [name] hoàn tất 100%, máy tính của bạn cần được khởi động lại.%n%nBạn có muốn khởi động lại ngay bây giờ không?
@@ -256,7 +256,7 @@ RunEntryShellExec=Xem tệp %1
 
 ; *** "Setup Needs the Next Disk" stuff
 ChangeDiskTitle=Cần đưa đĩa tiếp theo vào
-SelectDiskLabel2=Vui lòng đưa Đĩa số %1 vào và nhấn OK.%n%nNếu các tệp tin của đĩa này nằm ở một thư mục khác với đường dẫn bên dưới, hãy nhập lại đường dẫn cho đúng hoặc nhấn 'Duyệt'.
+SelectDiskLabel2=Vui lòng đưa Đĩa số %1 vào và nhấn Đồng ý.%n%nNếu các tệp tin của đĩa này nằm ở một thư mục khác với đường dẫn bên dưới, hãy nhập lại đường dẫn cho đúng hoặc nhấn 'Duyệt'.
 PathLabel=&Đường dẫn:
 FileNotInDir2=Không tìm thấy tệp "%1" trong "%2". Vui lòng đưa đúng đĩa vào hoặc chọn thư mục khác.
 SelectDirectoryLabel=Vui lòng chỉ định vị trí chứa đĩa tiếp theo.
@@ -386,9 +386,9 @@ ShutdownBlockReasonUninstallingApp=Đang trong quá trình gỡ cài đặt %1.
 [CustomMessages]
 
 NameAndVersion=%1 phiên bản %2
-AdditionalIcons=Các biểu tượng tùy chọn thêm:
-CreateDesktopIcon=Tạo biểu tượng trên &Màn hình chính (Desktop)
-CreateQuickLaunchIcon=Tạo biểu tượng khởi động nhanh (&Quick Launch)
+AdditionalIcons=Lối tắt:
+CreateDesktopIcon=Tạo lối tắt trên &màn hình nền
+CreateQuickLaunchIcon=Tạo biểu tượng &khởi động nhanh
 ProgramOnTheWeb=Trang chủ %1
 UninstallProgram=Gỡ cài đặt %1
 LaunchProgram=Mở %1

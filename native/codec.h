@@ -33,7 +33,7 @@ public:
     void decoder(Graphics& g,const Options& o,IMFMediaType* type);
     ComPtr<IMFMediaType> outputType();
     void send(IMFSample* sample, const std::atomic_bool& stop);
-    ComPtr<IMFSample> receive();
+    ComPtr<IMFSample> receive(bool* needsInput=nullptr);
     HRESULT forceKeyframe();
     HRESULT setBitrate(UINT bitsPerSecond);
     static ComPtr<IMFMediaType> h264Type(const Options& options);

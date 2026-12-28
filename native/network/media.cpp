@@ -40,7 +40,7 @@ AccessUnit AnnexB::normalize(std::span<const BYTE> input,bool repeat) {
     }
     for(auto& n:nals)append(n);return output;
 }
-void FrameQueue::invalidate(){std::lock_guard lock(mutex_);dropped+=frames_.size();frames_.clear();waiting_=true;pli=true;}
+void FrameQueue::invalidate(){std::lock_guard lock(mutex_);limit_=3;dropped+=frames_.size();frames_.clear();waiting_=true;pli=true;}
 // Only normalized IDRs with SPS/PPS can restart the reference chain.
 // Never discard the head in favor of an arbitrary dependent frame.
 bool FrameQueue::retainNewerIdr(){
@@ -56,7 +56,14 @@ bool FrameQueue::retainNewerIdr(){
 }
 void FrameQueue::push(AccessUnit frame) {
     std::lock_guard lock(mutex_);
-    if(frames_.size()>=3){
+    // Absorb a short delivery burst, never extend the 150 ms age deadline.
+    // Prefer an already queued newer IDR over building additional delay.
+    if(frames_.size()>=limit_ && limit_<8 && !frame.idr &&
+       frames_.front().receivedUs>0 && frame.receivedUs>=frames_.front().receivedUs &&
+       frame.receivedUs-frames_.front().receivedUs<80000 &&
+       std::none_of(frames_.begin()+1,frames_.end(),[](const auto& f){return f.idr;}))
+        ++limit_;
+    if(frames_.size()>=limit_){
         ++overflows;
         if(frame.idr || !retainNewerIdr()){
             dropped+=frames_.size();frames_.clear();
@@ -65,7 +72,7 @@ void FrameQueue::push(AccessUnit frame) {
         }else ++idrRecoveries;
     }
     if(waiting_ && !frame.idr){++dropped;++dependencyDrops;pli=true;return;}
-    if(frame.idr)waiting_=false;
+    if(frame.idr){waiting_=false;pli=false;}
     frames_.push_back(std::move(frame));
     maxDepth=std::max<uint64_t>(maxDepth,frames_.size());
 }
@@ -83,7 +90,9 @@ std::optional<AccessUnit> FrameQueue::pop(int64_t now){
         }
         ++idrRecoveries;
     }
-    auto frame=std::move(frames_.front());frames_.pop_front();return frame;
+    auto frame=std::move(frames_.front());frames_.pop_front();
+    if(frames_.empty())limit_=3;
+    return frame;
 }
 HostMedia::HostMedia(Options requested,bool gpuTiming):capture_(graphics_),compositor_([&]()->Graphics&{graphics_.initialize(requested.output);return graphics_;}()) {
     capture_.initialize(requested.output);options=resolveOptions(requested,capture_.width,capture_.height);restart();
@@ -200,7 +209,8 @@ bool ViewerMedia::canPresent(HWND window) const {
     // TEST neither submits a frame nor increments presentation counters.
     return graphics_.swap->Present(0,DXGI_PRESENT_TEST)!=DXGI_STATUS_OCCLUDED;
 }
-bool ViewerMedia::consume(const AccessUnit& frame,std::atomic_bool& stop) {
+DecodeStep ViewerMedia::consume(AccessUnit& frame,std::atomic_bool& stop) {
+    bool rendering=false;
     try {
         ComPtr<IMFSample> sample;check(MFCreateSample(&sample),"Received sample");ComPtr<IMFMediaBuffer> buffer;
         check(MFCreateMemoryBuffer(static_cast<DWORD>(frame.bytes.size()),&buffer),"Received buffer");BYTE* data=nullptr;check(buffer->Lock(&data,nullptr,nullptr),"Received Lock");
@@ -208,25 +218,64 @@ bool ViewerMedia::consume(const AccessUnit& frame,std::atomic_bool& stop) {
         check(sample->AddBuffer(buffer.Get()),"Received AddBuffer");check(sample->SetSampleTime(static_cast<LONGLONG>(frame.timestamp)*10000000/90000),"Received time");check(sample->SetSampleDuration(10000000/options_.fps),"Received duration");
         auto decodeBegan=microseconds();decoder_->send(sample.Get(),stop);ComPtr<IMFSample> output;
         auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(300);
-        while(!(output=decoder_->receive())) {cancellationPoint(stop);if(std::chrono::steady_clock::now()>until)throw std::runtime_error("Network decoder output timeout");std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+        pending_.push_back({frame.timestamp,frame.receivedUs});
+        bool needsInput=false;
+        while(!(output=decoder_->receive(&needsInput))) {
+            cancellationPoint(stop);
+            if(needsInput){
+                // A synchronous MFT needs another access unit, not repeated empty polls.
+                if(pending_.size()<=4){
+                    ++needInput;
+                    if(!bufferedAt_)bufferedAt_=microseconds();
+                    return DecodeStep::Buffered;
+                }
+                ++timeouts;throw std::runtime_error("Decoder input backlog");
+            }
+            if(std::chrono::steady_clock::now()>until){
+                ++timeouts;throw std::runtime_error("Network decoder output timeout");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        bufferedAt_=0;
+        // Match delayed output to its original RTP timestamp (including wraparound).
+        LONGLONG stamp=0;
+        auto match=pending_.begin();
+        if(pending_.size()>1 && SUCCEEDED(output->GetSampleTime(&stamp))){
+            auto found=std::find_if(pending_.begin(),pending_.end(),[&](auto p){
+                return LONGLONG(p.stamp)*10000000/90000==stamp;
+            });
+            if(found!=pending_.end())match=found;
+        }
+        frame.timestamp=match->stamp;frame.receivedUs=match->received;
+        pending_.erase(pending_.begin(),match+1);
         auto type=decoder_->outputType();UINT w=0,h=0;check(MFGetAttributeSize(type.Get(),MF_MT_FRAME_SIZE,&w,&h),"Received decode dimensions");
         ComPtr<IMFMediaBuffer> decodedBuffer;check(output->GetBufferByIndex(0,&decodedBuffer),"Decoded received buffer");ComPtr<IMFDXGIBuffer> gpu;
         if(FAILED(decodedBuffer.As(&gpu)) && !options_.allowSoftware)throw std::runtime_error("CPU decoder fallback was not authorized");
         if(gpu)++dxgiOutputs;else ++cpuOutputs;
         lastDecodeMs=(microseconds()-decodeBegan)/1000.0;auto renderBegan=microseconds();
-        ++decoded;
+        ++decoded;rendering=true;
         // Keep the H.264 reference chain hot. Avoid uploading NV12 and blitting
         // to an invisible swap chain. Never keep an extra decoder surface alive.
         if(skipHiddenPresentation(presented,IsWindowVisible(window_)!=FALSE,
                                   IsIconic(GetAncestor(window_,GA_ROOT))!=FALSE)){
             ++hiddenRenderSkips;
             lastRenderMs=0;
-            return true;
+            return DecodeStep::Output;
         }
         if(graphics_.render(output.Get(),options_.width,options_.height,w,h,static_cast<LONG>(MFGetAttributeUINT32(type.Get(),MF_MT_DEFAULT_STRIDE,w))))++presented;
         lastRenderMs=(microseconds()-renderBegan)/1000.0;
-        return true;
+        return DecodeStep::Output;
     }catch(const Cancelled&){throw;}
-    catch(const std::exception& e){++decodeErrors;std::cerr<<"Decode recovery: "<<e.what()<<'\n';initializeDecoder();return false;}
+    catch(const std::exception& e){
+        ++decodeErrors;std::cerr<<"Decode recovery: "<<e.what()<<'\n';
+        pending_.clear();bufferedAt_=0;
+        if(!rendering && health.failed(microseconds(),options_.allowSoftware,options_.softwareDecoder)){
+            options_.softwareDecoder=true;
+            try {initializeDecoder();++fallbacks;return DecodeStep::Recover;}
+            catch(const std::exception&){options_.softwareDecoder=false;}
+        }
+        initializeDecoder();
+        return DecodeStep::Recover;
+    }
 }
 }

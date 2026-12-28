@@ -241,5 +241,9 @@ internal static partial class UiLanguage
         ["Bật tiếng tab này", "Unmute tab", "取消标签页静音", "取消分頁靜音", "탭 음소거 해제", "タブのミュートを解除"],
         ["Tắt tiếng tab này", "Mute tab", "将标签页静音", "將分頁靜音", "탭 음소거", "タブをミュート"],
         ["Chưa có mật khẩu", "No password yet", "暂无密码", "尚無密碼", "비밀번호 없음", "パスワード未発行"],
+        ["Tác giả", "Authors", "作者", "作者", "개발자", "作者"],
+        ["Phần mềm thuộc về", "Software owned by", "软件所有者", "軟體擁有者", "소프트웨어 소유자", "ソフトウェア所有者"],
+        ["Cố vấn", "Advisor", "顾问", "顧問", "자문", "アドバイザー"],
+        ["CA thử nghiệm", "Test CA", "测试 CA", "測試 CA", "테스트 CA", "テスト CA"],
     ];
 }

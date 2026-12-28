@@ -46,7 +46,7 @@ int main(){
             pump();auto recovery=host.repeatLast(stopped);
             require(recovery&&recovery->idr&&recovery->recoveryReplay,"Recovery must emit a real H264 IDR");
             require(recovery->capturedUs==first->capturedUs,"Retained content must keep its original capture time");
-            require(viewer.consume(*recovery,stopped),"Recovered IDR with SPS/PPS failed to decode");
+            require(viewer.consume(*recovery,stopped)==nova::net::DecodeStep::Output,"Recovered IDR with SPS/PPS failed to decode");
         }
         require(host.captured==captured&&host.submitted==submitted+3&&host.recoveryReplays==3,"Recovery must not count synthetic new captures");
         require(viewer.presented==3&&viewer.decodeErrors==0,"Recovered frames were not presented");

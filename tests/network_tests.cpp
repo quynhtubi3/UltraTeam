@@ -509,6 +509,35 @@ int main(int argc,char** argv){try{
     AnnexB unsynchronized;bool missingParameters=false;try{unsynchronized.normalize(idr,true);}catch(const std::runtime_error&){missingParameters=true;}require(missingParameters && !unsynchronized.parametersReady());require(parser.parametersReady());
     BYTE avc[]{0,0,0,2,0x41,0xab};auto p=parser.normalize(avc,false);require(!p.idr && p.bytes.size()==6);
     bool malformed=false;try{BYTE bad[]{0,0,0,99,0x41};parser.normalize(bad,false);}catch(const std::runtime_error&){malformed=true;}require(malformed);
+    {
+        DecoderHealth health,other;
+        require(!health.failed(1,true,false) && !health.failed(100000,true,false));
+        require(health.failed(200000,true,false) && !other.triedCpu);
+        for(int i=0;i<12;++i){
+            require(!health.failed(300000+i,true,true));
+            require(!other.failed(300000+i,false,false));
+        }
+        DecoderHealth isolated;
+        for(int i=1;i<8;++i)require(!isolated.failed(i*6000000LL,true,false));
+        ReceiverBitrate local(8000000),burst(8000000);
+        for(unsigned i=1;i<=150;++i){
+            require(local.sample(100*i,0,3*i,0,true,true)==8000000);
+            require(burst.sample(100*i,0,3*i)>=4000000);
+        }
+        require(local.sample(15100,10,451,0,true,true)==6000000);
+        FrameQueue batch;
+        for(unsigned i=0;i<8;++i){
+            auto item=i?p:frame;item.receivedUs=10000+i*2000;item.timestamp=i;
+            batch.push(std::move(item));
+        }
+        require(batch.maxDepth==8 && !batch.overflows && !batch.pli);
+        for(unsigned i=0;i<8;++i){auto next=batch.pop(40000);require(next && next->timestamp==i);}
+        for(unsigned i=0;i<4;++i){
+            auto item=i?p:frame;item.receivedUs=50000+i*33000;item.timestamp=i;
+            batch.push(std::move(item));
+        }
+        require(batch.overflows==1 && !batch.pop() && batch.pli);
+    }
     FrameQueue queue;queue.push(p);require(!queue.pop() && queue.dropped==1);
     queue.push(frame);require(queue.pop().has_value());
     queue.push(p);queue.push(p);queue.push(p);queue.push(p);require(queue.overflows==1 && !queue.pop());

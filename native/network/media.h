@@ -17,6 +17,7 @@ public:
 };
 class FrameQueue {
     std::mutex mutex_;std::deque<AccessUnit> frames_;bool waiting_=true;
+    size_t limit_=3;
     bool retainNewerIdr(); // Caller holds mutex_.
 
 public:
@@ -82,17 +83,38 @@ public:
 inline bool skipHiddenPresentation(uint64_t presented,bool visible,bool minimized) noexcept {
     return presented!=0 && (!visible || minimized);
 }
+// All state is per connection. Do not change a healthy decoder on an isolated failure.
+struct DecoderHealth {
+    int64_t firstFailure=0,lastFailure=0;
+    unsigned failures=0;
+    bool triedCpu=false;
+    bool failing(int64_t now)const{return failures && now-lastFailure<3000000;}
+    bool failed(int64_t now,bool allowed,bool software){
+        if(!failures || now-firstFailure>5000000){firstFailure=now;failures=0;}
+        ++failures;lastFailure=now;
+        if(failures<3 || triedCpu || !allowed || software)return false;
+        triedCpu=true;failures=0;return true;
+    }
+};
+enum class DecodeStep { Output, Buffered, Recover };
 class ViewerMedia {
     HWND window_;
     Graphics graphics_;
     Options options_;
     std::unique_ptr<Codec> decoder_;
+    struct Pending {uint32_t stamp;int64_t received;};
+    std::deque<Pending> pending_;
+    int64_t bufferedAt_=0;
     void initializeDecoder();
 public:
     uint64_t decoded=0,presented=0,hiddenRenderSkips=0,decodeErrors=0,dxgiOutputs=0,cpuOutputs=0;
     double lastDecodeMs=NAN,lastRenderMs=NAN;
     explicit ViewerMedia(HWND window,const Options& options);
     bool canPresent(HWND window) const;
-    bool consume(const AccessUnit& frame,std::atomic_bool& stop);
+    DecoderHealth health;
+    uint64_t needInput=0,timeouts=0,fallbacks=0;
+    bool software()const{return options_.softwareDecoder;}
+    bool needsRefresh(int64_t now)const{return bufferedAt_ && now-bufferedAt_>=150000;}
+    DecodeStep consume(AccessUnit& frame,std::atomic_bool& stop);
 };
 }

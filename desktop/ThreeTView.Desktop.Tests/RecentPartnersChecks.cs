@@ -66,9 +66,9 @@ internal static class RecentPartnersChecks {
             Assert.Equal(ScrollBarVisibility.Hidden,Descendants(window).OfType<ScrollViewer>().First().VerticalScrollBarVisibility);
             model.RemoteId="87654321";Assert.Empty(model.RemotePassword);Assert.Empty(secret.Text);
             secret.Text="5678";
-            typeof(MainViewModel).GetMethod("ClearSubmittedCredential",Private)!.Invoke(model,["12345678","1234"]);
+            model.RemoteId="87654321";
             Assert.Equal("5678",model.RemotePassword);Assert.Equal("5678",secret.Text);
-            typeof(MainViewModel).GetMethod("ClearSubmittedCredential",Private)!.Invoke(model,["87654321","5678"]);
+            model.RemoteId="23456789";
             Assert.Empty(model.RemotePassword);Assert.Empty(secret.Text);
 
             var payload=new DataObject();payload.SetData(DataFormats.UnicodeText,"3TView\nID: 23456789\nPassword: 6789");

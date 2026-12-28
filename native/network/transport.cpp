@@ -664,7 +664,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
         publishDesktop(event);
     };
     std::ofstream csv(requested.result);if(!csv)throw std::runtime_error("Cannot open network telemetry");
-    csv<<"elapsed_s,role,encoded_frames,received_frames,decoded_frames,presented_frames,queue_drops,rtp_received,rtp_lost,jitter_ms,diagnostic_rtt_ms,clock_uncertainty_ms,encoded_payload_bps,pli_requests,encoder_bitrate_target,capture_attempts,captured_frames,encoder_inputs,rtp_sent,rtp_bytes,nack_messages,repaired_packets,reorder_queue,impairment_queue,input_applied,input_dropped,input_key_applied,input_mouse_applied,input_release_failures,input_queue_resets,input_queue_coalesced,hidden_render_skips,input_wakeups,queue_age_drops,queue_idr_recoveries,receiver_target_bps\n";
+    csv<<"elapsed_s,role,encoded_frames,received_frames,decoded_frames,presented_frames,queue_drops,rtp_received,rtp_lost,jitter_ms,diagnostic_rtt_ms,clock_uncertainty_ms,encoded_payload_bps,pli_requests,encoder_bitrate_target,capture_attempts,captured_frames,encoder_inputs,rtp_sent,rtp_bytes,nack_messages,repaired_packets,reorder_queue,impairment_queue,input_applied,input_dropped,input_key_applied,input_mouse_applied,input_release_failures,input_queue_resets,input_queue_coalesced,hidden_render_skips,input_wakeups,queue_age_drops,queue_idr_recoveries,receiver_target_bps,decode_errors,decoder_recovery_drops,decoder_buffered_inputs,decoder_timeouts,software_fallbacks,software_requested,dxgi_outputs,cpu_outputs,queue_overflows,dependency_drops\n";
     auto delaysPath=requested.result;delaysPath.replace_extension(L"delay.csv");std::ofstream delays(delaysPath);delays<<"rtp_timestamp,estimated_capture_to_present_return_ms,clock_uncertainty_ms\n";
     auto transportPath=requested.result;transportPath.replace_extension(L"transport-stages.csv");std::ofstream transportStages(transportPath);
     transportStages<<"qpc_us,metadata_ms,packetization_ms,send_frame_ms,encrypted_dispatch_ms,rtp_packets\n";
@@ -1251,7 +1251,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                     selectedDirect=!relayed;
                     publishDesktop({{"type","connection"},{"path",relayed?"relay":"direct"},{"relay",relayed},{"localType",candidateTypeName(local.type())},{"remoteType",candidateTypeName(remoteCandidate.type())}});
                 }
-                if(!host){peer->track->requestKeyframe();peer->track->requestBitrate(receiverBitrate.target());}
+                if(!host){peer->track->requestKeyframe();lastPli=microseconds();peer->track->requestBitrate(receiverBitrate.target());}
             }
             if(verified) {
                 try{peer->updateTools(chatReady && permission=="view-control" && !peerBrokenSince && s->inputAuthorized && signaling.open &&
@@ -1515,13 +1515,14 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 // present, or before the first frame exists.
                 const bool restored=videoRecovery.probeDue(now) && viewerMedia->canPresent(window) && videoRecovery.restored(now);
                 if(restored)s->frames.pli=true; // recover an idle desktop once on restore
-                bool wantKeyframe=s->frames.pli.load();
+                bool wantKeyframe=s->frames.pli.load() || viewerMedia->needsRefresh(now);
                 if(!videoRecovery.hidden() && !wantKeyframe && now-lastFrame>500000 && (mediaFrames==0 || videoRecovery.needsRefresh(now)))wantKeyframe=true;
                 if(wantKeyframe && now-lastPli>(s->urgentKeyframe?100000:500000)){peer->track->requestKeyframe();++s->plis;s->frames.pli=false;s->urgentKeyframe=false;lastPli=now;}
                 if(auto frame=s->frames.pop(microseconds())) {
                     frameDequeued=true;
                     auto dequeued=microseconds();const auto beforePresent=viewerMedia->presented;
-                    if(viewerMedia->consume(*frame,stop)){
+                    const auto step=viewerMedia->consume(*frame,stop);
+                    if(step==DecodeStep::Output){
                         if(viewerMedia->presented>beforePresent){
                             lastShownUs=microseconds();
                             if(!reportedPresentation)transportTiming("first-presentation");
@@ -1538,14 +1539,22 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                             videoRecovery.occluded(microseconds());
                         }
                     }
-                    else {++s->decoderRecoveryDrops;s->frames.invalidate();peer->diagnostic({{"type","recovery"}});}
+                    else if(step==DecodeStep::Recover){
+                        ++s->decoderRecoveryDrops;s->frames.invalidate();
+                        const auto at=microseconds();
+                        if(at-lastPli>=250000){
+                            peer->diagnostic({{"type","recovery"}});
+                            lastPli=at;
+                        }
+                    }
                 }
                 // Give a newly arrived frame its decode/present opportunity
                 // before evaluating recovery. Idle desktop time is not a stall.
                 const auto recoveryCheck=microseconds();
                 if(!frameDequeued && verified && !stop && !session.revoked && signaling.open &&
-                   recoveryCheck<authorizationUntil && videoRecovery.takeRepair(recoveryCheck))
-                    peer->diagnostic({{"type","recovery"}});
+                   recoveryCheck<authorizationUntil && recoveryCheck-lastPli>=250000 && videoRecovery.takeRepair(recoveryCheck)){
+                    peer->diagnostic({{"type","recovery"}});lastPli=recoveryCheck;
+                }
                 if(videoRecovery.expired(recoveryCheck)){
                     if(!stop && verified && !session.revoked && recoveryCheck<authorizationUntil &&
                        viewerMedia->presented>0 && session.presentationRetries.take(recoveryCheck,lastShownUs)){
@@ -1567,7 +1576,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 }
                 if(now-lastStats>=1000000) {
                     // Receiver-driven conservative REMB. No claim of libwebrtc GCC/TWCC equivalence.
-                    UINT target=receiverBitrate.sample(s->receivedPackets.load(),s->lostPackets.load(),s->frames.overflows.load(),s->frames.ageDrops.load(),pathPressure.congested(now));
+                    UINT target=receiverBitrate.sample(s->receivedPackets.load(),s->lostPackets.load(),s->frames.overflows.load(),s->frames.ageDrops.load(),pathPressure.congested(now),viewerMedia->health.failing(now));
                     peer->track->requestBitrate(target);
                 }
             }
@@ -1583,7 +1592,12 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 auto encodedBytes=host?hostMedia->bytes:0;double payloadBps=(encodedBytes-previousEncodedBytes)*8000000.0/(now-lastStats);previousEncodedBytes=encodedBytes;
                 csv<<(now-began)/1000000.0<<','<<(host?"host":"viewer")<<','<<(host?hostMedia->encoded:0)<<','<<s->receivedFrames<<','<<(viewerMedia?viewerMedia->decoded:0)<<','<<(viewerMedia?viewerMedia->presented:0)<<','<<s->frames.dropped<<','<<s->receivedPackets<<','<<s->lostPackets<<','<<s->jitterMs<<',';
                 if(std::isfinite(rtt))csv<<rtt;csv<<',';if(std::isfinite(uncertainty))csv<<uncertainty;
-                csv<<','<<payloadBps<<','<<s->plis<<','<<(host?hostMedia->options.bitrate:0)<<','<<(host?hostMedia->captureAttempts:0)<<','<<(host?hostMedia->captured:0)<<','<<(host?hostMedia->submitted:0)<<','<<(peer->impairment?peer->impairment->sent.load():0)<<','<<(peer->impairment?peer->impairment->wireBytes.load():0)<<','<<s->repair->counters.nackMessages<<','<<s->repair->counters.repaired<<','<<s->repair->counters.queued<<','<<(peer->impairment?peer->impairment->queued.load():0)<<','<<remoteInput.applied<<','<<remoteInput.dropped<<','<<remoteInput.keyApplied<<','<<remoteInput.mouseApplied<<','<<remoteInput.releaseFailures<<','<<(host?s->inboundInput.resets.load():viewerInputQueue.resets.load())<<','<<(host?s->inboundInput.coalesced.load():viewerInputQueue.coalesced.load())<<','<<(viewerMedia?viewerMedia->hiddenRenderSkips:0)<<','<<inputWakeups<<','<<s->frames.ageDrops<<','<<s->frames.idrRecoveries<<','<<(host?0:receiverBitrate.target())<<'\n';++samples;lastStats=now;
+                csv<<','<<payloadBps<<','<<s->plis<<','<<(host?hostMedia->options.bitrate:0)<<','<<(host?hostMedia->captureAttempts:0)<<','<<(host?hostMedia->captured:0)<<','<<(host?hostMedia->submitted:0)<<','<<(peer->impairment?peer->impairment->sent.load():0)<<','<<(peer->impairment?peer->impairment->wireBytes.load():0)<<','<<s->repair->counters.nackMessages<<','<<s->repair->counters.repaired<<','<<s->repair->counters.queued<<','<<(peer->impairment?peer->impairment->queued.load():0)<<','<<remoteInput.applied<<','<<remoteInput.dropped<<','<<remoteInput.keyApplied<<','<<remoteInput.mouseApplied<<','<<remoteInput.releaseFailures<<','<<(host?s->inboundInput.resets.load():viewerInputQueue.resets.load())<<','<<(host?s->inboundInput.coalesced.load():viewerInputQueue.coalesced.load())<<','<<(viewerMedia?viewerMedia->hiddenRenderSkips:0)<<','<<inputWakeups<<','<<s->frames.ageDrops<<','<<s->frames.idrRecoveries<<','<<(host?0:receiverBitrate.target())
+                   <<','<<(viewerMedia?viewerMedia->decodeErrors:0)<<','<<s->decoderRecoveryDrops
+                   <<','<<(viewerMedia?viewerMedia->needInput:0)<<','<<(viewerMedia?viewerMedia->timeouts:0)
+                   <<','<<(viewerMedia?viewerMedia->fallbacks:0)<<','<<(viewerMedia?viewerMedia->software():false)
+                   <<','<<(viewerMedia?viewerMedia->dxgiOutputs:0)<<','<<(viewerMedia?viewerMedia->cpuOutputs:0)
+                   <<','<<s->frames.overflows<<','<<s->frames.dependencyDrops<<'\n';++samples;lastStats=now;
             }
             if(now>=activeUntil){publishDesktop({{"type","session-ended"},{"reason","run-duration-reached"}});if(stayOnline)restartListening();break;}
         }
