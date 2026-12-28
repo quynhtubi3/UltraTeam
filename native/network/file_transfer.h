@@ -324,10 +324,15 @@ private:
         control("FILE_OFFER",{{"transferId",id},{"name",name},{"size",size},{"inGroup",inGroup}});
         event({{"type","file-offer"},{"transferId",id},{"name",name},{"size",size},{"direction","out"},{"inGroup",inGroup},{"status","offering"}});
     }
+    std::atomic<int64_t> easeUntil_{0};
     void pumpOutgoing(int64_t now){
         if(out_.state!=Sending || !attached_ || !channelOpen_ || !channelOpen_())return;
         size_t sentThisPump=0;
-        while(out_.transferred<out_.size && sentThisPump<16 && buffered_ && buffered_()<BufferedGateBytes){
+        const bool ease=now<easeUntil_.load();
+        const auto gate=ease?ChunkBytes*2:BufferedGateBytes;
+        // flush() runs after this pump. Account for chunks already staged here.
+        while(out_.transferred<out_.size && sentThisPump<(ease?1u:16u) && buffered_ &&
+              buffered_()+sentThisPump*(ChunkBytes+43)<gate){
             std::vector<uint8_t> frame(43+ChunkBytes);
             const auto want=static_cast<DWORD>(std::min<uint64_t>(uint64_t{ChunkBytes},out_.size-out_.transferred));
             DWORD read=0;
@@ -447,6 +452,7 @@ public:
     }
     uint64_t epoch()const{std::lock_guard lock(mutex_);return epoch_;}
     bool active(){std::lock_guard lock(mutex_);return active_;}
+    void easeTraffic(int64_t now){easeUntil_=now+2500000;}
     bool busyForDisplaySwitch()const{
         std::lock_guard lock(mutex_);
         return in_.state!=Idle || out_.state!=Idle || !incoming_.empty() || !outgoing_.empty() ||
@@ -459,6 +465,7 @@ public:
     }
     uint64_t open(std::string session,std::string nonce,int64_t expiresUs,Publish publish,bool threaded=true){
         close();
+        easeUntil_=0;
         uint64_t opened=0;
         {
             std::lock_guard lock(mutex_);

@@ -33,7 +33,8 @@ private:
     std::function<bool()> sessionLive;
     bool host,microphone;
     std::shared_ptr<VoiceReturnGate> voice;
-    std::atomic_bool deviceRunning=false;
+    std::atomic_bool deviceRunning=false,deviceStarted=false;
+    std::atomic_bool cleanStop=false;
     int64_t lastHello=0,nextDeviceAttempt=0;
     std::atomic<int64_t> liveUntil=0;
     std::thread worker;
@@ -45,9 +46,15 @@ private:
 #endif
         nameThread(L"3TViewer system audio");
         if(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
-            try{runDevice();}catch(...){/* Losing an audio endpoint never ends a video session. */}
+            try{
+                runDevice();
+                // A healthy device stopped by the tick deadline is not a
+                // failed activation. A fresh authorized tick may reopen it.
+                cleanStop=deviceStarted.load();
+            }catch(...){/* Losing an audio endpoint never ends a video session. */}
             CoUninitialize();
         }
+        deviceStarted=false;
         deviceRunning=false;
     }
     void runDevice(){
@@ -95,9 +102,11 @@ private:
         else {check(client->GetService(IID_PPV_ARGS(&render)),"Speaker playback");check(client->GetBufferSize(&capacity),"Playback capacity");}
         if(!live())return;
         check(client->Start(),"Start speaker audio");
+        deviceStarted=true;
         std::array<int16_t,samples> block{};
         unsigned used=0,phase=0,count=0;
         int64_t waitingSince=0;
+        constexpr unsigned prefill=3;
         double sum=0;
         while(live()){
             if(host){
@@ -149,7 +158,7 @@ private:
                         if(inbox->blocks.empty()){waitingSince=0;break;}
                         auto now=microseconds();
                         if(!waitingSince)waitingSince=now;
-                        if(inbox->blocks.size()<3 && now-waitingSince<30000)break;
+                        if(inbox->blocks.size()<prefill && now-waitingSince<30000)break;
                         waitingSince=0;
                     }
                     rtc::binary next;
@@ -193,6 +202,7 @@ public:
     }
     const Stats& measurements()const{return inbox->stats;}
 #endif
+    bool started()const{return deviceStarted.load() && live();}
     SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10,std::shared_ptr<VoiceReturnGate> gate={}):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10),voice(std::move(gate)){
         rtc::DataChannelInit init;init.negotiated=true;init.id=stream;
         init.reliability.maxRetransmits=0;
@@ -227,19 +237,27 @@ public:
         }
         inbox->authorized=true;
         liveUntil=std::min<int64_t>(expires,now+500000);
-        if(!inbox->requested && (host || inbox->offered) && now-lastHello>=1000000){
+        // Open only the authorized receiver on offer. A slow WASAPI activation
+        // must not fill the PCM queue before playback can consume its first block.
+        const bool prepareOutput=!host && inbox->offered;
+        bool readyToListen=deviceStarted.load();
+#ifdef THREE_TVIEW_AUDIO_TEST
+        readyToListen=readyToListen||synthetic;
+#endif
+        if(!inbox->requested && (host || (prepareOutput && readyToListen)) && now-lastHello>=1000000){
             lastHello=now;channel->send(std::string(host?"offer":"listen"));
         }
 #ifdef THREE_TVIEW_AUDIO_TEST
         if(synthetic)return;
 #endif
-        if(!deviceRunning && inbox->requested && now>=nextDeviceAttempt){
+        if(!deviceRunning && (inbox->requested || prepareOutput) && (now>=nextDeviceAttempt || cleanStop)){
             if(worker.joinable()){
                 worker.join();
                 std::lock_guard lock(inbox->lock);
                 inbox->blocks.clear();
             }
-            nextDeviceAttempt=now+3000000;
+            cleanStop=false;
+            nextDeviceAttempt=now+1500000;
             deviceRunning=true;worker=std::thread([this]{audioLoop();});
         }
     }

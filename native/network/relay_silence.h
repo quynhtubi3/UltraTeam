@@ -24,7 +24,8 @@ class RelaySilence {
     size_t received=0;
     uint64_t reports=0;
     unsigned probes=0,healthy=0,fastReplies=0;
-    bool promptReply=false;
+    bool promptReply=false,nearReply=false;
+    unsigned nearStreak=0;
     int64_t lastReport=0;
     // Freeze the evidence at the last inbound sample. A silent interval
     // cannot make a route healthier. Only consecutive samples qualify.
@@ -33,7 +34,10 @@ public:
     // Use only local send/receive times for the matching outstanding ping.
     // Unrelated data and a stale RTT cannot qualify a connection for 2s/3s.
     void pong(int64_t echoed,int64_t arrived) {
-        if(last && echoed==last && arrived>=last && arrived-last<=150000)promptReply=true;
+        if(last && echoed==last && arrived>=last && arrived-last<=150000){
+            promptReply=true;
+            nearReply=arrived-last<=40000;
+        }
     }
     bool missed(int64_t now,size_t bytes,bool sent,uint64_t feedback=0,bool lowLatency=false) {
         const bool reset=!sent || !last || now<=last || now-last>2000000;
@@ -48,15 +52,18 @@ public:
                 healthy=std::min(healthy+1,3u);
             else healthy=0;
             fastReplies=healthy && timely && promptReply ? std::min(fastReplies+1,10u) : 0u;
-            // Only a stable peer with recent media feedback gets the shortest
-            // deadline. Keep the normal probe rate and both silence checks.
-            if(fastReplies==10 && now-lastReport<=1250000)requiredSeconds=2;
+            // Fast local routes still require fresh RTCP and matching replies.
+            nearStreak=healthy && timely && nearReply && feedback>reports ?
+                std::min(nearStreak+1,4u) : 0u;
+            // Four consecutive <=40 ms replies with new RTCP on every tick
+            // qualify for the existing 2 s floor even on a young route.
+            if(nearStreak==4 || (fastReplies==10 && now-lastReport<=1250000))requiredSeconds=2;
             else if(fastReplies>=8)requiredSeconds=3;
             else requiredSeconds=healthy==3 ? 4u : healthy==2 ? 6u : 8u;
             since=now;
             probes=0;
         }
-        promptReply=false;
+        promptReply=nearReply=false;
         reports=feedback;
         received=bytes;
         last=sent?now:0;

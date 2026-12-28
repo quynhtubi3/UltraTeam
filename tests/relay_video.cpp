@@ -3,6 +3,10 @@
 // both sides and compare every reassembled H.264 frame to the embedded sample.
 #ifdef NOVA_VIDEO_FIXTURE
 #include <winsock2.h>
+#include "network/recovery.h"
+#include "network/impairment.h"
+#define THREE_TVIEW_AUDIO_TEST
+#include "network/system_audio.h"
 #include <atomic>
 #endif
 #include "network/ice.h"
@@ -26,6 +30,11 @@ using namespace std::chrono_literals;
 using Clock=std::chrono::steady_clock;
 namespace {
 constexpr int total=150;
+constexpr auto frameOffset(unsigned index){
+    return std::chrono::microseconds(index*1000000ULL/30);
+}
+// The 32-bit intermediate used to wrap after 143 seconds at 30 fps.
+static_assert(frameOffset(4295)>frameOffset(4294) && frameOffset(5400)==180s);
 void require(bool pass) {if(!pass)throw std::runtime_error("relay test");}
 #ifdef NOVA_VIDEO_FIXTURE
 // Keep the UDP destination open so Windows never generates port-unreachable.
@@ -170,11 +179,28 @@ struct Sample {
         ++count;
     }
 };
+#ifdef NOVA_VIDEO_FIXTURE
+struct RepairStage final : rtc::MediaHandler {
+    RtpRepair repair;
+    void report(const Impairment& loss) {
+        auto& c=repair.counters;
+        std::cout<<"REPAIR_DETAIL dropped="<<loss.dropped<<" nack_packets="<<c.nackPackets
+                 <<" retransmitted="<<loss.retransmitted<<" repaired="<<c.repaired
+                 <<" late="<<c.late<<" unrecoverable="<<c.unrecoverable
+                 <<" queued="<<c.queued<<" max_repair_us="<<c.maxRepairUs<<std::endl;
+    }
+    void incoming(rtc::message_vector& packets,const rtc::message_callback& send)override{
+        repair.incoming(packets,send,microseconds(),[]{});
+    }
+};
+#endif
 struct Peers {
     std::shared_ptr<rtc::PeerConnection> a,b;
     std::shared_ptr<rtc::Track> sender,receiver;
     std::shared_ptr<rtc::DataChannel> ca,cb;
 #ifdef NOVA_VIDEO_FIXTURE
+    std::shared_ptr<RepairStage> repairStage;
+    std::shared_ptr<Impairment> loss;
     std::shared_ptr<ReceiverReports> reports=std::make_shared<ReceiverReports>();
 #endif
     ~Peers(){
@@ -309,10 +335,29 @@ void connectPair(Peers& pair,const std::shared_ptr<Sample>& sample,const char*& 
         sender->addToChain(std::make_shared<rtc::RtcpSrReporter>(config));
         sender->addToChain(pair.reports);
         receiver->addToChain(std::make_shared<rtc::RtcpReceivingSession>());
+        if(pair.loss){
+            sender->addToChain(std::make_shared<NackHistory>(pair.loss));
+            sender->addToChain(pair.loss);
+            pair.repairStage=std::make_shared<RepairStage>();
+            receiver->addToChain(pair.repairStage);
+        }
 #endif
         pair.sender->setMediaHandler(sender);
         pair.receiver->setMediaHandler(receiver);
+#ifdef NOVA_VIDEO_FIXTURE
+        pair.receiver->onFrame([sample,stage=pair.repairStage,loss=pair.loss](rtc::binary bytes,rtc::FrameInfo meta){
+            sample->accept(std::move(bytes),meta.timestamp);
+            if(stage && loss){
+                std::lock_guard guard(sample->lock);
+                if(sample->invalid){
+                    std::cout<<"DAMAGED timestamp="<<meta.timestamp<<" marked="<<stage->repair.damaged(meta.timestamp)<<std::endl;
+                    stage->report(*loss);
+                }
+            }
+        });
+#else
         pair.receiver->onFrame([sample](rtc::binary bytes,rtc::FrameInfo meta){sample->accept(std::move(bytes),meta.timestamp);});
+#endif
         rtc::DataChannelInit init;init.negotiated=true;init.id=uint16_t{4};
         pair.ca=pair.a->createDataChannel("probe",init);
         pair.cb=pair.b->createDataChannel("probe",init);
@@ -331,6 +376,39 @@ void connectPair(Peers& pair,const std::shared_ptr<Sample>& sample,const char*& 
         waitFor([&]{auto m=pair.ca->receive();return m && std::get<rtc::string>(*m)=="ready";},3s);
 }
 #ifdef NOVA_VIDEO_FIXTURE
+// Test the negotiated audio stream on each verified route. Only synthetic
+// samples enter the receiver and WASAPI releases them with the silent flag.
+void audioBurst(Peers& pair,const char* routeName){
+    rtc::DataChannelInit init;
+    init.negotiated=true;init.id=uint16_t{10};init.reliability.maxRetransmits=0;
+    auto sender=pair.a->createDataChannel("3tviewer.system-audio.v1",init);
+    SystemAudio viewer(*pair.b,false,[]{return true;});
+    const auto start=microseconds(),until=start+6000000;
+    waitFor([&]{
+        viewer.tick(microseconds(),until);
+        if(!sender->isOpen())return false;
+        sender->send(std::string("offer"));
+        auto reply=sender->receive();
+        return reply && std::get<std::string>(*reply)=="listen";
+    },3s);
+    const auto begin=Clock::now();
+    for(int i=0;i<130;++i){
+        std::this_thread::sleep_until(begin+i*10ms);
+        viewer.tick(microseconds(),until);
+        if(i<100){
+            rtc::binary block(480);
+            block.front()=std::byte{0x55};block.back()=std::byte{0xaa};
+            sender->send(std::move(block));
+        }
+    }
+    const auto& s=viewer.measurements();
+    std::cout<<"AUDIO route="<<routeName<<" received="<<s.accepted.load()
+             <<" played="<<s.played.load()<<" invalid="<<s.invalid.load()
+             <<" first_us="<<s.firstUs.load()-start<<std::endl;
+    require(s.accepted==100 && s.played>=98 && !s.invalid && s.played+s.discarded==100);
+    viewer.tick(microseconds(),until,false);
+    sender->close();
+}
 // Keep an independent UDP video stream alive across the entire interruption.
 // Withhold application pongs, but let normal receiver reports flow.
 struct Sibling {
@@ -342,8 +420,12 @@ struct Sibling {
     unsigned sent=0;
     bool failed=false,oldAlarm=false,newAlarm=false;
     unsigned slot=0;
-    void start(const char*& stage,unsigned index){
+    void start(const char*& stage,unsigned index,bool loadTest=false){
         slot=index;
+        if(loadTest){
+            sample=std::make_shared<Sample>(9000);
+            pair.loss=std::make_shared<Impairment>(Json::object());
+        }
         require(init_sibling_fixture(slot)==1);
         relay.start(slot);
         connectPair(pair,sample,stage,relay.legs[0].port,relay.legs[1].port,false);
@@ -368,7 +450,7 @@ struct Sibling {
                     {std::lock_guard guard(sample->lock);sample->submitted.push_back(Clock::now());}
                     pair.sender->sendFrame(frame.data(),frame.size(),rtc::FrameInfo((sent+1)*3000u));
                     ++sent;
-                    std::this_thread::sleep_until(start+std::chrono::microseconds(sent*1000000ull/30));
+                    std::this_thread::sleep_until(start+frameOffset(sent));
                 }
             }catch(...){failed=true;}
         });
@@ -405,18 +487,19 @@ struct Sibling {
     }
     ~Sibling(){stop();}
 };
-Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool partial,bool stable,unsigned gapMs) {
+Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool partial,bool stable,unsigned gapMs,bool audio) {
     UdpRelay relay;
     relay.start();
     Peers pair;
     auto sample=std::make_shared<Sample>(stable?450:total);
     connectPair(pair,sample,stage,relay.legs[0].port,relay.legs[1].port,false);
+    if(audio){stage="udp-audio";audioBurst(pair,"udp");}
     stage="udp-video";
     auto start=Clock::now();
     RelaySilence silence;
     const unsigned before=stable?330:warm?120:30;
     for(unsigned i=0;i<before;++i){
-        std::this_thread::sleep_until(start+std::chrono::microseconds(i*1000000u/30));
+        std::this_thread::sleep_until(start+frameOffset(i));
         if(warm && i%30==0 && (!partial || i>=60)){
             auto now=Clock::now();
             pair.ca->send(std::string("ping"));
@@ -518,7 +601,13 @@ int main(int argc,char** argv) {
         UdpRelay replacement;
         const bool rotate=argc==2 && std::string(argv[1])=="--quad-rotate";
         const bool udpResume=rotate || (argc==2 && std::string(argv[1])=="--dual-udp-resume");
-        const bool chain=argc==2 && std::string(argv[1])=="--chain";
+        const std::string mode=argc==2?argv[1]:"";
+        const bool soak=mode=="--load-12-soak";
+        if(soak)sample=std::make_shared<Sample>(5400);
+        const unsigned load=mode=="--load-8"?8u:(mode=="--load-12" || soak)?12u:0u;
+        const bool audio=mode=="--audio-switch";
+        const bool quadRepair=audio || load || mode=="--quad-chain-repair";
+        const bool chain=quadRepair || (argc==2 && std::string(argv[1])=="--chain");
         if(chain){
             auto directSample=std::make_shared<Sample>();
             Peers direct;
@@ -534,22 +623,21 @@ int main(int argc,char** argv) {
         }
         const bool partial=argc==2 && std::string(argv[1])=="--dual-partial";
         const bool triple=argc==2 && std::string(argv[1])=="--triple";
-        const std::string mode=argc==2?argv[1]:"";
         unsigned gapMs=mode=="--quad-gap"?1600u:0u;
         for(unsigned seconds : {2u,3u,4u,5u,15u,25u,60u})
             if(mode=="--quad-gap-"+std::to_string(seconds))gapMs=seconds*1000;
         const bool stable=gapMs || mode=="--quad-stable";
-        const bool quad=stable || rotate || (argc==2 && std::string(argv[1])=="--quad");
+        const bool quad=quadRepair || stable || rotate || (argc==2 && std::string(argv[1])=="--quad");
         const bool warm=triple || quad || partial || chain || udpResume || (argc==2 && std::string(argv[1])=="--dual-warm");
         if(warm || (argc==2 && std::string(argv[1])=="--dual")){
-            const unsigned count=quad?3u:triple?2u:1u;
+            const unsigned count=load?load-1:quad?3u:triple?2u:1u;
             for(unsigned slot=1;slot<=count;++slot){
                 siblings.push_back(std::make_unique<Sibling>());
-                siblings.back()->start(stage,slot);
+                siblings.back()->start(stage,slot,load!=0);
             }
         }
         if(!siblings.empty() || (argc==2 && (std::string(argv[1])=="--midstream" || std::string(argv[1])=="--early"))) {
-            cut=interruptStream(stage,!siblings.empty() || std::string(argv[1])=="--early",warm,partial,stable,gapMs);
+            cut=interruptStream(stage,!siblings.empty() || std::string(argv[1])=="--early",warm,partial,stable,gapMs,audio);
             if(gapMs && gapMs<=2000){
                 for(auto& sibling:siblings)sibling->quit=true;
                 for(auto& sibling:siblings)sibling->check();
@@ -585,6 +673,8 @@ int main(int argc,char** argv) {
 #endif
         Peers pair;
 #ifdef NOVA_VIDEO_FIXTURE
+        if(quadRepair || mode=="--repair-tls")
+            pair.loss=std::make_shared<Impairment>(Json{{"testLossPercent",2u}});
         if(rotate)
             connectPair(pair,sample,stage,a.port,b.port,true,true,false,replacement.legs[0].port,replacement.legs[1].port);
         else if(udpResume)
@@ -597,15 +687,32 @@ int main(int argc,char** argv) {
 #endif
         stage="h264";
         auto start=Clock::now();
-        for(unsigned i=0;i<total;++i) {
-            std::this_thread::sleep_until(start+std::chrono::microseconds(i*1000000u/30));
+        const unsigned frameCount=static_cast<unsigned>(sample->received.size());
+        for(unsigned i=0;i<frameCount;++i) {
+            std::this_thread::sleep_until(start+frameOffset(i));
+            {std::lock_guard guard(sample->lock);require(!sample->invalid);}
             const auto& frame=sample->frames[i%30];
             pair.sender->sendFrame(frame.data(),frame.size(),rtc::FrameInfo((i+1)*3000u));
         }
-        waitFor([&]{std::lock_guard guard(sample->lock);require(!sample->invalid);return sample->count==total;},3s);
+        try{
+            waitFor([&]{std::lock_guard guard(sample->lock);require(!sample->invalid);return sample->count==int(frameCount);},3s);
+        }catch(...){
+#ifdef NOVA_VIDEO_FIXTURE
+            if(pair.repairStage && pair.loss)pair.repairStage->report(*pair.loss);
+#endif
+            throw;
+        }
         verify(*pair.a);verify(*pair.b);
 #ifdef NOVA_VIDEO_FIXTURE
+        if(pair.loss){
+            auto& c=pair.repairStage->repair.counters;
+            std::cout<<"TLS_REPAIR drops="<<pair.loss->dropped<<" repaired="<<c.repaired
+                     <<" unrecoverable="<<c.unrecoverable<<" queued="<<c.queued<<std::endl;
+            require(pair.loss->dropped>0 && c.repaired>0 && !c.unrecoverable && !c.queued);
+            if(quadRepair)require(siblings.size()==(load?load-1:3u) && cut!=Clock::time_point{} && !udpResume);
+        }
         if(udpResume)require(!replacement.failed);
+        if(audio){stage="tls-audio";audioBurst(pair,"tls-fixture");}
         if(rotate){
             require(fixture_blocked_opens()>=2);
             std::cout<<"ALTERNATE_UDP_OK blocked_tls="<<fixture_blocked_opens()<<std::endl;
@@ -621,7 +728,7 @@ int main(int argc,char** argv) {
                      <<std::chrono::duration_cast<std::chrono::milliseconds>(sample->first-cut).count()<<std::endl;
         }
 #endif
-        std::cout<<"VIDEO_OK frames="<<total<<" relay=both reverse=ok\n";
+        std::cout<<"VIDEO_OK frames="<<frameCount<<" relay=both reverse=ok\n";
         return 0;
     } catch(...) {
         std::cout<<"VIDEO_FAILED stage="<<stage;

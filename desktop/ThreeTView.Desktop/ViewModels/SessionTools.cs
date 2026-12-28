@@ -11,7 +11,7 @@ public sealed partial class SessionTools : Observable
     private NativeEngine? engine;
     private long epoch;
     private string? grant;
-    private bool live;
+    private bool live, micWaiting;
 #if SUPPORT_SDK
     Guid initialAudio;
     long audioDeadline;
@@ -30,7 +30,7 @@ public sealed partial class SessionTools : Observable
     public VoiceMeter Meter {get;}=new();
     public bool Live {get=>live;private set=>Set(ref live,value);}
     public bool Available=>engine!=null&&epoch>0;
-    public string Hint=>Live?"Dừng chia sẻ âm thanh":grant!=null?"Hủy âm thanh":"Yêu cầu mic hai chiều và âm thanh máy được điều khiển";
+    public string Hint=>Live&&micWaiting?"Micro chưa sẵn sàng · Dừng chia sẻ âm thanh":Live?"Dừng chia sẻ âm thanh":grant!=null?"Hủy âm thanh":"Yêu cầu mic hai chiều và âm thanh máy được điều khiển";
     public ActionCommand Audio {get;}
 
     public SessionTools(){
@@ -38,7 +38,7 @@ public sealed partial class SessionTools : Observable
 
     }
     private void Reset(){
-        invitation?.End();invitation=null;grant=null;Live=false;Changed(nameof(Hint));
+        invitation?.End();invitation=null;grant=null;micWaiting=false;Live=false;Changed(nameof(Hint));
     }
     internal Action<string>? MediaReceived;
     bool audioFocused;
@@ -173,7 +173,8 @@ public sealed partial class SessionTools : Observable
         var chat=Target??owner;
         if(msg.StartsWith("cam:",StringComparison.Ordinal)){CameraSignal(msg,chat);return;}
         if(msg=="off"){Reset();return;}
-        if(msg is "live" or "quiet"){Live=grant!=null&&msg=="live";Changed(nameof(Hint));return;}
+        if(msg is "mic:waiting" or "mic:ready"){micWaiting=Live&&msg=="mic:waiting";Changed(nameof(Hint));return;}
+        if(msg is "live" or "quiet"){micWaiting=false;Live=grant!=null&&msg=="live";Changed(nameof(Hint));return;}
         if(msg.StartsWith("ask:",StringComparison.Ordinal)&&Guid.TryParseExact(msg[4..],"N",out _)){
             if(grant!=null||invitation!=null){Reset();_=Send("off");return;}
             invitation=new ChatInvitation(chat,"Bật micro và chia sẻ âm thanh thiết bị?",DateTimeOffset.UtcNow.AddSeconds(30),yes=>{

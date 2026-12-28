@@ -187,7 +187,7 @@ struct Peer {
     std::shared_ptr<Queue<std::string,12>> incomingTools=std::make_shared<Queue<std::string,12>>();
     std::string localGrant,remoteGrant;
     int64_t listeningUntil=0,nextListen=0;
-    bool talking=false,toolsReady=false;
+    bool talking=false,toolsReady=false,micReady=false,micReported=false;
     std::shared_ptr<rtc::DataChannel> roomMedia;
     std::shared_ptr<Queue<std::string,24>> roomInbox=std::make_shared<Queue<std::string,24>>();
     int64_t systemUntil=0,remoteSystemUntil=0,nextSystem=0;
@@ -307,6 +307,13 @@ struct Peer {
         micSend->tick(now,until,enabled);
         micReceive->tick(now,until,enabled);
         if(talking!=enabled){talking=enabled;emit(enabled?"live":"quiet");}
+        // An accepted audio session can still play sound with no local microphone.
+        const bool capturing=enabled && micSend->started();
+        if(enabled && (capturing!=micReady || !micReported)){
+            micReady=capturing;
+            emit(capturing?"mic:ready":"mic:waiting");
+        }
+        micReported=enabled;
     }
     std::shared_ptr<rtc::DataChannel> cursor;
     std::shared_ptr<Impairment> impairment;
@@ -609,6 +616,11 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
     std::vector<std::wstring> displays;
     unsigned displayIndex=0;
     BackgroundVideo backgroundVideo;
+    PathPressure pathPressure;
+    auto observePath=[&](double ms,int64_t at){
+        pathPressure.observe(ms,at);
+        if(pathPressure.congested(at))fileBridge.easeTraffic(at);
+    };
     int64_t nextVisibilityProbe=0,nextVisibilityHint=0;
     bool reportedHidden=false;
     bool displaySent=false,displayReceived=false;
@@ -1244,7 +1256,11 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
             if(verified) {
                 try{peer->updateTools(chatReady && permission=="view-control" && !peerBrokenSince && s->inputAuthorized && signaling.open &&
                     !s->chatFailed && peer->chat && peer->chat->isOpen() && now<authorizationUntil,ui.playbackEnabled.load(),now,authorizationUntil);}
-                catch(const std::exception&){peer->micSend.reset();peer->micReceive.reset();peer->audio.reset();}
+                catch(const std::exception&){
+                    peer->micSend.reset();peer->micReceive.reset();peer->audio.reset();
+                    if(peer->toolsReady)publishDesktop({{"type","session-tool"},{"signal","closed"},{"chatEpoch",s->chatEpoch.load()}});
+                    peer->toolsReady=false;
+                }
                 // Capability is exchanged only on this authenticated peer. Old
                 // engines never advertise it and cannot receive text commits.
                 if(host && permission=="view-control" && now-s->textCapabilityAt>1000000){peer->diagnostic({{"type","input-text-capability"},{"version",1}});s->textCapabilityAt=now;}
@@ -1414,9 +1430,10 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                     if(m.at("t1").is_number_integer())silence.pong(m.at("t1").get<int64_t>(),arrived);
                     double t1=m.at("t1"),t2=m.at("t2"),t3=m.at("t3"),t4=static_cast<double>(arrived);
                     rtt=(t4-t1-(t3-t2))/1000.0;clockOffset=((t2-t1)+(t3-t4))/2.0;uncertainty=std::max(0.0,rtt/2.0);
+                    observePath(rtt,arrived);
                     peer->diagnostic({{"type","clock"},{"offsetUs",clockOffset},{"uncertaintyMs",uncertainty},{"rttMs",rtt}});
                 }
-                else if(type=="clock" && !host){timingChanged=true;clockOffset=m.at("offsetUs");uncertainty=m.at("uncertaintyMs");rtt=m.at("rttMs");lastClock=now;}
+                else if(type=="clock" && !host){timingChanged=true;clockOffset=m.at("offsetUs");uncertainty=m.at("uncertaintyMs");rtt=m.at("rttMs");lastClock=now;observePath(rtt,now);}
                 else if(type=="frame" && !host){videoRecovery.source(m.at("timestamp").get<uint32_t>(),microseconds());if(!m.value("recoveryReplay",false)){timingChanged=true;if(captureTimes.size()>=64)captureTimes.erase(captureTimes.begin());captureTimes[m.at("timestamp").get<uint32_t>()]=m.at("captureUs");}}
                 else if(type=="recovery" && host){s->keyframe=true;}
             }
@@ -1526,6 +1543,9 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 // Give a newly arrived frame its decode/present opportunity
                 // before evaluating recovery. Idle desktop time is not a stall.
                 const auto recoveryCheck=microseconds();
+                if(!frameDequeued && verified && !stop && !session.revoked && signaling.open &&
+                   recoveryCheck<authorizationUntil && videoRecovery.takeRepair(recoveryCheck))
+                    peer->diagnostic({{"type","recovery"}});
                 if(videoRecovery.expired(recoveryCheck)){
                     if(!stop && verified && !session.revoked && recoveryCheck<authorizationUntil &&
                        viewerMedia->presented>0 && session.presentationRetries.take(recoveryCheck,lastShownUs)){
@@ -1547,7 +1567,8 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 }
                 if(now-lastStats>=1000000) {
                     // Receiver-driven conservative REMB. No claim of libwebrtc GCC/TWCC equivalence.
-                    UINT target=receiverBitrate.sample(s->receivedPackets.load(),s->lostPackets.load(),s->frames.overflows.load(),s->frames.ageDrops.load());peer->track->requestBitrate(target);
+                    UINT target=receiverBitrate.sample(s->receivedPackets.load(),s->lostPackets.load(),s->frames.overflows.load(),s->frames.ageDrops.load(),pathPressure.congested(now));
+                    peer->track->requestBitrate(target);
                 }
             }
             auto frames=host?hostMedia->encoded:viewerMedia->presented;
@@ -1570,7 +1591,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
         // Wake only to run the normal guarded pump. Never bypass backpressure.
         const bool watchInput=!host && verified && permission=="view-control" && !inputBlockedSince;
         HANDLE ready=peer && verified ? peer->state->ready.handle() : nullptr;
-        const int interval=host && registered && !peer ? 50 : mediaPollMs(!host && videoRecovery.hidden(),ready,frameDequeued);
+        const int interval=host && registered && !peer ? 50 : mediaPollMs(!host && (reportedHidden || videoRecovery.hidden()),ready,frameDequeued);
         if(pollWait.pause(interval,watchInput?viewerInputWake():nullptr,ready))++inputWakeups;
         if(sleepSamples.size()<4096)sleepSamples.push_back((microseconds()-sleepBegan)/1000.0);
     }
@@ -1693,7 +1714,7 @@ void runNetwork(HWND window,const Json& config,Options options,std::atomic_bool&
         if(session.cleanRestart && !stop){pruneSessionTelemetry(options.result,5);session.cleanRestart=false;continue;}
         if(!session.retry || stop)break;
         if(session.deadline && microseconds()>=session.deadline)throw std::runtime_error("Session run deadline reached during reconnection");
-        auto delay=session.backoff(microseconds());
+        auto delay=session.backoff(microseconds(),GetCurrentProcessId());
         if(config.value("stayOnline",false) && session.grant.is_null()){
             const auto slot=std::clamp(config.value("hostSlot",0),0,3);
             delay+=static_cast<unsigned>(slot)*125;

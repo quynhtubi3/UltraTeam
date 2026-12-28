@@ -267,9 +267,14 @@ public sealed partial class SessionHub(ServerSettings settings,DesktopDirectory?
             }
             try{return await externalIce!.IssueAsync(work.ExtendedRelayDeadline??expires,cancellation);}
             catch(TurnIssuanceException error){
-                var delay=TimeSpan.FromMilliseconds(500);
+                // Spread simultaneous resumed peers. Respect provider backoff and
+                // leave an extra attempt only for transport faults, never 429.
+                var delay=TimeSpan.FromMilliseconds((attempt==0?500:1000)+Random.Shared.Next(0,201));
                 if(error.RetryAfter>delay)delay=error.RetryAfter;
-                bool retry=work.Resumed && attempt==0 && error.Transient && delay<=TimeSpan.FromSeconds(4) && expires-Now>delay;
+                bool extra=attempt==1 && (error.Reason is TurnFailure.Timeout or TurnFailure.Transport)
+                    && expires-Now>delay+TimeSpan.FromSeconds(5);
+                bool retry=work.Resumed && (attempt==0 || extra) && error.Transient &&
+                    delay<=TimeSpan.FromSeconds(4) && expires-Now>delay;
                 logger?.LogWarning("TURN issuance failed: role={Role} resume={Resume} attempt={Attempt} category={Category} retry={Retry}",role,work.Resumed,attempt+1,error.Reason,retry);
                 if(!retry)throw;
                 await Task.Delay(delay,cancellation);

@@ -11,20 +11,39 @@ internal partial class LocalMedia:Observable,IDisposable
     [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern nint deviceOpen(int kind);
     [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern int deviceRead(nint p,int kind,[Out] byte[] buffer);
     [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern void deviceClose(nint p,int kind);
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern void playVoice(nint p,byte[] bytes);
+    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern int tryPlayVoice(nint p,byte[] bytes);
 
     readonly bool[] wanted=new bool[3];
     readonly long[] retryAfter=new long[3];
     readonly CancellationTokenSource?[] local=new CancellationTokenSource?[3];
     readonly DispatcherTimer sweep=new(){Interval=TimeSpan.FromMilliseconds(400)};
     readonly Dictionary<(byte Kind,int Slot),Playback> feeds=[];
+    // One sink per speaker stream. Only retry on a fresh authorized packet.
+    internal sealed class SpeakerOutput(Func<nint> open,Func<nint,byte[],int> write,Action<nint> close) {
+        nint handle;
+        long retryAt;
+        internal bool Submit(long now,byte[] frame){
+            if(now<retryAt)return false;
+            if(handle==0)handle=open();
+            if(handle!=0 && write(handle,frame)!=0)return true;
+            Close();
+            retryAt=now+1500;
+            return false;
+        }
+        internal void Close(){
+            if(handle==0)return;
+            var old=handle;
+            handle=0;
+            close(old);
+        }
+    }
     sealed class Playback {
-        internal nint Speaker;
+        internal readonly SpeakerOutput Speaker=new(()=>deviceOpen(3),tryPlayVoice,p=>deviceClose(p,3));
         internal PeerCameraWindow? Window;
         internal long Last;
         internal bool Hidden;
         internal void Close(){
-            if(Speaker!=0){deviceClose(Speaker,3);Speaker=0;}
+            Speaker.Close();
             Window?.Close();Window=null;
         }
     }
@@ -32,11 +51,11 @@ internal partial class LocalMedia:Observable,IDisposable
     long lease;
     readonly bool[] broadcasting=new bool[3];
     public VoiceMeter Meter {get;}=new();
-    public bool Live=>wanted[1];
+    public bool Live=>wanted[1]&&broadcasting[1]&&AudioSelected;
     public bool CameraLive=>wanted[2];
     public bool CameraPending=>false;
     public string CameraHint=>CameraLive?"Tắt camera":"Bật camera?";
-    public string Hint=>Live?"Tắt micro":"Bật micro và chia sẻ âm thanh thiết bị?";
+    public string Hint=>wanted[1]&&!Live?"Micro chưa sẵn sàng · Hủy":Live?"Tắt micro":"Bật micro và chia sẻ âm thanh thiết bị?";
     public ActionCommand Audio {get;}
     public ActionCommand Camera {get;}
     public LocalMedia(){
@@ -203,15 +222,13 @@ internal partial class LocalMedia:Observable,IDisposable
         if(feed.Hidden)return;
         try{
             if(kind==1){
-                if(feed.Speaker==0)feed.Speaker=deviceOpen(3);
-                if(feed.Speaker==0){feed.Hidden=true;return;}
+                if(!feed.Speaker.Submit(feed.Last,bytes))return;
                 if(Live && feed.Last-lastVoice>=100){
                     for(int i=0;i+1<bytes.Length;i+=2){
                         if(Math.Abs((int)BitConverter.ToInt16(bytes,i))<=64)continue;
                         lastVoice=feed.Last;DuckSystem();break;
                     }
                 }
-                playVoice(feed.Speaker,bytes);
             }else{
                 if(feed.Window==null){
                     var w=feed.Window=new PeerCameraWindow(name);

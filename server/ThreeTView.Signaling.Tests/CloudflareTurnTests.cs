@@ -110,10 +110,10 @@ public sealed class CloudflareTurnTests {
         public int Calls;
         public TaskCompletionSource<bool> Gate=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Fail;
-        public int TransientFailureCall;
+        public int TransientFailureCall,SecondTimeoutCall;
         public async Task<ExternalIceGrant> IssueAsync(DateTimeOffset expires,CancellationToken cancellation) {
             int index=Interlocked.Increment(ref Calls);await Gate.Task.WaitAsync(cancellation);
-            if(index==TransientFailureCall)throw new TurnIssuanceException(TurnFailure.Timeout);
+            if(index==TransientFailureCall || index==SecondTimeoutCall)throw new TurnIssuanceException(TurnFailure.Timeout);
             if(Fail)throw new TurnIssuanceException();
             return new([new{url="turn:turn.cloudflare.com:3478?transport=udp",username="fixture-user-"+index,password="fixture-password"}],expires.AddSeconds(15)){
                 TlsServers=[new{url="turns:turn.cloudflare.com:443?transport=tcp",username="fixture-user-"+index,password="fixture-password"}]
@@ -220,7 +220,10 @@ public sealed class CloudflareTurnTests {
         var resumed=Read(pair.Host);Read(pair.Viewer);Assert.Equal(expires,resumed.GetProperty("expires").GetDateTimeOffset());Assert.NotEqual(nonce,resumed.GetProperty("nonce").GetString());
         await Assert.ThrowsAsync<ProtocolException>(()=>pair.Hub.HandleAsync(pair.Host,Message(new{type="ice",sessionId=pair.SessionId,nonce,candidate="fixture",mid="video"})));
     }
-    [Fact] public async Task RecoverOneOfTwoTargetsWithoutInterruptingSibling(){
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoverOneOfTwoTargetsWithoutInterruptingSibling(bool twice){
         var pair=new Pair();pair.Issuer.Gate.SetResult(true);await pair.Approve();
         var original=Read(pair.Host);Read(pair.Viewer);
         Peer Register(string device,string token){
@@ -237,6 +240,7 @@ public sealed class CloudflareTurnTests {
         pair.Host=Register("host-a","fixture-host");
         await pair.Hub.HandleAsync(pair.Host,resume);
         pair.Issuer.TransientFailureCall=pair.Issuer.Calls+1;
+        if(twice)pair.Issuer.SecondTimeoutCall=pair.Issuer.Calls+3;
         var recovery=pair.Hub.HandleAsync(pair.Viewer,resume);
         Assert.False(recovery.IsCompleted);
         await pair.Hub.HandleAsync(siblingViewer,Message(new{type="ice",sessionId=siblingId,nonce=sibling.GetProperty("nonce"),candidate="fixture",mid="video"}));
@@ -248,7 +252,7 @@ public sealed class CloudflareTurnTests {
             Assert.NotEqual(original.GetProperty("nonce").GetString(),approval.GetProperty("nonce").GetString());
             Assert.Equal(original.GetProperty("expires").GetDateTimeOffset(),approval.GetProperty("expires").GetDateTimeOffset());
         }
-        Assert.Equal(7,pair.Issuer.Calls);
+        Assert.Equal(twice?8:7,pair.Issuer.Calls);
     }
     [Fact] public async Task CancelledRelayRecoveryCanResumeWithLastDeliveredNonce(){
         var pair=new Pair();pair.Issuer.Gate.SetResult(true);await pair.Approve();

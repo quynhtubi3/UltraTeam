@@ -54,7 +54,7 @@ struct SessionRun {
         // Only an empty listener can tolerate jitter without a media/input grant.
         return ageUs>(idleListener && grant.is_null() && !revoked ? 12000000 : 3000000);
     }
-    unsigned backoff(int64_t now){
+    unsigned backoff(int64_t now,unsigned worker=0){
         if(revoked)throw std::runtime_error("Reconnect stopped: authorization revoked");
         if(grant.is_null() && attempts>=6)throw std::runtime_error("Registration retry budget exhausted");
         if(!grant.is_null() && !recoveryUntil){
@@ -62,6 +62,11 @@ struct SessionRun {
             if(deadline)recoveryUntil=std::min(recoveryUntil,deadline);
         }
         unsigned delay=250u<<std::min(attempts,4u);
+        // Spread retries across per-session workers without extending the deadline.
+        if(worker && streamEstablished && !grant.is_null()){
+            auto mix=(worker ^ (attempts*0x9e3779b9u))*2654435761u;
+            delay=delay*3/4+(mix>>16)%(delay/4+1);
+        }
         ++attempts;
         if(recoveryUntil){
             if(now>=recoveryUntil)throw std::runtime_error("Reconnect window expired");

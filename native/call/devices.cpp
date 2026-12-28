@@ -54,11 +54,17 @@ API int deviceRead(void* p,int kind,char* dst) try{
     if(waveInAddBuffer(v.in,&b.h,sizeof b.h))return -1;
     return n==640?640:0;
 }catch(...){return -1;}
-API void playVoice(Voice* p,const char* src){
+// Return false only for an unusable endpoint. A full queue drops the late
+// packet, without reopening a healthy speaker or adding more playback delay.
+API int tryPlayVoice(Voice* p,const char* src){
+    if(!p || !p->out || !src)return 0;
     for(auto& b:p->speaker)if(!(b.h.dwFlags&WHDR_INQUEUE)){
-        memcpy(b.data,src,640);waveOutWrite(p->out,&b.h,sizeof b.h);break;
+        memcpy(b.data,src,640);
+        return waveOutWrite(p->out,&b.h,sizeof b.h)==MMSYSERR_NOERROR;
     }
+    return 1;
 }
+API void playVoice(Voice* p,const char* src){(void)tryPlayVoice(p,src);}
 API void deviceClose(void* p,int kind){
     if(kind==2)delete static_cast<nova::net::CameraCapture*>(p);
     else delete static_cast<Voice*>(p);

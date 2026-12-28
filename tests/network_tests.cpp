@@ -558,6 +558,21 @@ int main(int argc,char** argv){try{
     auto nack=rtc::make_message(rtc::RtcpNack::Size(1),rtc::Message::Control);auto n=reinterpret_cast<rtc::RtcpNack*>(nack->data());n->preparePacket(424242,1);n->parts[0].setPid(10);n->parts[0].setBlp(0);
     rtc::message_vector evicted{nack};unsigned responses=0;history.incoming(evicted,[&](rtc::message_ptr){++responses;});require(responses==0);
     RtpRepair wrap;rtc::message_vector w{rtp(65534,2)};wrap.incoming(w,discard,1000,invalidate);w={rtp(0,2)};wrap.incoming(w,discard,2000,invalidate);require(w.empty());w={rtp(65535,2)};wrap.incoming(w,discard,3000,invalidate);require(w.size()==2);
+    {
+        RtpRepair burst;
+        unsigned invalid=0;
+        auto feed=[&](int64_t at,rtc::message_vector packets){
+            burst.incoming(packets,discard,at,[&]{++invalid;});
+            return packets.size();
+        };
+        require(feed(1,{rtp(65533,1)})==1);
+        require(feed(1000,{rtp(65535,2),rtp(1,3),rtp(3,4)})==0);
+        require(feed(99000,{rtp(65534,2)})==2 && !invalid);
+        require(feed(101000,{rtp(4,5)})==3);
+        require(invalid==2 && burst.counters.unrecoverable==2 && burst.counters.queued==0);
+        require(burst.damaged(3) && burst.damaged(4) && !burst.damaged(5));
+        require(feed(102000,{rtp(0,3),rtp(2,4)})==0 && burst.counters.late==2);
+    }
     RtpRepair timeout;rtc::message_vector t{rtp(1,3)};timeout.incoming(t,discard,1000,invalidate);t={rtp(3,4)};timeout.incoming(t,discard,2000,invalidate);t={rtp(4,4)};timeout.incoming(t,discard,103000,invalidate);require(invalidated==1 && timeout.damaged(3) && timeout.damaged(4));
     SessionRun state;require(state.backoff(0)==250 && state.backoff(0)==500);state.terminate();bool denied=false;try{state.backoff(0);}catch(const std::exception&){denied=true;}require(denied);
     SessionRun limited;for(int i=0;i<6;++i)require(limited.backoff(0)<=4000);bool exhausted=false;try{limited.backoff(0);}catch(const std::exception&){exhausted=true;}require(exhausted);
@@ -634,9 +649,61 @@ int main(int argc,char** argv){try{
     iceRun.deadline=0;
     iceRun.revoked=true;
     require(!iceRun.retryIce(1000));
+    {
+        PathPressure path;
+        path.observe(20,1);path.observe(90,1000001);
+        require(!path.congested(1000001));
+        path.observe(95,2000001);
+        require(path.congested(2000001) && !path.congested(4500001));
+        ReceiverBitrate pressured(8000000);
+        require(pressured.sample(100,0,0,0,true)==8000000);
+        require(pressured.sample(200,0,0,0,true)==6000000);
+        for(unsigned i=3;i<=20;++i)pressured.sample(i*100,0,0,0,true);
+        require(pressured.target()==4000000);
+        require(pressured.sample(2100,5,0,0,true)==3000000);
+        for(unsigned i=22;i<=24;++i)pressured.sample(i*100,5,0,0,false);
+        require(pressured.target()>3000000);
+        path.observe(200,8000001);
+        require(!path.congested(8000001));
+        VideoRecoveryWatchdog probe;
+        probe.presented(1,1);probe.source(2,10);
+        require(!probe.takeRepair(1500009) && probe.takeRepair(1500010));
+        probe.source(3,1800000);
+        require(!probe.takeRepair(4000000) && probe.expired(5000011));
+        probe.presented(3,5100000);
+        require(!probe.takeRepair(7100000));
+        RelaySilence nearRoute;
+        for(int i=0;i<=4;++i){
+            auto t=1+i*1000000;
+            require(!nearRoute.missed(t,i,true,i,true));
+            nearRoute.pong(t,t+20000);
+        }
+        require(!nearRoute.missed(5000001,4,true,4,true));
+        require(nearRoute.missed(6000001,4,true,4,true));
+        // An isolated slow reply or missed report breaks the streak. At the
+        // deadline fresh data, blocked sends and scheduling stalls all veto it.
+        for(int fault=0;fault<9;++fault){
+            RelaySilence route;
+            for(int i=0;i<=4;++i){
+                auto t=1+i*1000000;
+                require(!route.missed(t,i,true,fault==0?0:fault==4&&i==2?1:i,true));
+                route.pong(t-(fault==1 && i==1),t+(fault==2 && i==2?40001:40000));
+            }
+            require(!route.missed(5000001,4,true,fault==0?0:4,true));
+            require(!route.missed(fault==7?6300001:6000001,fault==5?5:4,fault!=6,
+                                  fault==0?0:fault==3?5:4,fault!=8));
+            require(!route.missed(7000001,fault==5?5:4,true,fault==0?0:fault==3?5:4,true));
+        }
+    }
     SessionRun active;
     active.grant=Json::object();
     active.lease.accept(false,0,false,0,0,600000);
+    {
+        auto a=active,b=active;
+        a.streamEstablished=b.streamEstablished=true;
+        auto first=a.backoff(1,1234),second=b.backoff(1,3456);
+        require(first!=second && first<=250 && second<=250 && a.recoveryUntil==b.recoveryUntil);
+    }
     int64_t retryAt=0;
     while(retryAt<90000000){
         auto delay=active.backoff(retryAt);

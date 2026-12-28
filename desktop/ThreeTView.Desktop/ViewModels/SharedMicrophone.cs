@@ -22,9 +22,10 @@ internal partial class LocalMedia
         Interlocked.Increment(ref routeVersion);
         if(!selected)Meter.Clear();
         RouteAudio(selected);
+        Refresh();
         if(selected&&broadcasting[1]&&Available)ShareSystem(true);
         if(!selected){
-            if(Live)ShareSystem(false);
+            if(broadcasting[1])ShareSystem(false);
             foreach(var key in feeds.Keys.Where(k=>k.Kind==1).ToArray())Drop(key);
         }
     }

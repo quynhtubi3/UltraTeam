@@ -6,7 +6,7 @@ struct AudioPair {
     std::atomic<bool> allowed{true};
     int64_t until=0;
     unsigned sent=0;
-    int64_t start=0;
+    int64_t start=0,prepareUs=0;
     AudioPair(){
         rtc::Configuration cfg;cfg.disableAutoNegotiation=true;
         p.a=std::make_shared<rtc::PeerConnection>(cfg);
@@ -21,11 +21,14 @@ struct AudioPair {
         waitFor([&]{return p.b->gatheringState()==rtc::PeerConnection::GatheringState::Complete;});
         p.a->setRemoteDescription(*p.b->localDescription());
         waitFor([&]{return sender->isOpen();});
-        until=microseconds()+90000000;
+        const auto preparing=microseconds();
+        until=preparing+90000000;
         waitFor([&]{
             tick(); sender->send(std::string("offer"));
             auto m=sender->receive();return m && std::get<rtc::string>(*m)=="listen";
         });
+        prepareUs=microseconds()-preparing;
+        require(viewer->started());
     }
     ~AudioPair(){viewer.reset();}
     void tick(){viewer->tick(microseconds(),until);}
@@ -40,7 +43,7 @@ struct AudioPair {
         std::cout<<"AUDIO slot="<<slot<<" sent="<<sent<<" received="<<s.accepted.load()
                  <<" played="<<s.played.load()<<" discarded="<<s.discarded.load()
                  <<" zero_padding="<<s.empty.load()<<" device_attempts="<<s.attempts.load()
-                 <<" first_us="<<(s.firstUs?s.firstUs.load()-start:-1)<<" max_write_gap_us="<<s.maxGap.load()
+                 <<" prepare_us="<<prepareUs<<" first_us="<<(s.firstUs?s.firstUs.load()-start:-1)<<" max_write_gap_us="<<s.maxGap.load()
                  <<" invalid="<<s.invalid.load()<<std::endl;
         return s.accepted==sent && s.played*100>=sent*98 && !s.invalid && s.played+s.discarded==sent;
     }
@@ -82,4 +85,22 @@ void audioCheck(){
     run(true);
     require(stats.played>muted && stats.attempts>=2 && !stats.invalid);
     std::cout<<"AUDIO mute/resume OK"<<std::endl;
+    AudioPair paused;
+    const auto& counts=paused.viewer->measurements();
+    for(int i=0;i<15;++i){
+        paused.tick();paused.send();std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    require(counts.played>0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(650));
+    require(!paused.viewer->started());
+    const auto before=counts.played.load();
+    const auto resumed=microseconds();
+    for(int i=0;i<40 && counts.played==before;++i){
+        paused.tick();paused.send();std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    require(counts.played>before && counts.attempts==2 && !counts.invalid);
+    std::cout<<"AUDIO tick_resume_us="<<counts.lastUs.load()-resumed<<std::endl;
+    paused.allowed=false;
+    paused.tick();
+    require(!paused.viewer->started());
 }

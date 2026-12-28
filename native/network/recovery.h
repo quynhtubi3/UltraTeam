@@ -47,13 +47,23 @@ public:
             ready.push_back(std::move(packet));pending_.erase(pending_.begin());requested_.erase(expected_++);
         }};
         auto before=expected_;release();if(expected_!=before)gapSince_=0;
-        if(!pending_.empty()) {
-            if(!gapSince_)gapSince_=now;
+        // Multiple gaps can be NACKed together. A late repair of the first
+        // must not restart the other packets' original 100 ms budget.
+        // Bound invalidations per callback to fit the damaged-timestamp cache.
+        for(unsigned skipped=0;!pending_.empty() && skipped<3;++skipped){
+            if(!gapSince_){
+                auto first=requested_.find(expected_);
+                gapSince_=first==requested_.end()?now:first->second;
+            }
             if(now-gapSince_>=100000) {
                 damage(lastTimestamp_);damage(reinterpret_cast<const rtc::RtpHeader*>(pending_.begin()->second->data())->timestamp());
                 invalidate();counters.unrecoverable+=pending_.begin()->first-expected_;
-                expected_=pending_.begin()->first;requested_.clear();gapSince_=0;release();
-            } else if(!lastNack_ || now-lastNack_>=20000) {
+                expected_=pending_.begin()->first;
+                requested_.erase(requested_.begin(),requested_.lower_bound(expected_));
+                gapSince_=0;release();
+                continue;
+            }
+            if(!lastNack_ || now-lastNack_>=20000) {
                 std::vector<uint16_t> missing;
                 for(auto seq=expected_;seq<pending_.rbegin()->first && missing.size()<64;++seq)
                     if(!pending_.count(seq)){missing.push_back(static_cast<uint16_t>(seq));requested_.emplace(seq,now);}
@@ -65,7 +75,9 @@ public:
                     ++counters.nackMessages;counters.nackPackets+=missing.size();lastNack_=now;send(feedback);
                 }
             }
-        } else {gapSince_=0;requested_.clear();}
+            break;
+        }
+        if(pending_.empty()){gapSince_=0;requested_.clear();}
         messages.swap(ready);
         counters.queued=pending_.size();
     }

@@ -37,7 +37,7 @@ public:
 class VideoRecoveryWatchdog {
     uint32_t shown_=0,source_=0;
     bool haveShown_=false,haveSource_=false,pending_=false;
-    int64_t stalledSince_=0,probeAt_=0;
+    int64_t stalledSince_=0,probeAt_=0,lastRepair_=0;
     static bool newer(uint32_t a,uint32_t b) noexcept {auto delta=a-b;return delta!=0 && delta<0x80000000u;}
 public:
     // A decoded frame that DXGI could not display is not presentation progress.
@@ -71,6 +71,13 @@ public:
     }
     bool needsRefresh(int64_t now)const noexcept {
         return !hidden() && pending_ && now>=stalledSince_ && now-stalledSince_>=500000;
+    }
+    // One retained-surface replay after normal PLI. Never postpone expiry.
+    bool takeRepair(int64_t now) noexcept {
+        if(!haveShown_ || !needsRefresh(now) || stalledSince_<=lastRepair_ ||
+           now-stalledSince_<1500000 || expired(now))return false;
+        lastRepair_=now;
+        return true;
     }
     bool expired(int64_t now)const noexcept {
         return !hidden() && haveShown_ && pending_ && now>=stalledSince_ && now-stalledSince_>5000000;

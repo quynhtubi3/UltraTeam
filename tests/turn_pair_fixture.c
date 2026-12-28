@@ -17,14 +17,15 @@ typedef struct endpoint {
     int channels_sent,closed;
     HANDLE gathered,received;
 } endpoint_t;
-static endpoint_t peers[8];
+enum { fixture_pairs = 12 };
+static endpoint_t peers[2*fixture_pairs];
 #ifdef NOVA_VIDEO_FIXTURE
 static LONG tls_blocked=0, blocked_opens=0;
 int fixture_blocked_opens(void){return (int)InterlockedCompareExchange(&blocked_opens,0,0);}
 void block_fixture_tls(void){InterlockedExchange(&tls_blocked,1);}
 void *primary_leg(unsigned i){return i<2 ? &peers[i] : NULL;}
 void *sibling_leg(unsigned pair,unsigned i) {
-    return pair>=1 && pair<=3 && i<2 ? &peers[2*pair+i] : NULL;
+    return pair>=1 && pair<fixture_pairs && i<2 ? &peers[2*pair+i] : NULL;
 }
 #endif
 static SRWLOCK guard=SRWLOCK_INIT;
@@ -143,7 +144,7 @@ void init_turn_fixture(void) {
 
 #ifdef NOVA_VIDEO_FIXTURE
 int init_sibling_fixture(unsigned pair) {
-    if(pair<1 || pair>3)return 0;
+    if(pair<1 || pair>=fixture_pairs)return 0;
     for(int i=0;i<2;++i){
         peers[i+2*pair].relay=peers[i].relay;
         ((struct sockaddr_in *)&peers[i+2*pair].relay.addr)->sin_port=htons((uint16_t)(40001+100*pair+i));
