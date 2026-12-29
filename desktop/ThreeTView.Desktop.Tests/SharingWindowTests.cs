@@ -104,9 +104,21 @@ public sealed class SharingWindowTests {
                 Assert.Null(dockField.GetValue(shell));
                 var outgoing=new RemoteSession("12345678","Fixture",Dispatcher.CurrentDispatcher,_=>Task.CompletedTask,CancellationToken.None);
                 shellModel.Sessions.Add(outgoing);
+                // Replay viewer notifications only. No worker or real Host is started.
+                var outgoingEngine=new NativeEngine();
+                typeof(RemoteSession).GetField("engine",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(outgoing,outgoingEngine);
+                var notifyViewer=typeof(RemoteSession).GetMethod("OnEngineEvent",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                void ViewerState(string state)=>notifyViewer.Invoke(outgoing,[outgoingEngine,JsonSerializer.SerializeToElement(new{type="state",state})]);
+                Assert.Null(dockField.GetValue(shell));
+                ViewerState("AwaitingApproval");
+                Assert.Null(dockField.GetValue(shell));
+                ViewerState("Negotiating");
                 var transientDock=Assert.IsType<SharingWindow>(dockField.GetValue(shell));
                 Assert.True(transientDock.IsVisible);
+                ViewerState("Suspended");
+                Assert.Same(transientDock,dockField.GetValue(shell));
                 shellModel.Sessions.Remove(outgoing);
+                outgoing.CloseAsync().GetAwaiter().GetResult();
                 Assert.False(transientDock.IsVisible);
                 Assert.Null(dockField.GetValue(shell));
                 using(var reservation=new HostControlReservation()){

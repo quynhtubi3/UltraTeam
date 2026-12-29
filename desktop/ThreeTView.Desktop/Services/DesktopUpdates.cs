@@ -12,6 +12,10 @@ namespace ThreeTView.Desktop.Services;
 
 internal sealed record DesktopRelease(int Revision, long Size, string Hash)
 {
+    // Both the location and the signed domain must match the running app.
+    // A missing x86 feed must never fall back to an x64 installer or ZIP.
+    internal static string Feed => Environment.Is64BitProcess ? "https://3tview.ezsoft.vn/updates/" : "https://3tview.ezsoft.vn/updates/win-x86/";
+    private static string Platform => Environment.Is64BitProcess ? "win-x64" : "win-x86";
     internal const string Modulus="obTQUCrzFzin3yBqCxEn1RYWKOz15axpti34UnV1r8yzXAndt6fn0cVmTWT1MWZNgnqF66Pa1rNt70yUml0S+1NTfsM7qMVpdALT9ViDEOCmj0g3HBsAhax70JD60NKjpinug/pH8dhRCgFSEE6M19vJ25lNe+s+DfQOJ3riDsEKQlKPCQf97if3y4uE/ckK9G2Q1G9fkQfT6w0xLhJlSSsUaWLyR3T1kY5zsVNSmJnVYkd/WEUTafVG/SpVwEy+mlH7C5vL+sPVi7tt1nZyasz7ahmJwhhJnDeFaRKNRSOZzJe2QtiBnH+vihBK5Vziz3isE/dURz0zKYL10wBxy4JKMNblVOjTSIlB+AuHElpPWPKAOX0RF+WmcKL3zo58a95tGWgt1/Gg0Go798R4iGhNOSz4CDyLEjACtP7GWXqhbMi7mt9NOAO7GBSgGsbH+8ojQykk8NAvR0F9LHmzdhe7pp/49o59pd2+RTxcbbbrEmq2DiRRfKCZ+uX4pHoJ";
     internal string? ZipManifest {get;init;}
     internal string FileName => ZipManifest!=null ? $"3TViewer-Update-preview{Revision}.zip" : $"3TViewer-Setup-preview{Revision}.exe";
@@ -27,7 +31,7 @@ internal sealed record DesktopRelease(int Revision, long Size, string Hash)
         var release=Read(signed,0,publisher);
         var mode=Field("mandatory");
         if(Field("version").Value!=$"1.0.0.{release.Revision}" ||
-           Field("url").Value!="https://3tview.ezsoft.vn/updates/"+release.FileName ||
+           Field("url").Value!=Feed+release.FileName ||
            mode.Attribute("mode")?.Value!=(automatic?"2":"0") || mode.Value!=(automatic?"true":"false"))
             throw new InvalidDataException("Inconsistent release item");
         // The publisher explicitly signs automatic installation separately from
@@ -49,9 +53,9 @@ internal sealed record DesktopRelease(int Revision, long Size, string Hash)
     }
 
     internal static DesktopRelease Read(string text,int current,RSA publisher)=>
-        Parse(text,current,publisher,"3TViewer-win-x64-preview-v1");
+        Parse(text,current,publisher,$"3TViewer-{Platform}-preview-v1");
     internal static DesktopRelease ReadZip(string text,int current,RSA publisher)=>
-        Parse(text,current,publisher,"3TViewer-win-x64-zip-v1") with {ZipManifest=text};
+        Parse(text,current,publisher,$"3TViewer-{Platform}-zip-v1") with {ZipManifest=text};
     private static DesktopRelease Parse(string text,int current,RSA publisher,string domain){
         var fields=text.TrimEnd('\r','\n').Split('|');
         if(text.Length>2048 || fields.Length!=5 || fields[0]!=domain ||
@@ -78,7 +82,7 @@ internal sealed class DesktopUpdates : IDisposable
     private (DesktopRelease Release,string Path)? pending;
     internal DesktopUpdates(int revision,HttpMessageHandler handler){
         current=revision;
-        client=new(handler){BaseAddress=new Uri("https://3tview.ezsoft.vn/updates/"),Timeout=TimeSpan.FromMinutes(5)};
+        client=new(handler){BaseAddress=new Uri(DesktopRelease.Feed),Timeout=TimeSpan.FromMinutes(5)};
     }
     internal static DesktopUpdates? Start(Func<bool> idle,Func<int,bool> confirm,Action<string> notify,Action restart){
         try{
@@ -159,7 +163,9 @@ internal sealed class DesktopUpdates : IDisposable
     private async Task<DesktopRelease?> ReadReleaseAsync(RSA publisher,bool automatic,CancellationToken token){
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(15));
-        using var request=new HttpRequestMessage(HttpMethod.Get,automatic?"/api/Plugin/Force_Download":"/api/Plugin/Update_Check");
+        var operation=automatic?"Force_Download":"Update_Check";
+        using var request=new HttpRequestMessage(HttpMethod.Get,
+            Environment.Is64BitProcess?"/api/Plugin/"+operation:operation+".xml");
         request.Headers.CacheControl=new(){NoCache=true};
         using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,limit.Token);
         if(response.StatusCode!=System.Net.HttpStatusCode.NotFound){
@@ -167,6 +173,7 @@ internal sealed class DesktopUpdates : IDisposable
             await response.Content.LoadIntoBufferAsync(4096,limit.Token);
             return DesktopRelease.ReadApi(await response.Content.ReadAsStringAsync(limit.Token),current,publisher,automatic);
         }
+        if(!Environment.Is64BitProcess)return null;
         // A server without the API still supplies the signed, interactive feed.
         using var legacy=new HttpRequestMessage(HttpMethod.Get,"latest.txt");
         legacy.Headers.CacheControl=new(){NoCache=true};

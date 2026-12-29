@@ -2,7 +2,7 @@
 
 ## Yêu cầu build
 
-- Inno Setup **6.3 trở lên** với `ISCC.exe`; máy kiểm thử hiện dùng **6.7.3**.
+- Inno Setup 6 với `ISCC.exe`, kèm các tệp ngôn ngữ tiếng Anh, Hàn và Nhật. Các bản dịch trong kho dùng định dạng Inno Setup 6.5 trở lên.
 - Chạy `scripts/build-release.ps1`. Script tự dò `ISCC.exe` trong Program Files,
   `%LOCALAPPDATA%\Programs`, biến môi trường `INNO_SETUP_HOME`, registry và PATH.
 - Nếu thiếu Inno Setup, script dừng và in hướng dẫn. Script **không tự cài công cụ**
@@ -76,6 +76,26 @@ Không có profile thật, phiên capture hoặc server Internet nào được d
 Bản dịch giao diện `Vietnamese.isl` lấy từ kho chính thức `jrsoftware/issrc`
 (`Files/Languages/Unofficial/Vietnamese.isl`), tác giả memecoder, cập nhật 2023-10-26.
 Giữ nguyên phần ghi công trong tệp.
+
+Hai tệp [tiếng Trung giản thể](https://github.com/jrsoftware/issrc/blob/main/Files/Languages/ChineseSimplified.isl)
+và [tiếng Trung phồn thể](https://github.com/jrsoftware/issrc/blob/main/Files/Languages/ChineseTraditional.isl)
+lấy từ kho Inno Setup. Phần đầu mỗi tệp ghi công những người đóng góp.
+
+## Kiểm tra sáu ngôn ngữ
+
+`InstallerLanguages.iss` dùng cùng thứ tự và mã ngôn ngữ với `UiLanguage.cs`.
+`LanguagePicker.iss` đặt nút cờ cạnh ô tạo lối tắt trên trang tùy chọn.
+Nhấn nút để mở danh sách sáu ngôn ngữ rồi chọn một dòng. Nội dung hướng dẫn
+đổi ngay trong cùng cửa sổ. Khi nâng cấp,
+ngôn ngữ hiện có được chọn sẵn và chỉ thay đổi khi người dùng chọn lại.
+Cài đặt im lặng giữ nguyên ngôn ngữ đã lưu. Nếu chưa có lựa chọn, bộ cài dùng
+ngôn ngữ khởi động của Inno Setup, có thể chỉ định bằng `/LANG`.
+Thông báo hệ thống, lỗi tích hợp sẵn và trình gỡ cài đặt dùng ngôn ngữ khởi động này.
+
+Chạy `& .\scripts\test-installer-languages.ps1` để kiểm tra thông báo cài đặt,
+gỡ cài đặt và tùy chọn ngôn ngữ của cả hồ sơ hiện tại lẫn hồ sơ cũ trong thư mục thử riêng.
+Bài thử ẩn kiểm tra bố cục, mở và đóng danh sách, chọn từng ngôn ngữ, giữ
+trạng thái ô tạo lối tắt và kiểm tra mã đã lưu sau khi hoàn tất.
 
 ## Chữ ký số
 

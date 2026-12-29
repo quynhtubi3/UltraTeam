@@ -50,21 +50,25 @@ public static class EndpointResolver {
     // Standard public TLS only: system trust, hostname and revocation. The pin set
     // applies to the signaling leaf, not to this bootstrap fetch.
     public static HttpClient CreateClient() {
+#if WIN7
+        var handler=Win7Platform.CreatePublicHandler();
+#else
         var handler=new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,Credentials=null,UseProxy=false};
         handler.SslOptions.CertificateRevocationCheckMode=X509RevocationMode.Online;
+#endif
         return new HttpClient(handler){Timeout=TimeSpan.FromSeconds(10)};
     }
     private static EmbeddedEndpointDocument? Parse(string? json) {
         if(string.IsNullOrWhiteSpace(json))return null;
         try {
-            var value=JsonSerializer.Deserialize<EmbeddedEndpointDocument>(json,EnrollmentClient.Json);
+            var value=JsonSerializer.Deserialize<EmbeddedEndpointDocument>(json!,EnrollmentClient.Json);
             if(value is null || value.Environment is not ("staging" or "production"))return null;
             if(value.Url.Length==0 || value.Pins.Length==0 || value.SigningPublicKey.Length==0)return null; // explicitly unconfigured build
             if(!Uri.TryCreate(value.Url,UriKind.Absolute,out var uri) || uri.Scheme!="wss" || uri.UserInfo.Length!=0 || uri.Query.Length!=0 || uri.Fragment.Length!=0 || uri.AbsolutePath!="/ws" || uri.IsLoopback || string.IsNullOrEmpty(uri.Host))return null;
             if(!IsPinSet(value.Pins))return null;
             using var key=ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(value.SigningPublicKey),out _);
-            if(key.KeySize!=256 || key.ExportParameters(false).Curve.Oid.Value!="1.2.840.10045.3.1.7")return null;
+            if(!EndpointBootstrap.IsP256(key))return null;
             return value;
         }catch(Exception e) when(e is JsonException or FormatException or CryptographicException or ArgumentException) { return null; }
     }

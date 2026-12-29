@@ -55,6 +55,10 @@ bool forwardViewerMouse(HWND window,UINT message,WPARAM wp,LPARAM lp) {
     return true;
 }
 LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM wp,LPARAM lp) {
+#ifdef NOVA_WIN7
+    if(desktopViewer && message==WM_PAINT){nova::win7::Display::repaint(window);return 0;}
+    if(desktopViewer && message==WM_SIZE)InvalidateRect(window,nullptr,FALSE);
+#endif
     using namespace nova;using namespace nova::net;
     if(desktopViewer && (!viewerControlEnabled.load() || !viewerFocused.load()))clearViewerPointer(window);
     if(message==ViewerFocusLostMessage){if(desktopViewer)clearViewerPointer(window);return 0;}
@@ -138,6 +142,9 @@ int wmain(int argc,wchar_t** argv) {
             HWND ownerWindow=GetAncestor(parentWindow,GA_ROOT);DWORD windowPid=0,rootPid=0;GetWindowThreadProcessId(parentWindow,&windowPid);GetWindowThreadProcessId(ownerWindow,&rootPid);
             if(windowPid!=ownerPid || rootPid!=ownerPid || !IsWindowVisible(ownerWindow))throw std::runtime_error("Visible desktop owner required");
             bridge=std::make_unique<nova::net::DesktopPipe>(pipeName,ownerPid,stopped);config=bridge->initialize();nova::net::audioOwnerPid=ownerPid;
+#ifdef NOVA_WIN7
+            nova::net::Signaling::bindOwner(pipeName,ownerPid);
+#endif
             nova::net::desktopEvent=[&](nova::net::Json event){bridge->publish(std::move(event));};
         }else{if(configPath.empty())throw std::invalid_argument("Device configuration required");std::ifstream input(configPath);input>>config;}
         if(config.at("role")!="host" && config.at("role")!="viewer")throw std::runtime_error("Invalid device role");

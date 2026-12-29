@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <PlatformTarget Condition="'$(TargetFramework)'=='net48'">x86</PlatformTarget>
+    <PlatformTarget Condition="'$(TargetFramework)'!='net48'">x64</PlatformTarget>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net48'">
+    <ProjectReference Include="../../desktop/ThreeTView.Win7/ThreeTView.Win7.csproj" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net10.0-windows'">
+    <ProjectReference Include="../../desktop/ThreeTView.Desktop/ThreeTView.Desktop.csproj" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+</Project>

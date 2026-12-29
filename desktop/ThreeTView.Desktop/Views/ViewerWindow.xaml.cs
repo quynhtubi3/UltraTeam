@@ -351,7 +351,7 @@ public partial class ViewerWindow:Window {
         var root=new System.Windows.Interop.WindowInteropHelper(this).Handle;
         var foreground=GetForegroundWindow();
         if(!IsActive){
-            if(root==0||(foreground!=root&&GetAncestor(foreground,2)!=root))return;
+            if(root==IntPtr.Zero||(foreground!=root&&GetAncestor(foreground,2)!=root))return;
             Activate();
         }
         // Native consumes the activation click. The existing bounded owner
@@ -608,7 +608,7 @@ public partial class ViewerWindow:Window {
     private void UpdateInputFilter(){
         if(retired)return;
         var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if(selectedSession?.CanControl==true && inputFilter is null && handle!=0)inputFilter=new InjectedInputFilter(handle,HandleCaptionGesture);
+        if(selectedSession?.CanControl==true && inputFilter is null && handle!=IntPtr.Zero)inputFilter=new InjectedInputFilter(handle,HandleCaptionGesture);
         else if(selectedSession?.CanControl!=true){pressedCaption=null;inputFilter?.Dispose();inputFilter=null;}
     }
     private static bool IsTextControl(DependencyObject? source){

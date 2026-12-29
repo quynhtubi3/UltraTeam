@@ -11,7 +11,7 @@ public sealed class SessionDiagnostics(string directory) {
     // An always-online host opens one journal per session. The support report
     // exports this same bounded window; keep enough for concurrent listeners
     // and earlier failures without growing the profile indefinitely.
-    public static int TrimSessions(string root,IReadOnlySet<string>? activeDirectories=null) {
+    public static int TrimSessions(string root,IReadOnlyCollection<string>? activeDirectories=null) {
         int removed=0;
         try {
             var directories=new List<DirectoryInfo>();

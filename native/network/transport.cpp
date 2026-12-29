@@ -1093,8 +1093,12 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                     Json codecInfo={{"type","codec"},{"hardwareMft",hostMedia->hardware},
                         {"width",hostMedia->options.width},{"height",hostMedia->options.height},
                         {"desktopWidth",display.right-display.left},{"desktopHeight",display.bottom-display.top},
+#ifdef NOVA_WIN7
+                        {"systemDpi",win7::systemDpi()},{"perMonitor",false}};
+#else
                         {"systemDpi",GetDpiForSystem()},
                         {"perMonitor",GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext())==DPI_AWARENESS_PER_MONITOR_AWARE}};
+#endif
                     MONITORINFOEXW monitor{};monitor.cbSize=sizeof(monitor);
                     DEVMODEW mode{};mode.dmSize=sizeof(mode);
                     if(GetMonitorInfoW(MonitorFromRect(&display,MONITOR_DEFAULTTONULL),&monitor) &&

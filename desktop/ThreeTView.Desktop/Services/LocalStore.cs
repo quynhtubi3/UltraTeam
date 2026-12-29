@@ -17,7 +17,7 @@ public sealed class DeviceIdentity:IDisposable {
         byte[]? plain=null;var path=Path.Combine(store.Root,"identity.dpapi");
         key=ECDsa.Create(ECCurve.NamedCurves.nistP256);
         try{
-            if(File.Exists(path)){if(new FileInfo(path).Length>16384)throw new InvalidDataException("Identity file too large");plain=ProtectedData.Unprotect(File.ReadAllBytes(path),"NovaRemote.identity.v1"u8.ToArray(),DataProtectionScope.CurrentUser);key.ImportPkcs8PrivateKey(plain,out int consumed);if(consumed!=plain.Length || key.KeySize!=256 || key.ExportParameters(false).Curve.Oid.Value!="1.2.840.10045.3.1.7")throw new CryptographicException("Identity rejected");}
+            if(File.Exists(path)){if(new FileInfo(path).Length>16384)throw new InvalidDataException("Identity file too large");plain=ProtectedData.Unprotect(File.ReadAllBytes(path),"NovaRemote.identity.v1"u8.ToArray(),DataProtectionScope.CurrentUser);key.ImportPkcs8PrivateKey(plain,out int consumed);if(consumed!=plain.Length || !ThreeTView.Endpoint.EndpointBootstrap.IsP256(key))throw new CryptographicException("Identity rejected");}
             else{plain=key.ExportPkcs8PrivateKey();store.Write("identity.dpapi",ProtectedData.Protect(plain,"NovaRemote.identity.v1"u8.ToArray(),DataProtectionScope.CurrentUser));}
             DeviceId=Convert.ToHexString(SHA256.HashData(key.ExportSubjectPublicKeyInfo()))[..24];
         }catch{key.Dispose();throw;}finally{if(plain is not null)CryptographicOperations.ZeroMemory(plain);}

@@ -69,12 +69,17 @@ void Codec::configure(Graphics& g,const Options& o,bool encode,IMFMediaType* inp
             check(attrs->SetUINT32(MF_TRANSFORM_ASYNC_UNLOCK,TRUE),"Unlock async MFT");
             check(transform_.As(&events_),"Async event generator");
         }
+#if _WIN32_WINNT >= 0x0602
         logHr("MF_LOW_LATENCY",attrs->SetUINT32(MF_LOW_LATENCY,TRUE));
         bool aware=MFGetAttributeUINT32(attrs.Get(),MF_SA_D3D11_AWARE,FALSE)!=FALSE;
         if(aware && (encode || !o.softwareDecoder)) {
             HRESULT hr=transform_->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER,reinterpret_cast<ULONG_PTR>(g.manager.Get()));
             logHr("MFT D3D11 manager",hr); gpuInput=SUCCEEDED(hr);
         }
+#else
+        // Windows 7 Media Foundation accepts system-memory NV12 here.
+        (void)g;
+#endif
     }
     inputId_=0; outputId_=0;
     HRESULT ids=transform_->GetStreamIDs(1,&inputId_,1,&outputId_);

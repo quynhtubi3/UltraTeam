@@ -100,7 +100,7 @@ public partial class SharingWindow:Window {
     private void UpdateTopmost(){if(!closed){Topmost=true;PinButton.Content=preferences.Pinned?"\uE77A":"\uE718";PinButton.SetResourceReference(ToolTipProperty,preferences.Pinned?"Ui162":"Ui163");}}
     private void QueuePlace(){if(closed||placing)return;placing=true;Dispatcher.BeginInvoke(new Action(()=>{placing=false;if(!closed)Place();}),DispatcherPriority.Loaded);}
     private void Place(){
-        var handle=new WindowInteropHelper(this).Handle;if(handle==0)return;
+        var handle=new WindowInteropHelper(this).Handle;if(handle==IntPtr.Zero)return;
         // Keep the click target still until Button has processed mouse-up.
         if(!IsExpanded && CompactToggle.IsMouseCaptured)return;
         var dpi=VisualTreeHelper.GetDpi(this);var area=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
@@ -135,7 +135,7 @@ public partial class SharingWindow:Window {
     }
     private void CapturePosition(){
         var handle=new WindowInteropHelper(this).Handle;var area=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
-        if(handle==0||!GetWindowRect(handle,out var frame)||!GetMonitorInfoW(MonitorFromWindow(handle,2),ref area))return;
+        if(handle==IntPtr.Zero||!GetWindowRect(handle,out var frame)||!GetMonitorInfoW(MonitorFromWindow(handle,2),ref area))return;
         var work=area.Work.Rect;
         preferences=preferences with{MonitorX=work.Left+work.Width/2,MonitorY=work.Top+work.Height/2,X=(frame.Left-work.Left)/Math.Max(1,work.Width-frame.Rect.Width),Y=(frame.Top-work.Top)/Math.Max(1,work.Height-frame.Rect.Height)};
         SavePreferences();
@@ -207,7 +207,7 @@ public partial class SharingWindow:Window {
     private void BeginHeaderDrag(){
         headerDrag.Cancel();dragged=false;if(closed||Mouse.LeftButton!=MouseButtonState.Pressed)return;
         var handle=new WindowInteropHelper(this).Handle;
-        if(handle!=0&&GetCursorPos(out var pointer)&&GetWindowRect(handle,out var frame))headerDrag.Begin(pointer.Point,new Point(frame.Left,frame.Top),true,5*VisualTreeHelper.GetDpi(this).DpiScaleX);
+        if(handle!=IntPtr.Zero&&GetCursorPos(out var pointer)&&GetWindowRect(handle,out var frame))headerDrag.Begin(pointer.Point,new Point(frame.Left,frame.Top),true,5*VisualTreeHelper.GetDpi(this).DpiScaleX);
     }
     private void MoveHeader(object sender,MouseEventArgs e){
         if(Mouse.LeftButton!=MouseButtonState.Pressed){CancelHeaderGesture();return;}
@@ -216,7 +216,7 @@ public partial class SharingWindow:Window {
         // Recheck after callbacks: queued MouseMove state is not current state.
         if(closed||Mouse.LeftButton!=MouseButtonState.Pressed){headerDrag.Cancel();return;}
         var handle=new WindowInteropHelper(this).Handle;var area=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
-        if(handle==0||!GetWindowRect(handle,out var frame)||!GetMonitorInfoW(MonitorFromPoint(pointer,2),ref area))return;
+        if(handle==IntPtr.Zero||!GetWindowRect(handle,out var frame)||!GetMonitorInfoW(MonitorFromPoint(pointer,2),ref area))return;
         var work=area.Work.Rect;dragged=true;saveDrag=true;
         var x=Math.Max(work.Left,work.Right-frame.Rect.Width);var y=Math.Clamp(position.Y,work.Top,Math.Max(work.Top,work.Bottom-frame.Rect.Height));
         // A non-modal move avoids DragMove's primary-button exception and the

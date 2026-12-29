@@ -43,7 +43,11 @@ internal sealed class ClipboardParts
             _=Expire(transfer);
         }
         if(transfer!=fields[2]||next!=index||buffer==null||Environment.TickCount64>deadline)return false;
+#if WIN7
+        if((long)buffer.Length+part.Length>8L*1024*1024){Clear();return false;}
+#else
         if(((long)buffer.Length+part.Length)*8>GC.GetGCMemoryInfo().TotalAvailableMemoryBytes){Clear();return false;}
+#endif
         buffer.Append(part);next++;deadline=Environment.TickCount64+10000;
         receipt=transfer+":"+index;
         if(fields[4]=="1"){complete=buffer.ToString();Clear();}

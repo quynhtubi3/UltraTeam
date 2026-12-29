@@ -31,7 +31,7 @@ AppName={#ProductName}
 AppVersion={#AppVersion}
 AppVerName={#ProductName}
 AppPublisher={#Publisher}
-AppComments=Bản xem thử theo từng người dùng. Không dịch vụ nền, không tự khởi động.
+AppComments={cm:ViewerInstallInfo}
 VersionInfoVersion={#FileVersion}
 VersionInfoProductVersion={#FileVersion}
 VersionInfoProductName={#ProductName}
@@ -45,14 +45,29 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 UsePreviousGroup=no
 PrivilegesRequired=lowest
+#ifdef StageDirX86
+ArchitecturesAllowed=x86os or x64os
+#else
 ArchitecturesAllowed=x64os
+#endif
+#ifdef StageDirWin7
+  #ifndef StageDirX86
+    #error A Windows 7 preview requires both modern architectures.
+  #endif
+MinVersion=6.1sp1
+#else
 MinVersion=10.0.17763
+#endif
 OutputDir={#OutputDir}
 OutputBaseFilename=3TViewer-Setup
 SetupIconFile=..\assets\3TView.ico
 UninstallDisplayIcon={app}\Assets\3TView-{#FileVersion}.ico
 UninstallDisplayName={#ProductName}
+#ifdef StageDirX86
+Compression=lzma2/normal
+#else
 Compression=lzma2/ultra64
+#endif
 SolidCompression=yes
 WizardStyle=modern
 ChangesAssociations=no
@@ -61,31 +76,69 @@ CloseApplications=yes
 RestartApplications=no
 DisableWelcomePage=yes
 ShowLanguageDialog=no
-UsePreviousLanguage=no
+UsePreviousLanguage=yes
+LanguageDetectionMethod=uilanguage
 SetupLogging=yes
 Uninstallable=yes
 UsePreviousAppDir=yes
 
-[Languages]
-Name: "vietnamese"; MessagesFile: "Vietnamese.isl"
+#include "InstallerLanguages.iss"
+#include "LanguagePicker.iss"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 ; Replace only files owned by this payload. Never recursively clear {app}:
 ; /DIR or an existing upgrade location may also contain unrelated user files.
+#ifdef StageDirX86
+; IsWin64 reports the OS architecture even while Setup itself runs under WOW64.
+#ifdef StageDirWin7
+Source: "{#StageDir}\*"; DestDir: "{app}"; Check: ModernX64; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDirX86}\*"; DestDir: "{app}"; Check: ModernX86; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+Source: "{#StageDirWin7}\*"; DestDir: "{app}"; Check: Windows7; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#else
+Source: "{#StageDir}\*"; DestDir: "{app}"; Check: IsWin64; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDirX86}\*"; DestDir: "{app}"; Check: not IsWin64; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#endif
+#else
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
+#ifdef StageDirWin7
+Name: "{group}\{#ProductName} – {cm:ViewerCompatibility}"; Filename: "{app}\3TViewer.exe"; Parameters: "--check-windows"; WorkingDir: "{app}"; Check: Windows7
+#endif
 Name: "{group}\{#ProductName}"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"
 Name: "{group}\{cm:UninstallProgram,{#ProductName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\3TView-{#FileVersion}.ico"; AppUserModelID: "ThreeTView.Desktop"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; Description: "Mở 3TViewer"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\3TViewer.exe"; Parameters: "--receive-support"; Description: "{cm:LaunchProgram,{#ProductName}}"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
+#ifdef StageDirWin7
+#include "WindowsRoute.iss"
+
+function InitializeSetup(): Boolean;
+var
+  Release: Cardinal;
+begin
+  Result := Windows7 or ModernX86 or ModernX64;
+  if not Result then
+  begin
+    SuppressibleMsgBox(CustomMessage('ViewerWindowsRequired'), mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  if Windows7 then
+  begin
+    Release := 0;
+    Result := RegQueryDWordValue(HKLM32, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) and (Release >= 528040);
+    if not Result then
+      SuppressibleMsgBox(CustomMessage('ViewerDotNetRequired'), mbInformation, MB_OK, IDOK);
+  end;
+end;
+#endif
 // Only migrate shortcuts targeting this installation.
 procedure MigrateShortcut(const OldPath, NewPath: String);
 var
@@ -127,6 +180,7 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    InitializeViewerLanguage(ExpandConstant('{localappdata}'));
     Menu := ExpandConstant('{group}\3TViewer.lnk');
     Legacy := ExpandConstant('{userprograms}\3TView');
     NormalizeLinks(ExpandConstant('{group}'), Menu);
@@ -146,9 +200,8 @@ begin
     DataDir := ExpandConstant('{localappdata}\3TView');
     if DirExists(DataDir) and not UninstallSilent then
     begin
-      if MsgBox('Dữ liệu 3TViewer vẫn còn trong:' + #13#10 + DataDir + #13#10#13#10 +
-        'Bạn có muốn xóa toàn bộ danh tính thiết bị, mật khẩu tạm thời và lịch sử không?' + #13#10 +
-        'Thao tác này không thể hoàn tác. Chọn Không để giữ lại dữ liệu.',
+      if MsgBox(CustomMessage('ViewerDataFolder') + #13#10 + DataDir + #13#10#13#10 +
+        CustomMessage('ViewerRemoveData') + #13#10 + CustomMessage('ViewerKeepData'),
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(DataDir, True, True, True);
     end;

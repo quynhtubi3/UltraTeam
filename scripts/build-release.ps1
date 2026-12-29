@@ -6,6 +6,7 @@
     [switch]$SkipTests,
     [switch]$SkipPortable,
     [switch]$SkipInstaller,
+    [switch]$Universal,
     [switch]$AllowDirty
 )
 $ErrorActionPreference='Stop'
@@ -16,6 +17,18 @@ Set-Location -LiteralPath $root
 $version=Get-NovaVersion -RepositoryRoot $root
 
 function Fail([string]$Message) { throw $Message }
+function Assert-NativeMachine([string]$Path,[string]$Rid){
+    $expected=if($Rid -eq 'win-x86'){0x014c}else{0x8664}
+    $reader=[IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+    try{
+        if($reader.ReadUInt16() -ne 0x5a4d){Fail "Missing MZ header: $Path"}
+        $reader.BaseStream.Position=0x3c
+        $reader.BaseStream.Position=$reader.ReadUInt32()
+        if($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne $expected){
+            Fail "Expected a $Rid binary: $Path"
+        }
+    }finally{$reader.Dispose()}
+}
 function Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Resolve-Tool([string]$Local,[string]$Command){
     $path=Join-Path $root $Local
@@ -168,6 +181,7 @@ $cmakeVersion=(& $cmake --version | Select-Object -First 1)
 $innoVersion=if($iscc){Get-InnoVersion $iscc}else{'not used'}
 $builtUtc=[DateTime]::UtcNow.ToString('o')
 $releaseDir=Join-Path $ReleaseRoot ("3TViewer-"+$version.ApplicationVersion)
+if($Universal){$releaseDir+='-universal'}
 $releaseRootFull=[IO.Path]::GetFullPath($ReleaseRoot)
 $releaseDirFull=[IO.Path]::GetFullPath($releaseDir)
 if(!$releaseDirFull.StartsWith($releaseRootFull,[StringComparison]::OrdinalIgnoreCase) -or (Split-Path -Leaf $releaseDirFull) -notlike '3TViewer-*'){
@@ -183,6 +197,10 @@ if(!$SkipNativeBuild){
     Write-Host 'Building native engine...'
     & (Join-Path $PSScriptRoot 'build-network.ps1')
     if($LASTEXITCODE -ne 0){Fail 'Native build failed'}
+    if($Universal){
+        & (Join-Path $PSScriptRoot 'build-network.ps1') -X86 -Test:(!$SkipTests)
+        if($LASTEXITCODE -ne 0){Fail 'x86 native build failed'}
+    }
 }
 if(!(Test-Path -LiteralPath (Join-Path $root 'build/network/bin/Release/3TViewer.Network.exe'))){Fail 'Build the native engine before packaging'}
 
@@ -197,39 +215,43 @@ if(!$SkipTests){
     Write-Host "Tests: server $serverCount, desktop $desktopCount, native $nativeCount"
 }
 
-Write-Host 'Publishing self-contained desktop package...'
-# The UI ships Vietnamese/English only; framework satellite resources for the
-# other cultures are dead weight (~9 MB) in every install.
-& $dotnet publish 'desktop/ThreeTView.Desktop' -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -p:SatelliteResourceLanguages=en "-p:ThreeTViewGitCommit=$($version.GitCommit)" --nologo -o $stage
-if($LASTEXITCODE -ne 0){Fail 'Desktop publish failed'}
-if($defaultProfile){
-    # LocalStore's existing explicit profile keeps precedence on an upgrade.
-    $defaultProfile | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'service-profile.json') -Encoding UTF8
-}
-Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {$_.Extension -eq '.pdb'} | Remove-Item -Force
-# Defensive: some reference packs copy cultures even when the SDK property is set.
-$satellites=@(Get-ChildItem -LiteralPath $stage -Directory | Where-Object {$_.Name -match '^[a-z]{2}(-[A-Za-z]+)?$' -and $_.Name -ne 'en'})
-if($satellites.Count -gt 0){
-    $saved=($satellites | ForEach-Object {(Get-ChildItem -LiteralPath $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum} | Measure-Object -Sum).Sum
-    $satellites | Remove-Item -Recurse -Force
-    Write-Host ("Pruned {0} unused culture directories ({1:N1} MB)" -f $satellites.Count,($saved/1MB))
-}
-$app=Join-Path $stage '3TViewer.exe'
-$engine=Join-Path $stage 'engine/3TViewer.Network.exe'
-Assert-BinaryVersion $app '3TViewer.exe'
-Assert-BinaryVersion $engine '3TViewer.Network.exe'
+function Publish-DesktopPayload([string]$stage, [string]$rid){
+    Write-Host "Publishing self-contained desktop package $rid..."
+    & $dotnet publish 'desktop/ThreeTView.Desktop' -c $Configuration -r $rid --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -p:SatelliteResourceLanguages=en "-p:ThreeTViewGitCommit=$($version.GitCommit)" --nologo -o $stage | Out-Host
+    if($LASTEXITCODE -ne 0){Fail 'Desktop publish failed'}
+    if($defaultProfile){
+        # LocalStore's existing explicit profile keeps precedence on an upgrade.
+        $defaultProfile | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'service-profile.json') -Encoding UTF8
+    }
+    Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {$_.Extension -eq '.pdb'} | Remove-Item -Force
+    # Defensive: some reference packs copy cultures even when the SDK property is set.
+    $satellites=@(Get-ChildItem -LiteralPath $stage -Directory | Where-Object {$_.Name -match '^[a-z]{2}(-[A-Za-z]+)?$' -and $_.Name -ne 'en'})
+    if($satellites.Count -gt 0){
+        $saved=($satellites | ForEach-Object {(Get-ChildItem -LiteralPath $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum} | Measure-Object -Sum).Sum
+        $satellites | Remove-Item -Recurse -Force
+        Write-Host ("Pruned {0} unused culture directories ({1:N1} MB)" -f $satellites.Count,($saved/1MB))
+    }
+    $app=Join-Path $stage '3TViewer.exe'
+    $engine=Join-Path $stage 'engine/3TViewer.Network.exe'
+    Assert-BinaryVersion $app '3TViewer.exe'
+    Assert-BinaryVersion $engine '3TViewer.Network.exe'
+    foreach($binary in @('3TViewer.exe','engine/3TViewer.Network.exe','ChatDevices.dll','coreclr.dll','hostfxr.dll','wpfgfx_cor3.dll')){
+        Assert-NativeMachine (Join-Path $stage $binary) $rid
+    }
 
-$forbidden=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {
-    $_.Name -match '\.(pfx|p12|pem|key|snk)$' -or $_.Name -match '^(server\.json|secrets?\.json|\.env.*)$'
-})
-if($forbidden.Count -gt 0){Fail ('Sensitive file names in the package: '+($forbidden.FullName -join ', '))}
-$markers=@('-----BEGIN [A-Z ]*PRIVATE KEY-----','"turnSecret"\s*:','"signingPrivateKey"\s*:')
-foreach($file in Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {$_.Length -lt 1048576 -and $_.Extension -match '^\.(json|txt|config|xml|md|ini)$'}){
-    foreach($marker in $markers){
-        if(Select-String -LiteralPath $file.FullName -Pattern $marker -Quiet -ErrorAction SilentlyContinue){
-            Fail "Possible secret material in $($file.FullName)"
+    $forbidden=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {
+        $_.Name -match '\.(pfx|p12|pem|key|snk)$' -or $_.Name -match '^(server\.json|secrets?\.json|\.env.*)$'
+    })
+    if($forbidden.Count -gt 0){Fail ('Sensitive file names in the package: '+($forbidden.FullName -join ', '))}
+    $markers=@('-----BEGIN [A-Z ]*PRIVATE KEY-----','"turnSecret"\s*:','"signingPrivateKey"\s*:')
+    foreach($file in Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object {$_.Length -lt 1048576 -and $_.Extension -match '^\.(json|txt|config|xml|md|ini)$'}){
+        foreach($marker in $markers){
+            if(Select-String -LiteralPath $file.FullName -Pattern $marker -Quiet -ErrorAction SilentlyContinue){
+                Fail "Possible secret material in $($file.FullName)"
+            }
         }
     }
+
 }
 
 $versionDocument=[ordered]@{
@@ -245,16 +267,25 @@ $versionDocument=[ordered]@{
     endpointEnvironment=$endpoint.environment
     builtUtc=$builtUtc
 }
-($versionDocument | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding UTF8
-
-$payload=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
-    [ordered]@{
-        path=($_.FullName.Substring($stage.Length+1) -replace '\\','/')
-        bytes=$_.Length
-        sha256=Hash $_.FullName
+function Get-DesktopPayload([string]$stage, [string]$rid){
+    Publish-DesktopPayload $stage $rid
+    $info=$versionDocument + @{runtimeIdentifier=$rid}
+    ($info | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding UTF8
+    Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [ordered]@{
+            path=($_.FullName.Substring($stage.Length+1) -replace '\\','/')
+            bytes=$_.Length
+            sha256=Hash $_.FullName
+        }
     }
-})
-
+}
+$payload=@(Get-DesktopPayload $stage 'win-x64')
+$extraDefines=@()
+if($Universal){
+    $stageX86=Join-Path $releaseDirFull 'win-x86'
+    $payloadX86=@(Get-DesktopPayload $stageX86 'win-x86')
+    $extraDefines+="/DStageDirX86=$stageX86"
+}
 $portable=$null
 if(!$SkipPortable){
     Write-Host 'Compressing portable package...'
@@ -265,7 +296,7 @@ if(!$SkipPortable){
 $installer=$null;$signed=$false
 if(!$SkipInstaller){
     Write-Host "Compiling installer with $iscc..."
-    & $iscc "/DStageDir=$stage" "/DAppVersion=$($version.ApplicationVersion)" "/DFileVersion=$($version.FileVersion)" "/DProductName=$($version.ProductName)" "/DPublisher=$($version.Publisher)" "/DCopyright=$($version.Copyright)" "/DOutputDir=$releaseDirFull" (Join-Path $root 'installer/3TView.iss')
+    & $iscc @extraDefines "/DStageDir=$stage" "/DAppVersion=$($version.ApplicationVersion)" "/DFileVersion=$($version.FileVersion)" "/DProductName=$($version.ProductName)" "/DPublisher=$($version.Publisher)" "/DCopyright=$($version.Copyright)" "/DOutputDir=$releaseDirFull" (Join-Path $root 'installer/3TView.iss')
     if($LASTEXITCODE -ne 0){Fail 'Inno Setup compilation failed'}
     $installer=Join-Path $releaseDirFull '3TViewer-Setup.exe'
     # Inno Setup requires numeric VersionInfoProductVersion, so the installer's
@@ -299,6 +330,7 @@ $manifest=[ordered]@{
     artifacts=$artifacts
     payload=$payload
 }
+if($Universal){$manifest.payloadX86=$payloadX86}
 $manifestPath=Join-Path $releaseDirFull 'release-manifest.json'
 ($manifest | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $releaseDirFull 'version.json') -Value ($versionDocument | ConvertTo-Json) -Encoding UTF8

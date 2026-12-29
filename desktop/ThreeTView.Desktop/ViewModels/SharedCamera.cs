@@ -55,7 +55,7 @@ internal partial class LocalMedia
                     int size=deviceRead(device,2,buffer);
                     if(size<0||Environment.TickCount64-last>8500){failed=true;return;}
                     if(size>0){
-                        var frame=buffer[..size];
+                        var frame=buffer.AsSpan(0,size).ToArray();
                         if(frame.AsSpan().SequenceEqual("3TV:no-camera"u8)){failed=true;return;}
                         if(Valid(2,frame)){
                             last=Environment.TickCount64;

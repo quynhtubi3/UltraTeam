@@ -19,7 +19,7 @@ public partial class SettingsWindow:Window {
         await model.SaveProfileAsync(profile);Close();model.Resume.Execute(null);
     }catch(Exception){Error.Text=UiLanguage.Text("Không dùng được cấu hình mặc định. Hãy nhận bộ cài có cấu hình TLS công cộng hợp lệ từ đơn vị vận hành.");}}
     private async void Save(object sender,RoutedEventArgs e){try{
-        var pins=ServerPin.Text.Split([',',';',' ','\t','\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        var pins=ServerPin.Text.Split([',',';',' ','\t','\r','\n'],StringSplitOptions.RemoveEmptyEntries).Select(p=>p.Trim()).Where(p=>p.Length>0).ToArray();
         var development=Development.IsChecked==true;
         var profile=new ServiceProfile(ServerUrl.Text.Trim(),pins.Length>0?pins[0]:"",string.IsNullOrWhiteSpace(RootFile.Text)?null:RootFile.Text.Trim(),development,pins.Length>0?pins:null,development?"development":"production");
         var current=model.CurrentProfile;

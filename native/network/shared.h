@@ -9,7 +9,13 @@ namespace nova::net {
 using Json=nlohmann::json;
 inline int64_t microseconds() { return static_cast<int64_t>(static_cast<long double>(ticks())*1000000.0L/frequency()); }
 // Names are diagnostic only: they let an external probe attribute idle CPU to a role.
-inline void nameThread(const wchar_t* name){SetThreadDescription(GetCurrentThread(),name);}
+inline void nameThread(const wchar_t* name){
+#ifdef NOVA_WIN7
+    (void)name;
+#else
+    SetThreadDescription(GetCurrentThread(),name);
+#endif
+}
 // A pointer-only duplication update carries no desktop change. When the viewer
 // draws its own cursor, encoding that unchanged surface only adds encoder time,
 // bandwidth and queue pressure. Never skip a forced frame: recovery and keyframe

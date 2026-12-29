@@ -274,7 +274,11 @@ public partial class ChatPanel:UserControl {
         if(FileTransferViewModel.IsExecutable(card.Name) &&
            ViewerDialog.Show(owner,$"\"{card.Name}\" là tệp thực thi và có thể chạy mã trên máy này. Chỉ nhận nếu bạn tin cậy nguồn gửi. Tiếp tục chọn thư mục lưu?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
+#if WIN7
+        var dialog=new Win7FolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp")};
+#else
         var dialog=new Microsoft.Win32.OpenFolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp"),Multiselect=false};
+#endif
         if(dialog.ShowDialog(owner)!=true || !(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
         var directory=dialog.FolderName;
         var overwrite=false;

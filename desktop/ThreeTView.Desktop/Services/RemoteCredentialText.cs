@@ -21,7 +21,7 @@ public static class RemoteCredentialText {
 
     public static bool TryParse(string? text,out RemoteCredential credential,out bool labeled){
         credential=default;labeled=false;
-        if(string.IsNullOrWhiteSpace(text) || text.Length>4096)return false;
+        if(text is null || string.IsNullOrWhiteSpace(text) || text.Length>4096)return false;
         var id=TakeId(FindLabeled(text,IdLabels));
         var password=TakePassword(FindLabeled(text,PasswordLabels),id is not null && !EnrollmentClient.NumericId(id));
         labeled=id is not null && password is not null;

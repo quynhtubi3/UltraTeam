@@ -19,7 +19,7 @@ public sealed class RememberedCredentialStore(LocalStore store) {
         finally{if(bytes is not null)CryptographicOperations.ZeroMemory(bytes);}
     }
     public bool TryGet(string id,out string password){var entry=Load().FirstOrDefault(e=>e.Id==id);password=entry?.Password??"";return entry is not null;}
-    public void Remember(string id,string password,IReadOnlySet<string> retainedIds){
+    public void Remember(string id,string password,IReadOnlyCollection<string> retainedIds){
         var entry=new Entry{Id=id,Password=password};if(!Valid(entry))return;
         Save(Load().Where(e=>e.Id!=id&&retainedIds.Contains(e.Id)).Prepend(entry).Take(10));
     }

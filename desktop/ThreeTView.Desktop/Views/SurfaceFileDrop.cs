@@ -43,7 +43,7 @@ public sealed class SurfaceFileDrop:ISurfaceDropTarget {
             data.GetData(ref format,out var medium);
             string[]? paths;
             try{
-                if(medium.tymed!=TYMED.TYMED_HGLOBAL || medium.unionmember==0)return 0;
+                if(medium.tymed!=TYMED.TYMED_HGLOBAL || medium.unionmember==IntPtr.Zero)return 0;
                 paths=NativeSurface.ReadShellDrop(medium.unionmember);
             }finally{ReleaseStgMedium(ref medium);}
             submit(paths??[]);

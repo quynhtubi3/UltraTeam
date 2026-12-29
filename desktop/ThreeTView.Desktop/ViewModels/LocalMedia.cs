@@ -8,10 +8,10 @@ namespace ThreeTView.Desktop.ViewModels;
 internal partial class LocalMedia:Observable,IDisposable
 {
     const DllImportSearchPath Safe=DllImportSearchPath.AssemblyDirectory|DllImportSearchPath.System32;
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern nint deviceOpen(int kind);
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern int deviceRead(nint p,int kind,[Out] byte[] buffer);
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern void deviceClose(nint p,int kind);
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)] static extern int tryPlayVoice(nint p,byte[] bytes);
+    [DllImport("ChatDevices.dll", CallingConvention=CallingConvention.Cdecl),DefaultDllImportSearchPaths(Safe)] static extern nint deviceOpen(int kind);
+    [DllImport("ChatDevices.dll", CallingConvention=CallingConvention.Cdecl),DefaultDllImportSearchPaths(Safe)] static extern int deviceRead(nint p,int kind,[Out] byte[] buffer);
+    [DllImport("ChatDevices.dll", CallingConvention=CallingConvention.Cdecl),DefaultDllImportSearchPaths(Safe)] static extern void deviceClose(nint p,int kind);
+    [DllImport("ChatDevices.dll", CallingConvention=CallingConvention.Cdecl),DefaultDllImportSearchPaths(Safe)] static extern int tryPlayVoice(nint p,byte[] bytes);
 
     readonly bool[] wanted=new bool[3];
     readonly long[] retryAfter=new long[3];
@@ -263,5 +263,5 @@ internal partial class LocalMedia:Observable,IDisposable
         Stop(1);Stop(2);sweep.Stop();
         foreach(var key in feeds.Keys.ToArray())Drop(key);
     }
-    public virtual void Dispose(){SelectAudio(false);Array.Clear(wanted);Bind([]);Clear();}
+    public virtual void Dispose(){SelectAudio(false);Array.Clear(wanted,0,wanted.Length);Bind([]);Clear();}
 }

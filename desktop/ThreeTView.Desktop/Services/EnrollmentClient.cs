@@ -39,12 +39,41 @@ public sealed class EnrollmentClient:IDisposable {
     private X509Certificate2? root;
     private string? certificateFailure;
     public string? CertificateFailure=>Volatile.Read(ref certificateFailure);
+#if WIN7
+    internal Task<System.Net.WebSockets.WebSocket> OpenSignalingAsync(CancellationToken cancellation)=>
+        Win7WebSocket.ConnectAsync(new Uri(profile.Url),
+            (_,certificate,chain,errors)=>ValidateCertificate(certificate,chain,errors),cancellation);
+    internal async Task<bool> ProbeWebSocketAsync(CancellationToken cancellation){
+        using var socket=await OpenSignalingAsync(cancellation);
+        using var close=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        close.CancelAfter(TimeSpan.FromSeconds(3));
+        using var abort=close.Token.Register(socket.Abort);
+        await socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure,"",close.Token);
+        return true;
+    }
+    internal async Task<bool> ProbeHealthAsync(CancellationToken cancellation){
+        var uri=new UriBuilder(profile.Url){Scheme="https",Path="/health",Query="",Fragment=""}.Uri;
+        using var response=await http.GetAsync(uri,cancellation);
+        if(!response.IsSuccessStatusCode)return false;
+        using var body=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
+        var item=body.RootElement;
+        return item.GetProperty("service").GetString()=="ThreeTView signaling" &&
+            item.GetProperty("status").GetString()=="ok" && item.GetProperty("protocol").GetInt32()==2;
+    }
+#endif
     public EnrollmentClient(ServiceProfile profile){
         profile.Validate();this.profile=profile;
+#if WIN7
+        if(!string.IsNullOrEmpty(profile.TrustedRootFile))throw new NotSupportedException("Custom trust is unavailable on Windows 7.");
+        root=null;
+        var handler=Win7Platform.CreatePublicHandler();
+        handler.ServerCertificateCustomValidationCallback=(_,certificate,chain,errors)=>ValidateCertificate(certificate,chain,errors);
+#else
         if(!string.IsNullOrEmpty(profile.TrustedRootFile))root=X509CertificateLoader.LoadCertificateFromFile(profile.TrustedRootFile);
         var handler=new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,Credentials=null,UseProxy=false};
         handler.SslOptions.CertificateRevocationCheckMode=root is null?X509RevocationMode.Online:X509RevocationMode.NoCheck;
         handler.SslOptions.RemoteCertificateValidationCallback=(_,certificate,chain,errors)=>ValidateCertificate(certificate,chain,errors);
+#endif
         http=new(handler){Timeout=TimeSpan.FromSeconds(15),MaxResponseContentBufferSize=16384};
     }
     private bool ValidateCertificate(X509Certificate? certificate,X509Chain? chain,SslPolicyErrors errors){
@@ -54,7 +83,11 @@ public sealed class EnrollmentClient:IDisposable {
         if((errors&SslPolicyErrors.RemoteCertificateNameMismatch)!=0)return Reject("tls-hostname");
         using var leaf=new X509Certificate2(certificate);
         if(root is null){if(errors!=SslPolicyErrors.None)return Reject(InvalidTime(chain)?"tls-validity":"tls-chain");}
+#if WIN7
+        else return Reject("tls-chain");
+#else
         else{using var custom=new X509Chain();custom.ChainPolicy.TrustMode=X509ChainTrustMode.CustomRootTrust;custom.ChainPolicy.CustomTrustStore.Add(root);custom.ChainPolicy.RevocationMode=X509RevocationMode.NoCheck;custom.ChainPolicy.ApplicationPolicy.Add(new("1.3.6.1.5.5.7.3.1"));if(chain is not null)foreach(var element in chain.ChainElements)custom.ChainPolicy.ExtraStore.Add(element.Certificate);if(!custom.Build(leaf))return Reject(InvalidTime(custom)?"tls-validity":"tls-chain");}
+#endif
         if(!profile.Pins.Any(pin=>CryptographicOperations.FixedTimeEquals(SHA256.HashData(leaf.RawData),Convert.FromHexString(pin))))return Reject("tls-pin");
         Volatile.Write(ref certificateFailure,null);return true;
     }

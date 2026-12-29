@@ -119,7 +119,7 @@ public sealed partial class SessionTools : Observable
             await Task.WhenAny(pending.Task,Task.Delay(10000));
             if(ack!=pending)return false;
             ack=null;pasteId=null;
-            if(!pending.Task.IsCompletedSuccessfully||!pending.Task.Result)return false;
+            if(pending.Task.Status!=TaskStatus.RanToCompletion||!pending.Task.Result)return false;
             index++;
         }
         return true;

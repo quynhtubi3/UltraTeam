@@ -129,7 +129,7 @@ public sealed class NativeSurface:HwndHost {
         if(msg==0x47)CheckPositionAfterLayout(); // WM_WINDOWPOSCHANGED
         if(msg==0x233 && wp!=0){handled=true;ReceiveDrop(wp);return 0;}
         // WM_PARENTNOTIFY / WM_CREATE: restore the card above a newly attached engine.
-        if(msg==0x210 && (wp.ToInt64()&0xffff)==1 && loading!=null)Dispatcher.BeginInvoke(new Action(PositionLoading));
+        if(msg==0x210 && (((long)wp)&0xffff)==1 && loading!=null)Dispatcher.BeginInvoke(new Action(PositionLoading));
         return base.WndProc(hwnd,msg,wp,lp,ref handled);
     }
     [DllImport("user32.dll",SetLastError=true)] private static extern nint SetParent(nint child,nint parent);

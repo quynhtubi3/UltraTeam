@@ -5,7 +5,7 @@ namespace ThreeTView.Desktop.ViewModels;
 
 internal partial class LocalMedia
 {
-    [DllImport("ChatDevices.dll"),DefaultDllImportSearchPaths(Safe)]
+    [DllImport("ChatDevices.dll", CallingConvention=CallingConvention.Cdecl),DefaultDllImportSearchPaths(Safe)]
     static extern int resetVoice(nint device,int resume);
 
     // Only the selected conversation may own the local voice path.
@@ -99,7 +99,7 @@ internal partial class LocalMedia
                     if(size==640){
                         last=Environment.TickCount64;
                         if(current.Target.AudioSelected&&version==Interlocked.Read(ref routeVersion))
-                            current.Frames.Writer.TryWrite((version,last,buffer[..size]));
+                            current.Frames.Writer.TryWrite((version,last,buffer.AsSpan(0,size).ToArray()));
                     }
                     // Current devices wait on WaveIn. Avoid a hot loop with an older DLL.
                     if(size==0)Thread.Sleep(1);

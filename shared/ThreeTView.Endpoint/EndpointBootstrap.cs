@@ -21,6 +21,17 @@ public sealed record SignedEndpoint(
     [property: JsonPropertyOrder(1)] string Signature);
 
 public static class EndpointBootstrap {
+    public static bool IsP256(ECDsa key) {
+        if(key.KeySize!=256)return false;
+        var curve=key.ExportParameters(false).Curve;
+#if WIN7
+        // Framework CNG may identify P-256 by its canonical name only.
+        // The Win7 import path also checks the exact curve OID in the DER.
+        if(curve.IsNamed && string.IsNullOrEmpty(curve.Oid.Value))
+            return curve.Oid.FriendlyName is "nistP256" or "ECDSA_P256";
+#endif
+        return curve.Oid.Value=="1.2.840.10045.3.1.7";
+    }
     public const int MaximumDocumentBytes=16384;
     public static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
     private static readonly byte[] Domain=Encoding.UTF8.GetBytes("NovaRemote.Endpoint.v1\n");
@@ -40,7 +51,7 @@ public static class EndpointBootstrap {
             if(bytes.Length is < 2 or > MaximumDocumentBytes || signature.Length!=64)return false;
             using var key=ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKeyBase64),out _);
-            if(key.KeySize!=256 || key.ExportParameters(false).Curve.Oid.Value!="1.2.840.10045.3.1.7")return false;
+            if(!IsP256(key))return false;
             if(!key.VerifyData(SigningBytes(bytes),signature,HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation))return false;
             var value=JsonSerializer.Deserialize<EndpointPayload>(bytes,Json);
             if(value is null || !TryValidate(value,now,out error))return false;

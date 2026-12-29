@@ -6,6 +6,9 @@
 #include "../codec.h"
 #include "../options.h"
 #include "../readback.h"
+#ifdef NOVA_WIN7
+#include "../win7/session/surfaces.h"
+#endif
 namespace nova::net {
 struct AccessUnit {std::vector<BYTE> bytes;bool idr=false;uint32_t timestamp=0;int64_t capturedUs=0,receivedUs=0;bool recoveryReplay=false;};
 class AnnexB {
@@ -33,6 +36,11 @@ public:
 };
 class HostMedia {
     Graphics graphics_;
+#ifdef NOVA_WIN7
+    win7::Source capture_;
+    std::unique_ptr<Codec> encoder_;
+    std::optional<AccessUnit> encodeCpu(std::atomic_bool& stop,bool force,bool replay);
+#else
     Capture capture_;
     DesktopCompositor compositor_;
     std::unique_ptr<Codec> encoder_;
@@ -45,6 +53,7 @@ class HostMedia {
         const std::vector<RECT>* regions=nullptr);
     std::optional<AccessUnit> repeatLast(std::atomic_bool& stop,Stage stage);
     ReadbackPlanner planner_;
+#endif
     AnnexB annex_;
     std::ofstream stages_;
     int64_t previousCapture_=0;
@@ -153,6 +162,9 @@ public:
 };
 class ViewerMedia {
     HWND window_;
+#ifdef NOVA_WIN7
+    win7::Display display_;
+#endif
     Graphics graphics_;
     Options options_;
     std::unique_ptr<Codec> decoder_;

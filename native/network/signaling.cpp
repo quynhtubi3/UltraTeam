@@ -2,6 +2,7 @@
 #ifdef NOVA_TURN_TLS_PILOT
 #include "relay_pilot.h"
 #endif
+#include "registration.h"
 #include "ownership.h"
 #include "async_winhttp.h"
 #include <wincrypt.h>
@@ -144,25 +145,7 @@ Signaling::Signaling(const Json& config,ResourceAudit* audit,const Json* proof):
             } catch(const std::exception& error){std::cerr<<"Signaling receive failed: "<<error.what()<<'\n';}
             open=false;
         });
-        if(proof){
-            Json request=*proof;
-            request["type"]="lease-proof";
-            request["deviceId"]=config.at("deviceId");
-            request["token"]=config.at("token");
-            send(request);
-            return;
-        }
-        Json registration={{"type","register"},{"deviceId",config.at("deviceId")},{"token",config.at("token")},{"chatProtocol",1},{"sessionLeaseProtocol",1},{"streamRenewal",true}};
-        if(config.value("controlHandoffProtocol",0)==1)registration["controlHandoffProtocol"]=1;
-        if(config.value("viewerRoomProtocol",0)==2)registration["viewerRoomProtocol"]=2;
-        if(config.value("roleInviteProtocol",0)==2){registration["roleInviteProtocol"]=1;registration["roleReverseProtocol"]=1;}
-        if(config.value("concurrentInputProtocol",0)==1)registration["concurrentInputProtocol"]=1;
-        if(config.at("role")=="host" && config.value("passwordAccessProtocol",0)==1){registration["passwordAccessProtocol"]=1;registration["passwordAccessEnabled"]=config.value("passwordAccessEnabled",false);}
-        if(config.contains("hostPoolProtocol")){registration["hostPoolProtocol"]=config.at("hostPoolProtocol");registration["hostSlot"]=config.at("hostSlot");}
-#ifdef NOVA_TURN_TLS_PILOT
-        if(relayPilot(config)!=RelayPilot::Off)registration["turnTlsProtocol"]=1;
-#endif
-        send(registration);
+        send(registrationMessage(config,proof));
     } catch(...) {interrupt();if(reader_.joinable())reader_.join();close(connection_);close(session_);throw;}
 }
 Signaling::~Signaling(){

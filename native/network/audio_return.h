@@ -8,6 +8,13 @@
 namespace nova::net {
 inline DWORD audioOwnerPid=GetCurrentProcessId();
 inline std::atomic<int64_t> chatVoiceUntil{0};
+#ifdef NOVA_WIN7
+// Windows 7 cannot import ActivateAudioInterfaceAsync. Reuse the regular
+// WASAPI speaker endpoint and the existing voice return gate.
+struct ReturnFreeAudio {
+    static ComPtr<IAudioClient> open(){return {};}
+};
+#else
 // The project still builds with the 19041 SDK. Use the process-loopback
 // activation ABI on systems that provide the virtual endpoint.
 class ReturnFreeAudio final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,IActivateAudioInterfaceCompletionHandler,Microsoft::WRL::FtmBase> {
@@ -35,6 +42,7 @@ public:
         return request->client;
     }
 };
+#endif
 // Fallback for Windows versions without process loopback. Only duck the
 // desktop mix while remote voice is audible; never gate the outgoing mic.
 struct VoiceReturnGate {

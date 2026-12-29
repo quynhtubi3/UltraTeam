@@ -23,6 +23,9 @@ public static class PipeProtocol {
 }
 public sealed class NativeEngine: IAsyncDisposable {
     private NamedPipeServerStream? pipe;private Process? process;
+#if WIN7
+    private Task? relay;
+#endif
     private readonly CancellationTokenSource lifetime=new();private readonly SemaphoreSlim writer=new(1,1);
     private int ownerReadStage,ownerReadLength,ownerStartFailure;private Task? reading;private Task observations=Task.CompletedTask;private int observationCount,observationDropped;private Exception? observationFailure;private volatile bool stopping;private readonly object stopGate=new();private Task? stopTask;private int disposed,inputFailed;private long inputEpoch;private long chatEpoch;private long fileEpoch;private long lastFocusEpoch;
     private SessionDiagnostics? diagnostics;private string? diagnosticsRoot,mediaDirectory,journalDirectory;
@@ -60,7 +63,11 @@ public sealed class NativeEngine: IAsyncDisposable {
         // One maximum framed message per direction. Default zero-sized buffers
         // made native header/body writes depend on immediate reader scheduling
         // when several workers initialized together. Queues remain capped at 64.
+#if WIN7
+        pipe=Win7Platform.CreateLocalPipe(name,PipeProtocol.MaximumMessageBytes+4);
+#else
         pipe=new(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,PipeProtocol.MaximumMessageBytes+4,PipeProtocol.MaximumMessageBytes+4);
+#endif
         var start=new ProcessStartInfo(binary){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         var arguments=new List<string>{"--desktop-pipe",name,"--owner-pid",Environment.ProcessId.ToString(),"--parent-window",((ulong)parentWindow).ToString(),"--allow-software","--profile","balanced","--seconds","18000","--csv",Path.Combine(diagnosticsDirectory,"media.csv")};
         // Idle listening is separate from finite runs and authenticated renewable leases.
@@ -83,6 +90,11 @@ public sealed class NativeEngine: IAsyncDisposable {
         try {
             await pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
             PipeProtocol.VerifyClient(pipe,process.Id);
+#if WIN7
+            // Keep WSS off the owner channel. A lease proof requires a second
+            // authenticated socket while the primary connection is still open.
+            relay=Win7Signaling.Start(name,process.Id,config,lifetime.Token);
+#endif
             await writer.WaitAsync(timeout.Token).ConfigureAwait(false);
             try{await PipeProtocol.WriteAsync(pipe,new JsonObject{["type"]="initialize",["config"]=config},timeout.Token).ConfigureAwait(false);}
             finally{writer.Release();}
@@ -282,5 +294,9 @@ public sealed class NativeEngine: IAsyncDisposable {
     }
     public Task StopAsync(){lock(stopGate)return stopTask??=StopCoreAsync();}
     private async Task StopCoreAsync(){stopping=true;controlCommands.Reset();inputFocus.Reset();textInput.Reset();Interlocked.Exchange(ref chatEpoch,0);Interlocked.Exchange(ref fileEpoch,0);Interlocked.Exchange(ref inputEpoch,0);if(pipe?.IsConnected==true)try{await SendAsync(new JsonObject{["type"]="disconnect"},TimeSpan.FromSeconds(1));}catch(Exception e) when(e is IOException or OperationCanceledException or ObjectDisposedException){ }if(process is not null && !process.HasExited){using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));try{await process.WaitForExitAsync(deadline.Token);}catch(OperationCanceledException){if(!process.HasExited){process.Kill();await process.WaitForExitAsync();}}}lifetime.Cancel();pipe?.Dispose();try{if(reading is not null)await reading;await observations.ConfigureAwait(false);}finally{process?.Dispose();}}
-    public async ValueTask DisposeAsync(){try{await StopAsync();}finally{if(Interlocked.Exchange(ref disposed,1)==0){if(mediaDirectory is not null)activeDiagnostics.TryRemove(mediaDirectory,out _);if(journalDirectory is not null)activeDiagnostics.TryRemove(journalDirectory,out _);lifetime.Dispose();writer.Dispose();}}}
+    public async ValueTask DisposeAsync(){try{await StopAsync();
+#if WIN7
+        if(relay!=null)await relay.ConfigureAwait(false);
+#endif
+    }finally{if(Interlocked.Exchange(ref disposed,1)==0){if(mediaDirectory is not null)activeDiagnostics.TryRemove(mediaDirectory,out _);if(journalDirectory is not null)activeDiagnostics.TryRemove(journalDirectory,out _);lifetime.Dispose();writer.Dispose();}}}
 }

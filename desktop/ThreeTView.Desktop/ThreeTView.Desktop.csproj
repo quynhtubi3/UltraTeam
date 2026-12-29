@@ -3,10 +3,18 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <PlatformTarget>x64</PlatformTarget><AssemblyName>3TViewer</AssemblyName><AssemblyTitle>3TViewer</AssemblyTitle><RootNamespace>ThreeTView.Desktop</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <NativeCallDir>../../build/call/Release</NativeCallDir>
+    <NativeNetworkDir>../../build/network/bin/Release</NativeNetworkDir>
+    <AssemblyName>3TViewer</AssemblyName><AssemblyTitle>3TViewer</AssemblyTitle><RootNamespace>ThreeTView.Desktop</RootNamespace>
     <ApplicationIcon>../../assets/3TView.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)'=='win-x86'">
+    <PlatformTarget>x86</PlatformTarget>
+    <NativeCallDir>../../build/universal/call-x86/Release</NativeCallDir>
+    <NativeNetworkDir>../../build/universal/network-x86/bin/Release</NativeNetworkDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(SupportSdk)'=='true'">
     <AssemblyName>3TViewer.Support</AssemblyName>
@@ -17,7 +25,7 @@
     <IntermediateOutputPath>obj/SupportSdk/$(Configuration)/</IntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="../../build/call/Release/ChatDevices.dll" Link="ChatDevices.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NativeCallDir)/ChatDevices.dll" Link="ChatDevices.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(SupportSdk)'=='true'">
     <EmbeddedResource Include="Assets/SupportCloud.png" LogicalName="SupportCloud.png" />
@@ -39,7 +47,7 @@
     <EmbeddedResource Include="embedded-endpoint.json" LogicalName="ThreeTView.Desktop.embedded-endpoint.json" />
     <Resource Include="../../assets/3TView.ico" Link="Assets/3TViewer.ico" />
     <Content Include="../../assets/3TView.ico" Link="Assets/3TView-$(ThreeTViewFileVersion).ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../build/network/bin/Release/3TViewer.Network.exe" Condition="Exists('../../build/network/bin/Release/3TViewer.Network.exe')" Link="engine/3TViewer.Network.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NativeNetworkDir)/3TViewer.Network.exe" Condition="Exists('$(NativeNetworkDir)/3TViewer.Network.exe')" Link="engine/3TViewer.Network.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../.tools/dotnet10/LICENSE.txt" Condition="Exists('../../.tools/dotnet10/LICENSE.txt')" Link="licenses/dotnet-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

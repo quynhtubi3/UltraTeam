@@ -133,6 +133,7 @@ std::optional<AccessUnit> FrameQueue::pop(int64_t now,bool* more){
     if(more)*more=!frames_.empty();
     return frame;
 }
+#ifndef NOVA_WIN7
 HostMedia::HostMedia(Options requested,bool gpuTiming):capture_(graphics_),compositor_([&]()->Graphics&{graphics_.initialize(requested.output);return graphics_;}()) {
     capture_.initialize(requested.output);options=resolveOptions(requested,capture_.width,capture_.height);restart();
     auto path=options.result;path.replace_extension(L"stages.csv");stages_.open(path);
@@ -145,6 +146,7 @@ HostMedia::HostMedia(Options requested,bool gpuTiming):capture_(graphics_),compo
 }
 void HostMedia::finishProfiling(){stages_.flush();if(!stages_)throw std::runtime_error("Host stage telemetry write failed");for(auto p:{cursorGpu_.get(),convertGpu_.get(),readbackGpu_.get()})if(p)p->finish();}
 void HostMedia::restart(){encoder_.reset();encoder_=std::make_unique<Codec>();encoder_->encoder(graphics_,options,softwareOnly_);hardware=encoder_->hardwareEncoder;reusable_.Reset();if(!encoder_->gpuInput)reusable_=graphics_.texture(options.width,options.height,DXGI_FORMAT_NV12);planner_.invalidate();++restarts;}
+#endif
 bool HostMedia::bitrate(UINT target) {
     ++bitrateRequests;
     // REMB can repeat the current target. Avoid reconfiguring the active MFT
@@ -156,6 +158,7 @@ bool HostMedia::bitrate(UINT target) {
     else ++bitrateFailures;
     return SUCCEEDED(hr);
 }
+#ifndef NOVA_WIN7
 std::optional<AccessUnit> HostMedia::next(std::atomic_bool& stop,bool force,bool refreshOnCapture) {
     auto now=std::chrono::steady_clock::now();
     double late=0;
@@ -244,13 +247,18 @@ std::optional<AccessUnit> HostMedia::encodeSurface(ComPtr<ID3D11Texture2D> nv12,
     }
 }
 ViewerMedia::ViewerMedia(HWND window,const Options& options):window_(window),options_(options){graphics_.initialize(options.output);graphics_.createSwap(window,options.width,options.height);initializeDecoder();}
+#endif
 void ViewerMedia::initializeDecoder(){decoder_.reset();decoder_=std::make_unique<Codec>();auto type=Codec::h264Type(options_);decoder_->decoder(graphics_,options_,type.Get());}
 bool ViewerMedia::canPresent(HWND window) const {
     RECT rect{};
     if(!IsWindowVisible(window) || IsIconic(GetAncestor(window,GA_ROOT)) ||
        !GetClientRect(window,&rect) || rect.right<=0 || rect.bottom<=0)return false;
     // TEST neither submits a frame nor increments presentation counters.
+#ifdef NOVA_WIN7
+    return true;
+#else
     return graphics_.swap->Present(0,DXGI_PRESENT_TEST)!=DXGI_STATUS_OCCLUDED;
+#endif
 }
 DecodeStep ViewerMedia::consume(AccessUnit& frame,std::atomic_bool& stop,FrameQueue* backlog) {
     const auto dequeued=microseconds();
@@ -306,7 +314,11 @@ DecodeStep ViewerMedia::consume(AccessUnit& frame,std::atomic_bool& stop,FrameQu
             lastRenderMs=0;
             return DecodeStep::CatchUp;
         }
+#ifdef NOVA_WIN7
+        if(display_.render(window_,output.Get(),options_.width,options_.height,w,h,static_cast<LONG>(MFGetAttributeUINT32(type.Get(),MF_MT_DEFAULT_STRIDE,w))))++presented;
+#else
         if(graphics_.render(output.Get(),options_.width,options_.height,w,h,static_cast<LONG>(MFGetAttributeUINT32(type.Get(),MF_MT_DEFAULT_STRIDE,w))))++presented;
+#endif
         lastRenderMs=(microseconds()-renderBegan)/1000.0;
         return DecodeStep::Output;
     }catch(const Cancelled&){throw;}

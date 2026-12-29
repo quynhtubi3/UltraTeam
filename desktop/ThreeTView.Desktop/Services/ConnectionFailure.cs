@@ -6,6 +6,17 @@ public static class ConnectionFailure {
     public static string Classify(Exception error,string? certificateFailure=null) {
         if(error is TaskCanceledException)return "connection-timeout";
         if(error is not HttpRequestException request)return "session-failed";
+#if WIN7
+        if(IsCode(certificateFailure))return certificateFailure!;
+        return (request.InnerException as System.Net.WebException)?.Status switch {
+            System.Net.WebExceptionStatus.NameResolutionFailure=>"connection-dns",
+            System.Net.WebExceptionStatus.ConnectFailure=>"connection-tcp",
+            System.Net.WebExceptionStatus.ProxyNameResolutionFailure=>"connection-proxy",
+            System.Net.WebExceptionStatus.Timeout=>"connection-timeout",
+            System.Net.WebExceptionStatus.TrustFailure or System.Net.WebExceptionStatus.SecureChannelFailure=>"connection-tls",
+            _=>"session-failed"
+        };
+#else
         return request.HttpRequestError switch {
             HttpRequestError.NameResolutionError=>"connection-dns",
             HttpRequestError.ConnectionError=>"connection-tcp",
@@ -13,6 +24,7 @@ public static class ConnectionFailure {
             HttpRequestError.SecureConnectionError=>IsCode(certificateFailure)?certificateFailure!:"connection-tls",
             _=>"session-failed"
         };
+#endif
     }
     public static string Message(string code)=>(code switch {
         "connection-dns"=>"Không phân giải được tên miền máy chủ trên mạng này.",

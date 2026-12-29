@@ -22,7 +22,7 @@ public sealed class HostControlReservation:IDisposable {
     // Keep poison alive across automatic native-worker replacement, until the
     // operator explicitly closes the desktop application. Never ResetEvent.
     public void ProtectHost(string host){
-        ObjectDisposedException.ThrowIf(disposed,this);
+        if(disposed)throw new ObjectDisposedException(GetType().FullName);
         if(host.Length is <1 or >64 || host.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c!='_'&&c!='-'&&c!=':'))throw new ArgumentException("Invalid host identity");
         if(cleanupSignals.ContainsKey(host))return;
         using var identity=WindowsIdentity.GetCurrent();var sid=identity.User?.Value??throw new InvalidOperationException("No Windows owner");

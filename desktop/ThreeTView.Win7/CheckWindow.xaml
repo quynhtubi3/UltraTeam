@@ -1,0 +1,43 @@
+<Window x:Class="ThreeTView.Win7.CheckWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="3TViewer • Kiểm tra Windows 7" FontFamily="Segoe UI"
+        Width="504" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="#F3F6FA" Foreground="#173049">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#0878C4"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Opacity" Value=".8"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Opacity" Value=".65"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bg" Property="Opacity" Value=".5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="22,20">
+        <TextBlock Text="Kiểm tra tương thích" FontSize="21" FontWeight="SemiBold"/>
+        <TextBlock Name="Platform" Margin="0,4,0,16" Foreground="#4C6680"/>
+        <Border Background="White" BorderBrush="#D6E3F0" BorderThickness="1" CornerRadius="10" Padding="16,6">
+            <StackPanel Name="Results"/>
+        </Border>
+        <TextBlock Margin="0,14,0,16" Foreground="#48627C" TextWrapping="Wrap" LineHeight="18"
+                   Text="Chế độ kiểm tra dùng video mẫu và không mở phiên điều khiển. Chọn Kiểm tra máy chủ để thử HTTPS và WebSocket mà không gửi ID hay mật khẩu."/>
+        <DockPanel LastChildFill="False">
+            <Button DockPanel.Dock="Right" Name="Health" Content="Kiểm tra máy chủ" Click="CheckServer"/>
+            <Button DockPanel.Dock="Left" Name="Copy" Content="Sao chép kết quả" Background="#DDEAF6" Foreground="#204D75" Click="CopyResult"/>
+        </DockPanel>
+    </StackPanel>
+</Window>

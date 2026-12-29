@@ -11,7 +11,7 @@ public partial class App:Application {
         UIElement.SnapsToDevicePixelsProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(true));
         TextOptions.TextFormattingModeProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(TextFormattingMode.Display));
     }
-#if !SUPPORT_SDK
+#if !SUPPORT_SDK && !WIN7
     private DesktopUpdates? updates;
     private Mutex? instance;
 #endif
@@ -42,7 +42,7 @@ public partial class App:Application {
         }
         Shutdown();
     }
-#else
+#elif !WIN7
     private static bool TryOpenRenamedApp(string[] args){
         var source=Environment.ProcessPath;
         if(source is null || !string.Equals(Path.GetFileName(source),"3TView.exe",StringComparison.OrdinalIgnoreCase))return false;
