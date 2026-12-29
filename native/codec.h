@@ -1,5 +1,6 @@
 #pragma once
 #include "graphics.h"
+#include "media_wait.h"
 namespace nova {
 inline bool startupSoftwareFallbackAllowed(HRESULT hr,bool hardware,bool allowed,uint64_t encoded,bool alreadySoftware){
     return hr==MF_E_TRANSFORM_STREAM_CHANGE && hardware && allowed && encoded==0 && !alreadySoftware;
@@ -12,6 +13,7 @@ class Codec {
     bool asynchronous_ = false;
     InputCredits inputCredits_;
     UINT outputReady_ = 0;
+    MediaWait progressWait_;
     DWORD inputId_ = 0, outputId_ = 0;
     bool encoding_ = false;
     UINT width_=0, height_=0;
@@ -33,6 +35,7 @@ public:
     void decoder(Graphics& g,const Options& o,IMFMediaType* type);
     ComPtr<IMFMediaType> outputType();
     void send(IMFSample* sample, const std::atomic_bool& stop);
+    void waitForProgress(){progressWait_.pause(std::chrono::milliseconds(1));}
     ComPtr<IMFSample> receive(bool* needsInput=nullptr);
     HRESULT forceKeyframe();
     HRESULT setBitrate(UINT bitsPerSecond);

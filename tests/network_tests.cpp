@@ -225,6 +225,45 @@ int main(int argc,char** argv){try{
     require(!recovery.expired(idle+5000003));
     recovery.source(9,idle+7000000); // late older metadata cannot create a debt
     require(!recovery.expired(idle+9000000));
+    {
+        // A delayed decoder emits A while consuming B. Only B still needs
+        // presentation. A replay used to dislodge B must not start another wait.
+        DecodeTimeline timeline;
+        VideoRecoveryWatchdog watch;
+        AccessUnit a,b;
+        a.timestamp=0xffffff00u;a.receivedUs=100;
+        b.timestamp=2700;b.receivedUs=30100;
+        watch.source(a.timestamp,100);
+        timeline.submit(a,250);
+        require(timeline.waitForInput(260));
+        watch.source(b.timestamp,30100);
+        timeline.submit(b,30500);
+        auto out=b;
+        const auto first=timeline.output(out,int64_t(a.timestamp)*10000000/90000,31000);
+        require(first.queueUs==150 && first.decoderResidenceUs==30750);
+        require(out.timestamp==a.timestamp && out.receivedUs==100);
+        watch.presented(out.timestamp,32000);
+        require(!timeline.needsRefresh(180999) && timeline.needsRefresh(181000));
+        require(watch.awaitingPresentation());
+        watch.source(5400,190000,true);
+        require(watch.awaitingPresentation());
+        const auto second=timeline.output(out,std::nullopt,191000);
+        require(second.queueUs==400 && second.decoderResidenceUs==160500);
+        require(out.timestamp==2700 && out.receivedUs==30100 && !timeline.needsRefresh(500000));
+        watch.presented(out.timestamp,192000);
+        watch.source(5400,193000,true);
+        require(!watch.awaitingPresentation() && !watch.needsRefresh(900000) && !watch.expired(9000000));
+        timeline.submit(a,198000);timeline.submit(b,199000);
+        const auto latest=timeline.output(out,int64_t(b.timestamp)*10000000/90000,200000);
+        require(latest.queueUs==168900 && latest.decoderResidenceUs==1000);
+        require(out.timestamp==2700 && !timeline.needsRefresh(900000));
+        for(unsigned i=0;i<5;i++){
+            timeline.submit(b,210000+i);
+            require(timeline.waitForInput(210000+i)==(i<4));
+        }
+        timeline.reset();
+        require(!timeline.needsRefresh(900000));
+    }
     // Sparse metadata, silence, duplicates and stale presentations must not
     // postpone recovery forever if an announced new frame never appears.
     recovery.source(12,idle+10000000);
@@ -352,10 +391,13 @@ int main(int argc,char** argv){try{
                 t+=1000000;
             }
             auto feedback=scenario==8?8u:10u;
+            if(!scenario)require(stable.evidence().required==2 && stable.evidence().consecutiveReplies==10);
             require(!stable.missed(t,10,true,feedback,true));
             t+=scenario==3?1250001:scenario==9?999999:1000000;
             require(stable.missed(t,10+(scenario==4),scenario!=5,
                                   feedback+(scenario==6),scenario!=7)==(scenario==0));
+            if(!scenario)require(stable.evidence().silentUs==2000000);
+            if(scenario==5)require(stable.evidence().required==8 && stable.evidence().silentUs==0);
         }
         int64_t tick=0;
         // Idle video with live replies, a gap in local scheduling and a blocked ping.
@@ -513,6 +555,7 @@ int main(int argc,char** argv){try{
         DecoderHealth health,other;
         require(!health.failed(1,true,false) && !health.failed(100000,true,false));
         require(health.failed(200000,true,false) && !other.triedCpu);
+        require(health.failing(200001) && !health.failing(3200000));
         for(int i=0;i<12;++i){
             require(!health.failed(300000+i,true,true));
             require(!other.failed(300000+i,false,false));
@@ -531,12 +574,91 @@ int main(int argc,char** argv){try{
             batch.push(std::move(item));
         }
         require(batch.maxDepth==8 && !batch.overflows && !batch.pli);
-        for(unsigned i=0;i<8;++i){auto next=batch.pop(40000);require(next && next->timestamp==i);}
+        bool more=false;
+        for(unsigned i=0;i<8;++i){
+            auto next=batch.pop(40000,&more);
+            require(next && next->timestamp==i && more==(i<7));
+        }
         for(unsigned i=0;i<4;++i){
             auto item=i?p:frame;item.receivedUs=50000+i*33000;item.timestamp=i;
             batch.push(std::move(item));
         }
         require(batch.overflows==1 && !batch.pop() && batch.pli);
+        // A burst followed by a stale drop must not leave a permanent eight-frame limit.
+        for(unsigned i=0;i<8;++i){
+            auto item=i?p:frame;item.receivedUs=200000+i*2000;item.timestamp=i;
+            batch.push(std::move(item));
+        }
+        more=true;
+        require(!batch.pop(360000,&more) && !more && batch.ageDrops==1);
+        for(unsigned i=0;i<4;++i){
+            auto item=i?p:frame;item.receivedUs=400000+i*33000;item.timestamp=i;
+            batch.push(std::move(item));
+        }
+        require(batch.overflows==2 && !batch.pop() && batch.pli);
+    }
+    {
+        // A busy viewer wakes after four 30 fps deltas, crossing RTP wrap.
+        // Feed all four into decode, bypass only the two oldest blits.
+        FrameQueue pending;
+        auto key=frame;key.timestamp=0xffffe000u;key.receivedUs=1;
+        pending.push(key);
+        require(pending.pop(2).has_value());
+        for(unsigned i=1;i<=4;++i){
+            auto delta=p;delta.timestamp=key.timestamp+i*3000u;delta.receivedUs=i*33333;
+            pending.push(delta);
+        }
+        require(pending.maxDepth==4 && !pending.overflows && !pending.pli);
+        PresentationCatchUp catchUp;
+        for(unsigned i=1;i<=4;++i){
+            bool more=false;
+            auto next=pending.pop(140000,&more);
+            require(next && next->timestamp==key.timestamp+i*3000u && more==(i<4));
+            require(catchUp.skip(*next,140000-next->receivedUs,pending.newerReady(next->timestamp,140000))==(i<=2));
+        }
+        require(!pending.pop() && !pending.dropped && !pending.takeKeyframeRequest(600000,false));
+        require(!catchUp.skip(p,49999,true) && !catchUp.skip(key,90000,true));
+        auto replay=p;replay.recoveryReplay=true;
+        require(!catchUp.skip(replay,90000,true) && !catchUp.skip(p,90000,false));
+        require(catchUp.skip(p,50000,true) && catchUp.skip(p,85000,true) && !catchUp.skip(p,100000,true));
+        // The next frame may expire or disappear while the decoder is running.
+        auto delta=p;delta.receivedUs=150000;delta.timestamp=200;
+        pending.push(delta);
+        require(!pending.newerReady(200,150001) && !pending.newerReady(201,150001));
+        require(pending.newerReady(199,300000) && !pending.newerReady(199,300001));
+        pending.invalidate();
+        require(!pending.newerReady(199,150001));
+        require(!pending.takeKeyframeRequest(100000,false) && pending.takeKeyframeRequest(100001,false));
+        pending.invalidate();pending.push(delta);
+        require(!pending.takeKeyframeRequest(100001,false) && !pending.takeKeyframeRequest(500000,false));
+        require(pending.takeKeyframeRequest(500001,false));
+        pending.push(key);pending.invalidate();pending.push(key);
+        require(!pending.takeKeyframeRequest(600000,false));
+        require(!pending.takeKeyframeRequest(100001,true) && pending.takeKeyframeRequest(500001,true));
+        pending.invalidate(true);
+        require(pending.takeKeyframeRequest(100001,false));
+    }
+    for(unsigned fault=0;fault<6;++fault){
+        FrameQueue pending;
+        pending.push(frame);require(pending.pop().has_value());
+        for(unsigned i=1;i<=4;++i){
+            auto delta=p;delta.receivedUs=i*33000;delta.timestamp=i*3000u;
+            if(fault==0 && i==4)delta.receivedUs=153000; // span of exactly 120 ms
+            if(fault==1 && i==2)delta.timestamp=3000;
+            if(fault==2 && i==4)delta.timestamp=8000;
+            if(fault==3 && i==3)delta.receivedUs=60000;
+            pending.push(delta);
+        }
+        if(fault==4){
+            require(!pending.pop(183001) && pending.ageDrops==1);
+        }else{
+            if(fault==5){
+                auto extra=p;extra.receivedUs=165000;extra.timestamp=15000;
+                pending.push(extra);
+            }
+            require(pending.overflows==1 && !pending.pop());
+        }
+        require(pending.takeKeyframeRequest(101000,false));
     }
     FrameQueue queue;queue.push(p);require(!queue.pop() && queue.dropped==1);
     queue.push(frame);require(queue.pop().has_value());
@@ -639,15 +761,17 @@ int main(int argc,char** argv){try{
     {
         BackgroundVideo visible,hidden;
         hidden.hint(true,100);
+        require(!hidden.waiting(100) && !visible.waiting(100));
         require(hidden.due(100,false) && !hidden.due(500099,false));
+        require(hidden.waiting(500099) && !hidden.waiting(500100));
         require(visible.due(100,false) && visible.due(101,false));
         require(hidden.due(500100,false) && hidden.due(500101,true));
         hidden.hint(true,990000);
         require(!hidden.due(990001,false));
         hidden.hint(false,990002);
-        require(hidden.due(990003,false));
+        require(!hidden.waiting(990002) && hidden.due(990003,false));
         hidden.hint(true,1000000);
-        require(hidden.due(3999999,false) && hidden.due(4000000,false));
+        require(hidden.due(3999999,false) && !hidden.waiting(4000000) && hidden.due(4000000,false));
     }
     {
         const Json grant={{"sessionId","this"},{"nonce","fresh"}};

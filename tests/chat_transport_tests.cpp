@@ -22,8 +22,54 @@ struct Pair {
     ~Pair(){for(auto& c:{ca,cb})if(c){c->resetCallbacks();c->close();}for(auto& p:{a,b})if(p){p->resetCallbacks();p->close();}}
 };
 #include "audio_playback_fixture.h"
+void playoutQueueCheck(){
+    PlayoutQueue queue;
+    for(unsigned padding:{0u,1u,239u,240u,241u,479u,480u,481u,720u}){
+        queue.clear();queue.padding(padding);
+        const auto slots=9-(padding+239)/240;
+        for(unsigned i=0;i<slots;++i)require(queue.enqueue(rtc::binary(1,std::byte(i)),100)==0);
+        require(queue.enqueue(rtc::binary(1,std::byte{55}),100)==1 && queue.size()==slots);
+        require(queue.take().front()==std::byte{1});
+        require(queue.expire(100+slots*10000-1)==0);
+        require(queue.expire(100+slots*10000)==slots-1 && queue.size()==0);
+    }
+    queue.padding(0);
+    for(unsigned i=0;i<9;++i)require(!queue.enqueue(rtc::binary(1,std::byte(i)),100));
+    for(unsigned i=0;i<3;++i){
+        require(queue.take().front()==std::byte(i));
+        queue.padding((i+1)*240);
+    }
+    require(queue.size()==6 && queue.enqueue(rtc::binary(1),101)==1);
+    queue.clear();require(queue.take().empty());
+}
+void roomMediaCheck(){
+    RoomMediaQueue q;
+    const std::string pcm=std::string(854,'A')+"==";
+    require(!q.push("1:13:"+pcm,1,0) && !q.push("1:00:",1,0) && !q.push("1:0:abcd",1,0));
+    for(int i=0;i<8;++i)require(q.push("1:10:"+pcm,1,i));
+    for(int i=5;i<8;++i){
+        auto f=q.pop(9);require(f && f->arrived==i && f->speaker==10);
+    }
+    require(!q.pop(9));
+    require(q.push("1:0:"+pcm,1,10) && q.push("1:12:"+pcm,1,11));
+    require(q.push("1:0:",1,12));
+    auto other=q.pop(13),stop=q.pop(14);
+    require(other&&other->speaker==12&&stop&&stop->speaker==0&&stop->stop&&!q.pop(14));
+    require(q.push("1:1:"+pcm,2,100)&&!q.pop(80100));
+    require(q.push("2:0:",1,90000)&&q.push("1:0:"+pcm,2,90000));
+    q.clearVoice();
+    auto camera=q.pop(90001);require(camera&&camera->speaker==-1&&!q.pop(90001));
+    for(int i=0;i<24;++i)require(q.push("2:0:ABCD",2,90001));
+    require(!q.push("2:0:ABCD",2,90002));
+    for(int i=0;i<12;++i)require(q.push("1:"+std::to_string(i)+":"+pcm,2,90003));
+    require(q.push("1:11:",2,90004));
+    int total=0,voices=0,stops=0;
+    while(auto f=q.pop(90005)){++total;voices+=f->speaker>=0;stops+=f->stop;}
+    require(total==24&&voices==12&&stops==1);
+}
 // No camera or microphone is opened. Use distinct synthetic samples in each direction.
 void mediaPairCheck(){
+    roomMediaCheck();
     nova::ComRuntime runtime;
     VoiceReturnGate gate;
     std::array<int16_t,240> block{};
@@ -67,16 +113,34 @@ void mediaPairCheck(){
             auto& payload=std::get<rtc::binary>(*m);require(payload.size()==expected.size()&&!memcmp(payload.data(),expected.data(),payload.size()));return true;});
     };
     waitFor([&]{return ra->isOpen()&&rb->isOpen();});
-    for(auto length:{640,13000}){
-        std::string prefix=length==640?"1:0:":"2:0:";
-        auto fromA=prefix+std::string(length,'A'),fromB=prefix+std::string(length,'B');
-        ra->send(fromA);rb->send(fromB);
-        auto expect=[](auto ch,const std::string& data){
-            waitFor([&]{auto m=ch->receive();if(!m)return false;
-                require(std::get<rtc::string>(*m)==data);return true;});
+    std::vector<int64_t> elapsed;
+    nova::MediaWait timer;
+    RoomMediaQueue qa,qb;
+    for(int i=0;i<152;++i){
+        auto frame=[&](char marker){
+            if(!i)return "2:0:"+std::string(13000,marker);
+            if(i==151)return std::string("1:0:");
+            return std::string(i%2?"1:0:":"1:12:")+std::string(854,marker)+"==";
         };
-        expect(ra,fromB);expect(rb,fromA);
+        auto fromA=frame('A'),fromB=frame('B');
+        const auto sent=microseconds();
+        ra->send(fromA);rb->send(fromB);
+        auto expect=[&](auto ch,RoomMediaQueue& q,const std::string& data){
+            auto m=ch->receive();
+            while(!m && microseconds()-sent<1000000){
+                timer.pause(std::chrono::microseconds(500));m=ch->receive();
+            }
+            require(m && q.push(std::get<rtc::string>(*m),1,microseconds()));
+            auto f=q.pop(microseconds());
+            require(f && f->text==data && f->stop==(i==151));
+            if(i>0&&i<=150)elapsed.push_back(microseconds()-sent);
+        };
+        expect(ra,qa,fromB);expect(rb,qb,fromA);
+        timer.pause(std::chrono::microseconds(20000-(microseconds()-sent)));
     }
+    std::sort(elapsed.begin(),elapsed.end());
+    std::cout<<"ROOM_VOICE_PASS blocks="<<elapsed.size()<<" p50_us="<<elapsed[149]
+             <<" p95_us="<<elapsed[284]<<" max_us="<<elapsed.back()<<" stop=both\n";
     std::string x(480,'x'),y(480,'y');
     waitFor([&]{tick(true);return aSend.fixtureReady()&&bSend.fixtureReady();});
     for(int i=0;i<50;++i){
@@ -354,6 +418,8 @@ double cpuSeconds(){
     return (static_cast<double>(ticks(kernel))+static_cast<double>(ticks(user)))/1e7;
 }
 int main(int argc,char** argv){int result=0;try{rtc::InitLogger(rtc::LogLevel::Error);
+    playoutQueueCheck();
+    roomMediaCheck();
     if((argc==3 || argc==4) && std::string_view(argv[1])=="--bench"){
         const size_t mib=std::stoull(argv[2]);const size_t mtu=argc==4?std::stoull(argv[3]):1400;
         const auto cpu0=cpuSeconds();const auto started=std::chrono::steady_clock::now();

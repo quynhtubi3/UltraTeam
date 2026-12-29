@@ -42,12 +42,12 @@ const char* Session="0123456789ABCDEF0123456789ABCDEF";
 const char* Nonce="AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899";
 struct Link {
     FileBridge a,b;std::vector<Json> evA,evB;std::vector<std::string> textA,textB;
-    int64_t now=1000000;bool corruptFirst=false,corruptPayload=false;size_t bufferedMock=0;std::string session=Session,nonce=Nonce;
+    int64_t now=1000000;bool corruptFirst=false,corruptPayload=false;size_t bufferedMock=0,bodyFrames=0;std::string session=Session,nonce=Nonce;
     explicit Link(int64_t expires=0){
         a.open(session,nonce,expires,[this](Json value){evA.push_back(std::move(value));},false);
         b.open(session,nonce,expires,[this](Json value){evB.push_back(std::move(value));},false);
         a.attach([this](const std::string& text){textA.push_back(text);b.receiveText(text);return true;},
-                 [this](const std::vector<uint8_t>& frame){auto copy=frame;if(corruptFirst&&copy.size()>35){copy[35]^=0x01;corruptFirst=false;}else if(corruptPayload&&copy.size()>50){copy[50]^=0x01;corruptPayload=false;}b.receiveBinary(std::move(copy));return true;},
+                 [this](const std::vector<uint8_t>& frame){++bodyFrames;auto copy=frame;if(corruptFirst&&copy.size()>35){copy[35]^=0x01;corruptFirst=false;}else if(corruptPayload&&copy.size()>50){copy[50]^=0x01;corruptPayload=false;}b.receiveBinary(std::move(copy));return true;},
                  [this]{return bufferedMock;},[]{return true;});
         b.attach([this](const std::string& text){textB.push_back(text);a.receiveText(text);return true;},
                  [this](const std::vector<uint8_t>& frame){a.receiveBinary(frame);return true;},
@@ -74,6 +74,29 @@ int main(){try{
     require(FileBridge::sanitizeName(std::string(201,'a')+".txt").empty(),"overlong name");
 
     auto root=scratch("flow");
+    {
+        auto source=root/"pressure.bin",folder=root/"pressure";
+        std::filesystem::create_directories(folder);
+        writeFile(source,FileBridge::ChunkBytes*6+5);
+        Link link;link.Ready();
+        require(link.Offer(source),"pressure offer");link.Step();
+        link.pending=link.Last(link.evB,"file-offer").value("transferId","");
+        link.destination=utf8(folder);require(link.Accept(),"pressure accept");
+        link.a.easeTraffic(link.now);
+        link.bufferedMock=FileBridge::ChunkBytes-42; // one byte short with header
+        link.Step();link.Step();link.Step();
+        require(!link.bodyFrames,"whole frame must fit before staging");
+        --link.bufferedMock;link.Step();
+        require(link.bodyFrames==1,"exact fit while congested");
+        link.bufferedMock=0;link.Step();
+        require(link.bodyFrames==2,"only one chunk per congested tick");
+        link.bufferedMock=FileBridge::BufferedGateBytes-2*(FileBridge::ChunkBytes+43);
+        link.Step(2500000);
+        require(link.bodyFrames==4,"full frames including pending bytes respect the normal gate");
+        link.bufferedMock=0;
+        link.StepUntil([&]{return Link::Any(link.evA,"file-complete");});
+        require(link.bodyFrames==7 && readFile(folder/source.filename())==readFile(source),"drain after congestion");
+    }
     {
         Link link;link.Ready();
         auto folder=root/"patient";std::filesystem::create_directories(folder);

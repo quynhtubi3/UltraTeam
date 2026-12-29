@@ -216,7 +216,7 @@ void Codec::send(IMFSample* sample,const std::atomic_bool& stop) {
             cancellationPoint(stop);
             poll(); if(inputCredits_.ready()) break;
             if(std::chrono::steady_clock::now()>deadline) throw std::runtime_error("MFT input timeout");
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            waitForProgress();
         }
     }
     cancellationPoint(stop);

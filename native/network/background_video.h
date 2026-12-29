@@ -9,6 +9,9 @@ public:
         hiddenUntil=hidden?now+3000000:0;
         if(!hidden)nextCapture=0;
     }
+    bool waiting(int64_t now)const{
+        return now<hiddenUntil && now<nextCapture;
+    }
     bool due(int64_t now,bool keyframe){
         if(now>=hiddenUntil){nextCapture=0;return true;}
         if(!keyframe && now<nextCapture)return false;

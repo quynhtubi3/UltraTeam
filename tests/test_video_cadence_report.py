@@ -95,6 +95,25 @@ class FrameTimingReportTests(unittest.TestCase):
         broken = self.measure([[100, 1000, 30], [33, "", ""], [33, 67000, 6000]])
         self.assertIsNone(broken["encoded_output_gap_ms"])
 
+    def test_decoder_residence_kept_separate_from_queue_and_arrival(self):
+        data = self.measure([[31, 100, 3000, 0.15, 30.75], [160, 30100, 5700, 0.40, 160.50]],
+                            columns=["gap_ms", "received_us", "rtp_timestamp", "frame_queue_age_ms", "decoder_residence_ms"])
+        self.assertEqual(30, data["arrival_gap_ms"]["p95"])
+        self.assertEqual(0.4, data["frame_queue_age_ms"]["max"])
+        self.assertEqual(160.5, data["decoder_residence_ms"]["max"])
+
+    def test_long_gaps_use_first_measured_stage_excluding_startup(self):
+        data = self.measure([[1300, 0, (1 << 32) - 3000],
+                             [125, 120000, 7800], [139, 240000, 10800], [141, 273333, 13800],
+                             [100, 306666, 16800], [142, "", 19800], [140, 373333, 22800],
+                             ["inf", 406666, 25800]])
+        self.assertEqual(5, data["steady_gaps_over_100ms"])
+        self.assertEqual(0, data["steady_gaps_over_250ms"])
+        self.assertEqual(dict(rtp_spacing=1, arrival_spacing=1, presentation_only=1, unknown=2),
+                         data["steady_gaps_over_100ms_by_stage"])
+        legacy = self.measure([[700], [160]], columns=["gap_ms"])
+        self.assertEqual(1, legacy["steady_gaps_over_100ms_by_stage"]["unknown"])
+
     def test_legacy_estimate_is_separate_from_measured_arrival(self):
         data = self.measure([[120, 120000, 2, 3], [55, 175000, 12, 3]],
                             columns=["gap_ms", "present_us", "frame_queue_age_ms", "decode_render_ms"])

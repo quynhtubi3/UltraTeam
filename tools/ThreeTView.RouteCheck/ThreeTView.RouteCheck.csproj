@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>3TViewer-RouteCheck</AssemblyName>
+    <RootNamespace>ThreeTView.RouteCheck</RootNamespace>
+    <ApplicationIcon>../../assets/3TView.ico</ApplicationIcon>
+    <ApplicationManifest>../../desktop/ThreeTView.Desktop/app.manifest</ApplicationManifest>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RouteEngine>$(MSBuildThisFileDirectory)..\..\build\network\bin\Release\ThreeTView.RouteEngine.exe</RouteEngine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../desktop/ThreeTView.Desktop/ThreeTView.Desktop.csproj" />
+    <EmbeddedResource Include="../../desktop/ThreeTView.Desktop/server166.production.json" LogicalName="profile.json"/>
+    <EmbeddedResource Include="../../assets/3TView.ico" LogicalName="icon.ico"/>
+    <Content Include="DOC-TRUOC.txt" CopyToPublishDirectory="Always"/>
+  </ItemGroup>
+  <!-- The Desktop reference can bring along the production engine. Always
+       replace it in the diagnostic's own output, never in product staging. -->
+  <Target Name="CopyDiagnosticEngine" AfterTargets="Build">
+    <Copy SourceFiles="$(RouteEngine)" DestinationFiles="$(TargetDir)engine\3TViewer.Network.exe" />
+  </Target>
+  <Target Name="PublishDiagnosticEngine" AfterTargets="Publish" Condition="'$(PublishSingleFile)' != 'true'">
+    <Copy SourceFiles="$(RouteEngine)" DestinationFiles="$(PublishDir)engine\3TViewer.Network.exe" />
+  </Target>
+  <Target Name="BundleDiagnosticEngine" AfterTargets="PrepareForBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <FilesToBundle Remove="@(FilesToBundle)" Condition="'%(FilesToBundle.Filename)%(FilesToBundle.Extension)' == '3TViewer.Network.exe' Or '%(FilesToBundle.Filename)%(FilesToBundle.Extension)' == '3TViewer.exe'" />
+      <FilesToBundle Include="$(RouteEngine)" RelativePath="engine\3TViewer.Network.exe" />
+    </ItemGroup>
+  </Target>
+</Project>

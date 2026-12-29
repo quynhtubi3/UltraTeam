@@ -384,6 +384,27 @@ template<class Send> InputDispatch dispatchViewerInput(Json value,Send send){
     value.erase("ownerFocus"); // Local bookkeeping never goes to the remote peer.
     return send(value)?InputDispatch::Sent:InputDispatch::Failed;
 }
+enum class InputDrain {Drained,Blocked,Inactive,Failed};
+template<class Live,class Writable,class Send>
+InputDrain drainViewerInput(Live live,Writable writable,Send send){
+    // Bound one pass to the current batch. A full SCTP buffer can appear
+    // after ANY successful send. Leave the next event in the queue so its
+    // age, focus generation and any pending release barrier still apply.
+    const auto count=viewerInputQueue.size();
+    for(size_t i=0;i<count;++i){
+        if(!live())return InputDrain::Inactive;
+        if(!writable())return InputDrain::Blocked;
+        auto event=viewerInputQueue.pop();
+        if(!event)break;
+        if(!live())return InputDrain::Inactive;
+        if(dispatchViewerInput(std::move(*event),send)==InputDispatch::Failed){
+            // Once handed to send(), never replay an uncertain transition.
+            viewerInputQueue.requestRelease();
+            return InputDrain::Failed;
+        }
+    }
+    return InputDrain::Drained;
+}
 inline bool setViewerFocused(bool focused,uint64_t generation=0){
     std::lock_guard lock(viewerInputMutex);
     if(generation){if(generation<=viewerFocusEpoch)return false;viewerFocusEpoch=generation;}

@@ -16,16 +16,20 @@ public:
     AccessUnit normalize(std::span<const BYTE> bytes,bool repeatParameters);
 };
 class FrameQueue {
-    std::mutex mutex_;std::deque<AccessUnit> frames_;bool waiting_=true;
-    size_t limit_=3;
+    std::mutex mutex_;std::deque<AccessUnit> frames_;bool waiting_=true,urgent_=false;
+    static constexpr int64_t MaxAgeUs=150000;
+    void loseChain(bool malformed=false); // Caller holds mutex_.
+    bool canAbsorbPause(const AccessUnit& next) const;
     bool retainNewerIdr(); // Caller holds mutex_.
 
 public:
     std::atomic<uint64_t> dropped=0,overflows=0,dependencyDrops=0,maxDepth=0,ageDrops=0,idrRecoveries=0;
     std::atomic_bool pli=true;
-    void invalidate();
+    void invalidate(bool malformed=false);
+    bool takeKeyframeRequest(int64_t elapsedUs,bool stalled);
+    bool newerReady(uint32_t stamp,int64_t now);
     void push(AccessUnit frame);
-    std::optional<AccessUnit> pop(int64_t now=0);
+    std::optional<AccessUnit> pop(int64_t now=0,bool* more=nullptr);
 };
 class HostMedia {
     Graphics graphics_;
@@ -88,7 +92,7 @@ struct DecoderHealth {
     int64_t firstFailure=0,lastFailure=0;
     unsigned failures=0;
     bool triedCpu=false;
-    bool failing(int64_t now)const{return failures && now-lastFailure<3000000;}
+    bool failing(int64_t now)const{return (failures || triedCpu) && now>=lastFailure && now-lastFailure<3000000;}
     bool failed(int64_t now,bool allowed,bool software){
         if(!failures || now-firstFailure>5000000){firstFailure=now;failures=0;}
         ++failures;lastFailure=now;
@@ -96,25 +100,75 @@ struct DecoderHealth {
         triedCpu=true;failures=0;return true;
     }
 };
-enum class DecodeStep { Output, Buffered, Recover };
+enum class DecodeStep { Output, Buffered, CatchUp, Recover };
+// Only bypass the blit. The decoder must consume every reference frame.
+class PresentationCatchUp {
+    unsigned skipped_=0;
+public:
+    bool skip(const AccessUnit& frame,int64_t queueUs,bool newerReady) noexcept {
+        if(newerReady && !frame.idr && !frame.recoveryReplay && queueUs>=50000 && skipped_<2){
+            ++skipped_;
+            return true;
+        }
+        skipped_=0;
+        return false;
+    }
+};
+// Match the decoder's output to its input, not necessarily the last call to send.
+// Keep a deadline for a newer frame still buffered after an older one comes out.
+class DecodeTimeline {
+    struct Pending {uint32_t stamp;int64_t received,dequeued;};
+    std::deque<Pending> pending_;
+    int64_t bufferedAt_=0;
+public:
+    struct Timing {int64_t queueUs=0,decoderResidenceUs=0;};
+    void submit(const AccessUnit& frame,int64_t dequeued){
+        pending_.push_back({frame.timestamp,frame.receivedUs,dequeued});
+    }
+    bool waitForInput(int64_t now){
+        if(pending_.size()>4)return false;
+        if(!bufferedAt_)bufferedAt_=now;
+        return true;
+    }
+    Timing output(AccessUnit& frame,std::optional<int64_t> sampleTime,int64_t now){
+        auto match=pending_.begin();
+        if(match==pending_.end())throw std::logic_error("Decoder output without input");
+        if(sampleTime && pending_.size()>1){
+            auto found=std::find_if(match,pending_.end(),[&](auto p){
+                return int64_t(p.stamp)*10000000/90000==*sampleTime;
+            });
+            if(found!=pending_.end())match=found;
+        }
+        frame.timestamp=match->stamp;frame.receivedUs=match->received;
+        // A buffered sample can be returned on a later call. Time inside
+        // the MFT must never be charged to the viewer's receive queue.
+        const Timing timing{match->dequeued-match->received,now-match->dequeued};
+        pending_.erase(pending_.begin(),match+1);
+        bufferedAt_=pending_.empty()?0:now;
+        return timing;
+    }
+    void reset(){pending_.clear();bufferedAt_=0;}
+    bool empty()const{return pending_.empty();}
+    bool needsRefresh(int64_t now)const{return bufferedAt_ && now-bufferedAt_>=150000;}
+};
 class ViewerMedia {
     HWND window_;
     Graphics graphics_;
     Options options_;
     std::unique_ptr<Codec> decoder_;
-    struct Pending {uint32_t stamp;int64_t received;};
-    std::deque<Pending> pending_;
-    int64_t bufferedAt_=0;
+    DecodeTimeline timeline_;
+    PresentationCatchUp catchUp_;
     void initializeDecoder();
 public:
-    uint64_t decoded=0,presented=0,hiddenRenderSkips=0,decodeErrors=0,dxgiOutputs=0,cpuOutputs=0;
+    uint64_t decoded=0,presented=0,hiddenRenderSkips=0,catchUpSkips=0,decodeErrors=0,dxgiOutputs=0,cpuOutputs=0;
     double lastDecodeMs=NAN,lastRenderMs=NAN;
+    DecodeTimeline::Timing lastTiming;
     explicit ViewerMedia(HWND window,const Options& options);
     bool canPresent(HWND window) const;
     DecoderHealth health;
     uint64_t needInput=0,timeouts=0,fallbacks=0;
     bool software()const{return options_.softwareDecoder;}
-    bool needsRefresh(int64_t now)const{return bufferedAt_ && now-bufferedAt_>=150000;}
-    DecodeStep consume(AccessUnit& frame,std::atomic_bool& stop);
+    bool needsRefresh(int64_t now)const{return timeline_.needsRefresh(now);}
+    DecodeStep consume(AccessUnit& frame,std::atomic_bool& stop,FrameQueue* backlog=nullptr);
 };
 }

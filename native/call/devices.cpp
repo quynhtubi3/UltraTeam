@@ -1,21 +1,26 @@
 #include "../network/camera.h"
-#include <mmsystem.h>
+#include "voice_buffers.h"
 struct Voice {
     HWAVEIN in{};
     HWAVEOUT out{};
-    struct Block {char data[640]; WAVEHDR h{data,640};};
-    Block mic[8],speaker[8];
+    HANDLE ready{};
+    nova::call::VoiceBlock mic[8],speaker[nova::call::speakerBlocks];
     unsigned next=0;
     bool start(int kind){
         WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
-        if(kind!=3&&waveInOpen(&in,WAVE_MAPPER,&fmt,0,0,0))return false;
+        if(kind!=3){
+            ready=CreateEvent(nullptr,TRUE,FALSE,nullptr);
+            if(!ready||waveInOpen(&in,WAVE_MAPPER,&fmt,reinterpret_cast<DWORD_PTR>(ready),0,CALLBACK_EVENT))return false;
+        }
         if(kind!=4&&waveOutOpen(&out,WAVE_MAPPER,&fmt,0,0,0))return false;
         if(in)for(auto& b:mic)if(waveInPrepareHeader(in,&b.h,sizeof b.h)||waveInAddBuffer(in,&b.h,sizeof b.h))return false;
         if(out)for(auto& b:speaker)if(waveOutPrepareHeader(out,&b.h,sizeof b.h))return false;
-        return !in||!waveInStart(in);
+        // The shared mic starts only after the selected route calls resetVoice.
+        return !in||kind==4||!waveInStart(in);
     }
     ~Voice(){
         if(in){waveInReset(in);for(auto& b:mic)waveInUnprepareHeader(in,&b.h,sizeof b.h);waveInClose(in);}
+        if(ready)CloseHandle(ready);
         if(out){waveOutReset(out);for(auto& b:speaker)waveOutUnprepareHeader(out,&b.h,sizeof b.h);waveOutClose(out);}
     }
 };
@@ -46,23 +51,18 @@ API int deviceRead(void* p,int kind,char* dst) try{
         memcpy(dst,f->data(),f->size());return (int)f->size();
     }
     auto& v=*static_cast<Voice*>(p);
-    auto& b=v.mic[v.next%8];
-    if(!(b.h.dwFlags&WHDR_DONE))return 0;
-    int n=b.h.dwBytesRecorded;
-    if(n==640)memcpy(dst,b.data,640);
-    ++v.next;
-    if(waveInAddBuffer(v.in,&b.h,sizeof b.h))return -1;
-    return n==640?640:0;
+    if(!v.in || !v.ready || !dst)return -1;
+    return nova::call::readVoice(v.mic,v.next,v.ready,dst,[&](WAVEHDR& h){
+        return waveInAddBuffer(v.in,&h,sizeof h)==MMSYSERR_NOERROR;
+    });
 }catch(...){return -1;}
 // Return false only for an unusable endpoint. A full queue drops the late
 // packet, without reopening a healthy speaker or adding more playback delay.
 API int tryPlayVoice(Voice* p,const char* src){
     if(!p || !p->out || !src)return 0;
-    for(auto& b:p->speaker)if(!(b.h.dwFlags&WHDR_INQUEUE)){
-        memcpy(b.data,src,640);
-        return waveOutWrite(p->out,&b.h,sizeof b.h)==MMSYSERR_NOERROR;
-    }
-    return 1;
+    return nova::call::writeVoice(p->speaker,src,[&](WAVEHDR& h){
+        return waveOutWrite(p->out,&h,sizeof h)==MMSYSERR_NOERROR;
+    });
 }
 API void playVoice(Voice* p,const char* src){(void)tryPlayVoice(p,src);}
 API void deviceClose(void* p,int kind){

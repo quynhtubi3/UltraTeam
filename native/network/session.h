@@ -2,6 +2,9 @@
 #include "shared.h"
 #include "session_lease.h"
 #include "video_startup.h"
+#ifdef NOVA_ROUTE_CHECK
+#include "route_trial.h"
+#endif
 namespace nova::net {
 // For a resumed stream only. The absolute negotiation deadline still wins
 // even if remote candidates keep arriving. The caller must also pass retryIce.
@@ -24,6 +27,9 @@ public:
 };
 enum class SessionState {Connecting,Authenticating,AwaitingApproval,Negotiating,Streaming,Suspended,Backoff,Terminated};
 struct SessionRun {
+#ifdef NOVA_ROUTE_CHECK
+    RouteTrial routeTrial;
+#endif
     std::wstring selectedOutput;
     int64_t lastOutputChange=0;
     SessionLease lease;

@@ -60,7 +60,10 @@ public sealed partial class SessionTools : Observable
     int sending;
     internal async void SendMedia(string packet){
         var current=engine;
-        if(current==null||epoch<=0||sending>=6)return;
+        if(current==null||epoch<=0)return;
+        var voice=packet.StartsWith("1:",StringComparison.Ordinal);
+        var stop=voice&&packet.Length<=5&&packet.EndsWith(':');
+        if(sending>=(stop?16:voice?12:6))return;
         ++sending;
         try{await current.SendAsync(new JsonObject{["type"]="media-packet",["chatEpoch"]=epoch,["packet"]=packet});}
         catch(Exception e)when(e is not OutOfMemoryException){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}

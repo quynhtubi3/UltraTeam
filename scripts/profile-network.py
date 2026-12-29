@@ -108,9 +108,14 @@ def summarize(path):
                 reader = csv.DictReader(stream)
                 columns = {key: [] for key in reader.fieldnames or []}
                 intervals = {"encoded_output_gap_ms": [], "arrival_gap_ms": [], "estimated_arrival_gap_ms": []}
+                # Count the first measured interval already over 100 ms. A
+                # wide RTP interval may be idle time or skipped frames, so
+                # none of these observations alone diagnoses packet loss.
+                long_gaps = dict(rtp_spacing=0, arrival_spacing=0, presentation_only=0, unknown=0)
                 previous_sample = None
                 previous_estimate = None
                 for row in reader:
+                    stage = "unknown"
                     if "received_us" in columns and "rtp_timestamp" in columns:
                         try:
                             sample = (int(row["received_us"]), int(row["rtp_timestamp"]))
@@ -123,6 +128,8 @@ def summarize(path):
                                 if arrival >= 0 and 0 < ticks < (1 << 31):
                                     intervals["arrival_gap_ms"].append(arrival / 1000)
                                     intervals["encoded_output_gap_ms"].append(ticks / 90)
+                                    stage = ("rtp_spacing" if ticks > 9000 else
+                                             "arrival_spacing" if arrival > 100000 else "presentation_only")
                             previous_sample = sample
                     elif "gap_ms" in columns:
                         # Legacy builds lack arrival timestamps. Work backwards
@@ -138,9 +145,12 @@ def summarize(path):
                             previous_estimate = estimate
                     for key in columns:
                         try:
-                            columns[key].append(float(row[key]))
+                            value = float(row[key])
                         except (ValueError, TypeError):
-                            pass
+                            continue
+                        if key == "gap_ms" and columns[key] and math.isfinite(value) and value > 100:
+                            long_gaps[stage] += 1
+                        columns[key].append(value)
             result["metrics"][file.name] = {
                 key: stats(values) for key, values in columns.items()
                 if not key.endswith("_us") and key not in ("frame", "frame_id")
@@ -153,8 +163,9 @@ def summarize(path):
                 gaps = columns["gap_ms"]
                 result["metrics"][file.name]["startup_connected_to_first_present_ms"] = gaps[0] if gaps else None
                 result["metrics"][file.name]["steady_gap_ms"] = stats(gaps[1:])
-                result["metrics"][file.name]["steady_gaps_over_100ms"] = sum(x > 100 for x in gaps[1:])
-                result["metrics"][file.name]["steady_gaps_over_250ms"] = sum(x > 250 for x in gaps[1:])
+                result["metrics"][file.name]["steady_gaps_over_100ms"] = sum(long_gaps.values())
+                result["metrics"][file.name]["steady_gaps_over_100ms_by_stage"] = long_gaps
+                result["metrics"][file.name]["steady_gaps_over_250ms"] = sum(math.isfinite(x) and x > 250 for x in gaps[1:])
     for role in ("host", "viewer"):
         log = path / f"{role}.log"
         if not log.exists():

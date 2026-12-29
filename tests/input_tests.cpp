@@ -1,6 +1,7 @@
 #include "network/cursor_presentation.h"
 #include "network/input.h"
 #include "network/scheduler.h"
+#include "media_wait.h"
 #include <limits>
 #include <thread>
 
@@ -27,6 +28,31 @@ Json key(int vk,bool down){return {{"t","key"},{"vk",vk},{"down",down}};}
 Json mouse(const char* action,double x=0.5,double y=0.5){return {{"t","mouse"},{"a",action},{"x",x},{"y",y},{"b",0}};}
 }
 int main(int argc,char** argv){try{
+    if(argc==2 && std::string_view(argv[1])=="--measure-media-wait"){
+        using namespace std::chrono;
+        nova::MediaWait wait;
+        // Interleave the two waits. Treat timing as an observation, never
+        // make a correctness test depend on local scheduler load.
+        for(int requested:{1,4}){
+            std::vector<int64_t> measured[2];
+            for(int i=0;i<160;++i)for(int j=0;j<2;++j){
+                const auto kind=(i+j)%2;
+                const auto start=steady_clock::now();
+                if(kind)wait.pause(milliseconds(requested));
+                else std::this_thread::sleep_for(milliseconds(requested));
+                measured[kind].push_back(duration_cast<std::chrono::microseconds>(steady_clock::now()-start).count());
+            }
+            for(int j=0;j<2;++j){
+                auto& v=measured[j];
+                std::sort(v.begin(),v.end());
+                std::cout<<"MEDIA_WAIT mode="<<(j?"worker":"sleep")<<" requested_ms="<<requested
+                         <<" high_resolution="<<(j && wait.highResolution())<<" samples="<<v.size()
+                         <<" median_us="<<v[v.size()/2]<<" p95_us="<<v[(v.size()*95-1)/100]
+                         <<" max_us="<<v.back()<<'\n';
+            }
+        }
+        return 0;
+    }
     if(argc==2 && std::string_view(argv[1])=="--measure-four-pumps"){
         // One visible Viewer and three occluded Viewers. No device input,
         // capture, codec or network. Keep input notification in both runs.
@@ -190,6 +216,29 @@ int main(int argc,char** argv){try{
         require(queueViewerInput(key('C',true),900,epoch,14));viewerInputQueue.pop(); // release barrier
         auto current=viewerInputQueue.pop();require(current.has_value());
         require(dispatchViewerInput(*current,send)==InputDispatch::Sent);require(sends==2);
+        // A congested file transfer may fill SCTP after a key-down. The
+        // key-up stays queued and gets exactly one dispatch when writable.
+        auto live=[] {return true;};
+        require(queueViewerInput(key('D',true),901,epoch,14));
+        require(queueViewerInput(key('D',false),902,epoch,14));
+        std::vector<bool> transitions;
+        auto record=[&](const Json& value){
+            require(value.at("vk")=='D' && !value.contains("ownerFocus"));
+            transitions.push_back(value.at("down").get<bool>());return true;
+        };
+        require(drainViewerInput(live,[&]{return transitions.empty();},record)==InputDrain::Blocked);
+        require(viewerInputQueue.size()==1 && transitions==std::vector<bool>{true});
+        require(drainViewerInput(live,live,record)==InputDrain::Drained);
+        require(viewerInputQueue.size()==0 && transitions==std::vector<bool>({true,false}));
+        require(queueViewerInput(key('E',true),903,epoch,14));
+        require(drainViewerInput([]{return false;},live,send)==InputDrain::Inactive && sends==2);
+        require(setViewerFocused(false,15));
+        require(drainViewerInput(live,live,[&](const Json& value){
+            require(value.at("t")=="release");return true;
+        })==InputDrain::Drained);
+        viewerInputQueue.requestRelease();
+        require(drainViewerInput(live,live,[](const Json&){return false;})==InputDrain::Failed);
+        require(viewerInputQueue.size()==1 && viewerInputQueue.pop()->at("t")=="release");
         resetViewerInput();setViewerFocused(true);
     }
     {

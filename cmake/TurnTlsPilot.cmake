@@ -22,6 +22,7 @@ function(pilot_source target path)
 endfunction()
 pilot_source(juice-static "${juice_src}/agent.c")
 pilot_source(datachannel-static "${rtc_src}/icetransport.cpp")
+pilot_source(datachannel-static "${rtc_src}/dtlstransport.cpp")
 target_include_directories(datachannel-static PRIVATE "${rtc_src}")
 target_include_directories(juice-static PRIVATE "${tls_dir}")
 find_path(NOVA_WINRT_INCLUDE winrt/Windows.Networking.Sockets.h

@@ -97,7 +97,15 @@ public sealed class NativeEngine: IAsyncDisposable {
     }
     private void QueueObservation(JsonElement value){
         if(Observe is null && diagnostics is null)return;
-        if(value.GetProperty("type").GetString()=="camera-frame"&&Volatile.Read(ref observationCount)>2)return;
+        bool voice=false,stopVoice=false;
+        if(value.GetProperty("type").GetString()=="camera-frame"){
+            if(value.TryGetProperty("packet",out var packet) && packet.ValueKind==JsonValueKind.String &&
+               packet.GetString() is string text && text.StartsWith("1:",StringComparison.Ordinal)){
+                voice=true;
+                stopVoice=text.Length<=5 && text.EndsWith(':');
+            }
+            if(Volatile.Read(ref observationCount)>=(stopVoice?24:voice?12:3))return;
+        }
         // A blocked Dispatcher must never take the whole session down: drop the
         // newest observation when the delivery chain is saturated. State events
         // are re-sent on later transitions; the terminal exit is delivered by
@@ -106,12 +114,13 @@ public sealed class NativeEngine: IAsyncDisposable {
         var previous=observations;
         // Observers may synchronously enter the Dispatcher before returning a
         // Task. Never let that callback run inline on the pipe reader.
-        observations=Task.Run(()=>DeliverObservationAsync(previous,value));
+        var deadline=voice&&!stopVoice?Environment.TickCount64+80:long.MaxValue;
+        observations=Task.Run(()=>DeliverObservationAsync(previous,value,deadline));
     }
-    private async Task DeliverObservationAsync(Task previous,JsonElement value){
+    private async Task DeliverObservationAsync(Task previous,JsonElement value,long deadline){
         try{
             await previous.ConfigureAwait(false);
-            if(stopping || Volatile.Read(ref observationFailure) is not null)return;
+            if(stopping || Volatile.Read(ref observationFailure) is not null || Environment.TickCount64>=deadline)return;
             if(value.GetProperty("type").GetString()!="camera-frame")await RecordObservationAsync(value).ConfigureAwait(false);
             var handler=Observe;if(handler is not null)await handler(value).ConfigureAwait(false);
         }catch(Exception error){
@@ -163,7 +172,12 @@ public sealed class NativeEngine: IAsyncDisposable {
             if(state.GetString() is "Suspended" or "Backoff" or "Terminated"){controlCommands.Reset();Interlocked.Exchange(ref inputEpoch,0);Interlocked.Exchange(ref chatEpoch,0);Interlocked.Exchange(ref fileEpoch,0);textInput.Reset();}
         }
         QueueObservation(value);}}catch(Exception e){var source=Volatile.Read(ref observationFailure)??e;Volatile.Write(ref readerFailureCause,source is InvalidDataException && source.Message=="Owner observation backlog"?"observation-backlog":InputFailureCause(source));ownerFailureKind=source.GetType().Name;ownerFailureLine=new StackTrace(source,true).GetFrames()?.FirstOrDefault(frame=>frame.GetMethod()?.DeclaringType?.Assembly==typeof(NativeEngine).Assembly)?.GetFileLineNumber();}finally{readerEnding=true;controlCommands.Reset();inputFocus.Reset();textInput.Reset();if(!stopping){lifetime.Cancel();pipe?.Dispose();await observations.ConfigureAwait(false);if(!terminalReported || observationFailure is not null){int? nativeExitCode=null;try{if(process is not null && process.HasExited)nativeExitCode=process.ExitCode;}catch(InvalidOperationException){}var failure=JsonSerializer.SerializeToElement(new{type="failure",code="engine-unexpected-exit",ownerFailureKind,ownerFailureLine,nativeExitCode,ownerReadStage,ownerReadLength,observerKind=callbackFault?.Kind,observerTarget=callbackFault?.Target,observerEvent=callbackFault?.Event,observerLine=callbackFault?.Line,v=PipeProtocol.Version});if(diagnostics is not null)await diagnostics.RecordAsync(failure);if(Observe is not null)await Observe(failure);}if(Observe is not null)await Observe(JsonSerializer.SerializeToElement(new{type="exited",v=PipeProtocol.Version}));}}}
+    internal static bool StaleVoiceBeforeWrite(JsonObject command,long waitedMs)=>
+        waitedMs>=80 && command["type"]?.GetValue<string>()=="media-packet" &&
+        command["packet"]?.GetValue<string>() is { Length: >5 } text &&
+        text.StartsWith("1:",StringComparison.Ordinal);
     public async Task SendAsync(JsonObject command,TimeSpan? deadline=null){
+        var queuedAt=Environment.TickCount64;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(deadline??TimeSpan.FromSeconds(5));
         bool acquired=false;
@@ -172,6 +186,9 @@ public sealed class NativeEngine: IAsyncDisposable {
             acquired=true;
             if(stopping && command["type"]?.GetValue<string>()!="disconnect")throw new OperationCanceledException("Native owner is stopping");
             if(pipe is null || !pipe.IsConnected)throw new IOException("Native owner pipe closed");
+            // Drop late PCM only before writing the frame. Never cancel an
+            // in-flight pipe write, or time out a stop as if it were speech.
+            if(StaleVoiceBeforeWrite(command,Environment.TickCount64-queuedAt))return;
             await PipeProtocol.WriteAsync(pipe,command,timeout.Token).ConfigureAwait(false);
         }catch(OperationCanceledException ex) when(!stopping && !lifetime.IsCancellationRequested &&
             timeout.IsCancellationRequested && command["type"]?.GetValue<string>() is "input" or "focus"){

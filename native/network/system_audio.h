@@ -2,31 +2,85 @@
 #include "shared.h"
 #include <rtc/rtc.hpp>
 #include <audioclient.h>
+#include <avrt.h>
+#pragma comment(lib,"avrt.lib")
 #include <mmdeviceapi.h>
 #include <array>
 #include <ksmedia.h>
 #include "audio_return.h"
+#include "../media_wait.h"
 
 namespace nova::net {
+// Each PCM block is 10 ms. Share the original budget of six waiting blocks
+// and three renderer blocks. When WASAPI has drained, a short burst may use
+// the vacant slots. A block already in the device still counts against us.
+class PlayoutQueue {
+public:
+    static constexpr unsigned sampleRate=24000,samplesPerBlock=sampleRate/100;
+    static constexpr unsigned deviceBlocks=3,waitingBlocks=6,totalBlocks=deviceBlocks+waitingBlocks;
+private:
+    struct Block {rtc::binary data;int64_t arrived;};
+    std::deque<Block> blocks_;
+    unsigned limit_=waitingBlocks;
+public:
+    size_t size()const{return blocks_.size();}
+    void clear(){blocks_.clear();limit_=waitingBlocks;}
+    void padding(unsigned samplesInDevice){
+        // Count partial device blocks as occupied until fully consumed.
+        const auto used=std::min(samplesInDevice,totalBlocks*samplesPerBlock);
+        limit_=totalBlocks-(used+samplesPerBlock-1)/samplesPerBlock;
+    }
+    unsigned enqueue(rtc::binary block,int64_t now){
+        blocks_.push_back({std::move(block),now});
+        unsigned dropped=0;
+        while(blocks_.size()>limit_){blocks_.pop_front();++dropped;}
+        return dropped;
+    }
+    unsigned expire(int64_t now){
+        unsigned dropped=0;
+        while(!blocks_.empty() && now-blocks_.front().arrived>=int64_t(limit_)*10000){
+            blocks_.pop_front();++dropped;
+        }
+        return dropped;
+    }
+    rtc::binary take(){
+        if(blocks_.empty())return {};
+        auto data=std::move(blocks_.front().data);blocks_.pop_front();
+        return data;
+    }
+};
 // A separate negotiated SCTP stream carries 10 ms mono PCM blocks. No retry or
 // unbounded backlog: late sound must not compete with input and video recovery.
 class SystemAudio {
-    static constexpr unsigned rate=24000, samples=240;
+    static constexpr unsigned rate=PlayoutQueue::sampleRate,samples=PlayoutQueue::samplesPerBlock;
 #ifdef THREE_TVIEW_AUDIO_TEST
 public:
     struct Stats {
         std::atomic<unsigned> accepted{0},discarded{0},played{0},empty{0},attempts{0},invalid{0};
         std::atomic<int64_t> firstUs{0},lastUs{0},maxGap{0};
+        std::atomic<int64_t> maxPollGap{0},maxArrivalGap{0};
+        std::atomic<unsigned> expired{0},burstDrops{0};
+        std::array<std::atomic<unsigned>,201> delayMs{};
+        size_t percentile(unsigned p)const{
+            const auto threshold=(played.load()*p+99)/100;
+            unsigned sum=0;
+            for(size_t i=0;i<delayMs.size();++i)
+                if((sum+=delayMs[i].load())>=threshold)return i;
+            return delayMs.size();
+        }
     };
 private:
 #endif
     struct Inbox {
 #ifdef THREE_TVIEW_AUDIO_TEST
         Stats stats;
+        int64_t priorArrival=0;
 #endif
-        std::atomic_bool offered=false, requested=false, authorized=false;
+        std::atomic_bool offered=false, requested=false;
+        std::atomic<int64_t> until{0};
+        std::atomic<uint64_t> generation{0};
         std::mutex lock;
-        std::deque<rtc::binary> blocks;
+        PlayoutQueue blocks;
     };
     std::shared_ptr<Inbox> inbox=std::make_shared<Inbox>();
     std::shared_ptr<rtc::DataChannel> channel;
@@ -36,18 +90,19 @@ private:
     std::atomic_bool deviceRunning=false,deviceStarted=false;
     std::atomic_bool cleanStop=false;
     int64_t lastHello=0,nextDeviceAttempt=0;
-    std::atomic<int64_t> liveUntil=0;
+    unsigned helloCount=0;
+    uint64_t workerGeneration=0;
     std::thread worker;
 
-    bool live()const{return microseconds()<liveUntil.load() && sessionLive() && channel->isOpen();}
-    void audioLoop(){
+    bool live()const{return microseconds()<inbox->until.load() && sessionLive() && channel->isOpen();}
+    void audioLoop(uint64_t generation){
 #ifdef THREE_TVIEW_AUDIO_TEST
         ++inbox->stats.attempts;
 #endif
         nameThread(L"3TViewer system audio");
         if(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
             try{
-                runDevice();
+                runDevice(generation);
                 // A healthy device stopped by the tick deadline is not a
                 // failed activation. A fresh authorized tick may reopen it.
                 cleanStop=deviceStarted.load();
@@ -57,7 +112,9 @@ private:
         deviceStarted=false;
         deviceRunning=false;
     }
-    void runDevice(){
+    void runDevice(uint64_t generation){
+        const auto current=[&]{return live() && generation==inbox->generation.load();};
+        if(!current())return;
         ComPtr<IMMDeviceEnumerator> enumerator;
         check(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&enumerator)),"Audio enumerator");
         ComPtr<IMMDevice> device;
@@ -100,17 +157,28 @@ private:
         UINT32 capacity=0;
         if(host)check(client->GetService(IID_PPV_ARGS(&capture)),"Speaker loopback");
         else {check(client->GetService(IID_PPV_ARGS(&render)),"Speaker playback");check(client->GetBufferSize(&capacity),"Playback capacity");}
-        if(!live())return;
+        if(!current())return;
         check(client->Start(),"Start speaker audio");
         deviceStarted=true;
         std::array<int16_t,samples> block{};
         unsigned used=0,phase=0,count=0;
         int64_t waitingSince=0;
         constexpr unsigned prefill=3;
+        MediaWait deviceWait;
+        // Register only this dedicated worker. Normal scheduling remains
+        // available when MMCSS is disabled on the machine.
+        struct AudioScheduling {
+            DWORD index=0;
+            HANDLE task=AvSetMmThreadCharacteristicsW(L"Audio",&index);
+            ~AudioScheduling(){if(task)AvRevertMmThreadCharacteristics(task);}
+        } scheduling;
+#ifdef THREE_TVIEW_AUDIO_TEST
+        int64_t priorPoll=0;
+#endif
         double sum=0;
-        while(live()){
+        while(current()){
             if(host){
-                for(unsigned drained=0;drained<4 && live();++drained){
+                for(unsigned drained=0;drained<4 && current();++drained){
                     UINT32 available=0;
                     check(capture->GetNextPacketSize(&available),"Speaker packets");
                     if(!available)break;
@@ -121,6 +189,9 @@ private:
                         UINT32 frames;
                         ~ReleasePacket(){client->ReleaseBuffer(frames);}
                     } packet{capture.Get(),frames};
+                    // Never splice a partial block from before a discontinuity
+                    // onto fresh microphone/loopback samples.
+                    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY){used=phase=count=0;sum=0;}
                     for(UINT32 i=0;i<frames;++i){
                         if(!(status&AUDCLNT_BUFFERFLAGS_SILENT)){
                             for(unsigned c=0;c<fmt->nChannels;++c){
@@ -143,7 +214,7 @@ private:
                             if(used==samples){
                                 used=0;
                                 if(!isolated&&!microphone&&voice&&voice->duck(microseconds()))block.fill(0);
-                                if(live() && channel->bufferedAmount()<sizeof(block)*3)
+                                if(current() && channel->bufferedAmount()<sizeof(block)*3)
                                     channel->send(reinterpret_cast<const std::byte*>(block.data()),sizeof(block));
                             }
                         }
@@ -151,19 +222,35 @@ private:
                 }
             }else{
                 UINT32 padding=0;check(client->GetCurrentPadding(&padding),"Speaker padding");
+#ifdef THREE_TVIEW_AUDIO_TEST
+                const auto poll=microseconds();
+                if(priorPoll && poll-priorPoll>inbox->stats.maxPollGap)inbox->stats.maxPollGap=poll-priorPoll;
+                priorPoll=poll;
+#endif
                 // Windows can wake us later than a 10 ms block. Refill in bounded bursts.
-                for(unsigned writes=0;writes<3 && capacity>=padding+samples && padding<samples*3;++writes){
-                    if(!padding){
-                        std::lock_guard guard(inbox->lock);
-                        if(inbox->blocks.empty()){waitingSince=0;break;}
-                        auto now=microseconds();
-                        if(!waitingSince)waitingSince=now;
-                        if(inbox->blocks.size()<prefill && now-waitingSince<30000)break;
-                        waitingSince=0;
-                    }
+                constexpr auto target=PlayoutQueue::deviceBlocks*samples;
+                for(unsigned writes=0;writes<PlayoutQueue::deviceBlocks && padding+samples<=std::min(capacity,target);++writes){
                     rtc::binary next;
-                    {std::lock_guard lock(inbox->lock);if(!inbox->blocks.empty()){next=std::move(inbox->blocks.front());inbox->blocks.pop_front();}}
-                    if(!next.empty() && live()){
+                    {
+                        std::lock_guard guard(inbox->lock);
+                        if(generation!=inbox->generation.load())break;
+                        inbox->blocks.padding(padding);
+                        auto now=microseconds();
+                        [[maybe_unused]] const auto expired=inbox->blocks.expire(now);
+#ifdef THREE_TVIEW_AUDIO_TEST
+                        inbox->stats.expired+=expired;
+                        inbox->stats.discarded+=expired;
+#endif
+                        if(!inbox->blocks.size()){waitingSince=0;break;}
+                        if(!padding){
+                            if(!waitingSince)waitingSince=now;
+                            if(inbox->blocks.size()<prefill && now-waitingSince<30000)break;
+                        }
+                        waitingSince=0;
+                        next=inbox->blocks.take();
+                        inbox->blocks.padding(padding+samples);
+                    }
+                    if(!next.empty() && current()){
                         BYTE* dest=nullptr;check(render->GetBuffer(samples,&dest),"Playback buffer");
                         std::memcpy(dest,next.data(),next.size());
 #ifdef THREE_TVIEW_AUDIO_TEST
@@ -172,6 +259,10 @@ private:
                         if(next[0]!=std::byte{0x55} || next.back()!=std::byte{0xaa})++stats.invalid;
                         check(render->ReleaseBuffer(samples,AUDCLNT_BUFFERFLAGS_SILENT),"Silent playback");
                         auto at=microseconds(),prior=stats.lastUs.exchange(at);
+                        int64_t sent=0;
+                        std::memcpy(&sent,next.data()+8,sizeof(sent));
+                        if(sent<=0 || sent>at)++stats.invalid;
+                        else ++stats.delayMs[std::min<int64_t>((at-sent+999)/1000,200)];
                         if(!prior)stats.firstUs=at;
                         else if(!padding)++stats.empty;
                         if(prior && at-prior>stats.maxGap)stats.maxGap=at-prior;
@@ -184,7 +275,7 @@ private:
                     }else break;
                 }
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            deviceWait.pause(std::chrono::milliseconds(4));
         }
         client->Stop();
         client->Reset();
@@ -196,19 +287,20 @@ public:
     void fixtureSend(const std::string& b){if(fixtureReady())channel->send(reinterpret_cast<const std::byte*>(b.data()),b.size());}
     std::string fixtureReceive(){
         std::lock_guard lock(inbox->lock);
-        if(inbox->blocks.empty())return {};
-        auto b=std::move(inbox->blocks.front());inbox->blocks.pop_front();
+        auto b=inbox->blocks.take();
+        if(b.empty())return {};
         return {reinterpret_cast<const char*>(b.data()),b.size()};
     }
     const Stats& measurements()const{return inbox->stats;}
 #endif
-    bool started()const{return deviceStarted.load() && live();}
+    bool started()const{return deviceStarted.load() && workerGeneration==inbox->generation.load() && live();}
     SystemAudio(rtc::PeerConnection& pc,bool isHost,std::function<bool()> allowed,uint16_t stream=10,std::shared_ptr<VoiceReturnGate> gate={}):sessionLive(std::move(allowed)),host(isHost),microphone(isHost && stream!=10),voice(std::move(gate)){
         rtc::DataChannelInit init;init.negotiated=true;init.id=stream;
         init.reliability.maxRetransmits=0;
         channel=pc.createDataChannel(stream==10?"3tviewer.system-audio.v1":"3tviewer.microphone.v1",init);
         channel->onMessage([box=inbox,isHost](rtc::message_variant data){
-            if(!box->authorized)return;
+            const auto generation=box->generation.load();
+            if(microseconds()>=box->until.load())return;
             if(auto text=std::get_if<std::string>(&data)){
                 if(isHost && *text=="listen")box->requested=true;
                 if(!isHost && *text=="offer")box->offered=true;
@@ -216,36 +308,49 @@ public:
                 auto& block=std::get<rtc::binary>(data);
                 if(!box->offered || block.size()!=samples*sizeof(int16_t))return;
                 std::lock_guard lock(box->lock);
-                if(!box->authorized)return;
+                const auto now=microseconds();
+                if(generation!=box->generation.load() || now>=box->until.load())return;
+                [[maybe_unused]] const auto dropped=box->blocks.enqueue(std::move(block),now);
 #ifdef THREE_TVIEW_AUDIO_TEST
                 ++box->stats.accepted;
-                if(box->blocks.size()>=6)++box->stats.discarded;
+                box->stats.burstDrops+=dropped;
+                box->stats.discarded+=dropped;
+                if(box->priorArrival && now-box->priorArrival>box->stats.maxArrivalGap)
+                    box->stats.maxArrivalGap=now-box->priorArrival;
+                box->priorArrival=now;
 #endif
-                if(box->blocks.size()>=6)box->blocks.pop_front();
-                box->blocks.push_back(std::move(block));box->requested=true;
+                box->requested=true;
             }
         });
     }
     void tick(int64_t now,int64_t expires,bool enabled=true){
-        if(!enabled || now>=expires || !sessionLive() || !channel->isOpen()){
-            if(inbox->authorized.exchange(false)){
-                liveUntil=0;nextDeviceAttempt=0;
-                std::lock_guard lock(inbox->lock);
-                inbox->blocks.clear();
-            }
-            return;
+        const bool allowed=enabled && now<expires && sessionLive() && channel->isOpen();
+        const auto previous=inbox->until.load();
+        if(previous && (!allowed || now>=previous)){
+            // A rapid off/on must retire the old worker even if it missed
+            // the muted tick while waiting for the audio endpoint.
+            inbox->until=0;
+            ++inbox->generation;
+            nextDeviceAttempt=lastHello=0;helloCount=0;
+            std::lock_guard lock(inbox->lock);
+            inbox->blocks.clear();
         }
-        inbox->authorized=true;
-        liveUntil=std::min<int64_t>(expires,now+500000);
+        if(!allowed)return;
+        inbox->until=std::min<int64_t>(expires,now+500000);
         // Open only the authorized receiver on offer. A slow WASAPI activation
         // must not fill the PCM queue before playback can consume its first block.
         const bool prepareOutput=!host && inbox->offered;
-        bool readyToListen=deviceStarted.load();
+        bool readyToListen=started();
 #ifdef THREE_TVIEW_AUDIO_TEST
         readyToListen=readyToListen||synthetic;
 #endif
-        if(!inbox->requested && (host || (prepareOutput && readyToListen)) && now-lastHello>=1000000){
-            lastHello=now;channel->send(std::string(host?"offer":"listen"));
+        if(!inbox->requested && (host || (prepareOutput && readyToListen)) &&
+           (!lastHello || now-lastHello>=(helloCount<3?200000:1000000))){
+            if(helloCount<3)++helloCount;
+            lastHello=now;
+            // A channel can close between isOpen and send. Retry only on
+            // a later authorized tick, using the same bounded cadence.
+            try{channel->send(std::string(host?"offer":"listen"));}catch(const std::exception&){return;}
         }
 #ifdef THREE_TVIEW_AUDIO_TEST
         if(synthetic)return;
@@ -258,11 +363,12 @@ public:
             }
             cleanStop=false;
             nextDeviceAttempt=now+1500000;
-            deviceRunning=true;worker=std::thread([this]{audioLoop();});
+            workerGeneration=inbox->generation.load();
+            deviceRunning=true;worker=std::thread([this,generation=workerGeneration]{audioLoop(generation);});
         }
     }
     ~SystemAudio(){
-        inbox->authorized=false;liveUntil=0;
+        inbox->until=0;
         if(worker.joinable())worker.join();
         channel->resetCallbacks();
     }

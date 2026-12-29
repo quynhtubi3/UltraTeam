@@ -21,16 +21,20 @@ public:
         if(validMs<=0 || validMs>18000000 || requestUs<0 || now<requestUs || requestUs>std::numeric_limits<int64_t>::max()-validMs*1000)
             throw std::runtime_error("Invalid lease duration/clock");
         auto next=requestUs+validMs*1000;
+        const bool sameGeneration=initialized_ && generation==generation_;
         if(initialized_){
             if(!resumed || now>=until_ || renewable!=renewable_)throw std::runtime_error("Expired or changed lease mode");
-            if(generation==generation_)next=std::min(next,until_);
+            if(sameGeneration)next=std::min(next,until_);
             else if(!renewable_ || generation_==std::numeric_limits<uint64_t>::max() || generation!=generation_+1)
                 throw std::runtime_error("Lease generation rejected");
         }else if(generation!=0 || resumed)throw std::runtime_error("Initial lease generation rejected");
         if(next<=now)throw std::runtime_error("Lease expired before confirmation");
         initialized_=true;renewable_=renewable;generation_=generation;until_=next;
-        // Stay strictly inside the server's final-third renewal window.
-        renewAt_=until_-std::min<int64_t>(30000000,std::max<int64_t>(1000000,validMs*1000/3-2000000));
+        // A resume confirms the remainder, not a new lease. Reapplying the
+        // final-third rule to that remainder can push renewal past the
+        // server's in-place proof window and immediately force another ICE run.
+        const auto scheduled=until_-std::min<int64_t>(30000000,std::max<int64_t>(1000000,validMs*1000/3-2000000));
+        renewAt_=sameGeneration?std::min(renewAt_,scheduled):scheduled;
         return until_;
     }
 };

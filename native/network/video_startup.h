@@ -57,11 +57,15 @@ public:
         if(pending_)stalledSince_=now;
         return true;
     }
-    void source(uint32_t timestamp,int64_t now) noexcept {
-        if(now<=0 || (haveSource_ && !newer(timestamp,source_)))return;
+    void source(uint32_t timestamp,int64_t now,bool replay=false) noexcept {
+        // A retained surface carries a new RTP stamp, but no new desktop content.
+        // With a one-frame decoder delay, counting it as new creates an endless
+        // cycle of keyframe requests after the last genuine frame is displayed.
+        if(replay || now<=0 || (haveSource_ && !newer(timestamp,source_)))return;
         source_=timestamp;haveSource_=true;
         if(haveShown_ && newer(source_,shown_) && !pending_){pending_=true;stalledSince_=now;}
     }
+    bool awaitingPresentation()const noexcept {return !hidden() && (!haveShown_ || pending_);}
     void presented(uint32_t timestamp,int64_t now) noexcept {
         if(now<=0 || (haveShown_ && !newer(timestamp,shown_)))return;
         probeAt_=0;

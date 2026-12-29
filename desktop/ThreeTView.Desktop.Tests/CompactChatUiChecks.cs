@@ -93,8 +93,12 @@ internal static class CompactChatUiChecks {
                 workspace.RoomConversation.Add(message);
                 history.ScrollIntoView(message);Pump();
                 var item=(ListBoxItem)history.ItemContainerGenerator.ContainerFromItem(message);
-                Assert.Equal(!message.Local,Find<TextBlock>(item,x=>x.Name=="SenderLabel").IsVisible);
-                Assert.IsType<RadialGradientBrush>(Find<System.Windows.Shapes.Path>(item).Fill);
+                var sender=Find<TextBlock>(item,x=>x.Name=="SenderLabel");
+                Assert.Equal(!message.Local,sender.IsVisible);
+                Assert.Equal(message.Local?"":"B",sender.Text);
+                var like=Find<System.Windows.Shapes.Path>(item,x=>x.Name=="Like");
+                Assert.True(like.IsVisible);
+                Assert.IsType<RadialGradientBrush>(like.Fill);
                 workspace.RoomConversation.Remove(message);Pump();
             }
             history.ScrollIntoView(history.Items[0]);Pump();

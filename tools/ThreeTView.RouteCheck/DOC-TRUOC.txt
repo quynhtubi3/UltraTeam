@@ -1,0 +1,44 @@
+3TViewer  |  Thử chuyển đường truyền trên một phiên chỉ xem
+
+Dùng hai máy Windows x64 ở hai mạng khác nhau. Giải nén toàn bộ ZIP vào
+thư mục riêng trên cả hai máy. Mở 3TViewer-RouteCheck.exe. Không cần cài đặt.
+Đây là bản thử nội bộ. Mỗi đầu có tối đa 5 phút từ khi chọn vai.
+
+1. Trên B, đóng hoặc ẩn nội dung riêng tư trước khi chia sẻ toàn màn hình.
+   Chọn “B · Chia sẻ để thử”. Chờ B sẵn sàng.
+2. Trên A, chọn “A · Xem để thử”. Nhập ID thử và mật khẩu ở cửa sổ B
+   rồi bấm “Kết nối thử”. Chỉ dùng thông tin của bộ thử.
+3. Trên B, đối chiếu ID yêu cầu với ID thử trên A. Nếu trùng và bạn muốn
+   chia sẻ, bấm “Đồng ý cho xem” một lần. P2P có thể lộ IP giữa hai đầu.
+   A chỉ được xem. Không bật điều khiển, âm thanh, chat hay gửi tệp.
+4. Để hai cửa sổ mở, giữ A hiển thị. Có thể di chuyển cửa sổ trống trên B.
+   Bộ thử chủ động làm gián đoạn luồng thử trên A hai lần. Không tắt mạng,
+   không đổi tường lửa, không kết nối lại bằng tay. Bạn có thể dùng
+   “Dừng thử” bất kỳ lúc nào. Phiên tự kết thúc sau khi đủ ba chặng.
+5. Xem kết quả ở hai đầu. Trên mỗi máy, nhấn Windows + R và nhập
+   %LOCALAPPDATA%\3TViewer-RouteCheck
+   Chỉ chia sẻ tệp Route-A-*.txt hoặc Route-B-*.txt mới nhất khi cần.
+   Không gửi thư mục, ảnh màn hình có mật khẩu hay thông tin đăng nhập.
+
+Để xác nhận, hai báo cáo cần cùng mã trial, đủ P2P → TURN UDP → TURN TLS
+và cùng báo PASS. Số ms trên A tính từ lúc thử ngắt đến khung hình mới
+đầu tiên được hiển thị sau khi phục hồi. Đây không phải độ trễ chuột.
+Nếu P2P không đi được hoặc máy chủ thiếu đường dự phòng, bài thử chưa đạt.
+
+Mỗi chặng giới hạn loại đường mà bộ thử được dùng. Đây là thử phục hồi
+có kiểm soát trên hai máy thật, chưa đo lựa chọn đường tự nhiên khi có
+nhiều tuyến cùng khả dụng. Không sửa cài đặt 3TViewer hoặc máy chủ.
+
+Chế độ riêng khi máy A đang chạy 3TViewer thông thường
+
+Mở B-THU-VOI-A-THUONG.cmd hoặc chạy với tham số --host-probe trên B.
+Giữ B trên màn hình được chia sẻ. Dùng ID và mật khẩu thử của B trong
+ứng dụng thường trên A. Đối chiếu ID và đồng ý chỉ xem trên B.
+Theo dõi từ A xem dòng tên đường trên B thay đổi đủ ba lần hay không.
+Phiên thử sẽ tự kết thúc sau chặng cuối. Mục đích là đo hai lần chuyển
+đường khi vẫn còn trong cùng phiên đã được xác thực.
+
+HOST_TRANSPORT_OK xác nhận loại đường đầu B, có gói video gửi và phản hồi
+RTCP cùng kênh dữ liệu từ A sau mỗi lần nối lại. Thời gian đo là thời gian
+phục hồi phản hồi mạng trên B. Cần bộ thử ở cả hai đầu để đo thời gian
+hiển thị hình ở A và xác nhận loại đường của cả hai đầu độc lập.

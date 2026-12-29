@@ -7,6 +7,7 @@ src, out = map(Path, sys.argv[1:])
 pins = {
     'agent.c': 'A61C14BDEFAEC4C984605C2706212C4FEB137FCD458743ECF25F1E46953D562E',
     'icetransport.cpp': '49CC381C7F924E423F0DD078C7BA4F90FC68E82C7E086DC1C4C1E421F046163F',
+    'dtlstransport.cpp': '7F7AFB50061077FF6C5E622AC446B7DCFD8CF19720AB7399C18EB3A1E1CCFF51',
 }
 data = src.read_bytes()
 if hashlib.sha256(data).hexdigest().upper() != pins[src.name]:
@@ -30,10 +31,11 @@ if src.name == 'agent.c':
                         ((nova_turn_t *)entry->turn)->stream = nova_tls_open(turn_server->port);""")
     # Give host and UDP candidates a head start, but do not wait for a
     # full UDP timeout. Leave standalone TLS diagnostic routes untouched.
+    # Only shorten the head start after an authenticated resume.
     original = '\t'*5 + 'agent_arm_transmission(agent, entry, STUN_PACING_TIME * i);'
     replace(original, '\t'*5 + '''agent_arm_transmission(agent, entry,
                         entry->record.socktype == NOVA_TLS_RECORD && !nova_tls_only(agent)
-                        ? (strcmp(hostname, "resume-tls.invalid") == 0 ? 250 : 650)
+                        ? (strcmp(hostname, "resume-tls.invalid") == 0 ? 100 : 650)
                         : STUN_PACING_TIME * i);''')
     original = 'turn_destroy_map(&entry->turn->map);'
     replace(original, 'nova_tls_close(((nova_turn_t *)entry->turn)->stream);\n\t\t\t' + original)
@@ -63,9 +65,30 @@ if src.name == 'agent.c':
     replace(original, """if ((entry->record.socktype == NOVA_TLS_RECORD || src->socktype == NOVA_TLS_RECORD)
         && src != &entry->record) return -1;
     """ + original)
+elif src.name == 'dtlstransport.cpp':
+    text = text.replace("\r\n", "\n")
+    for header in ("dtlstransport", "dtlssrtptransport", "icetransport", "internals", "threadpool"):
+        replace(f'#include "{header}.hpp"', f'#include "impl/{header}.hpp"')
+    # An ICE callback can hold the agent mutex throughout start(). Registering
+    # the receive callback can immediately replay buffered datagrams. Once in
+    # Connecting, a worker can hold mSslMutex while sending through that agent.
+    # Finish the Mbed TLS setup before exposing the handshake to that worker.
+    setup = """\t{
+\t\tstd::lock_guard lock(mSslMutex);
+\t\tsize_t mtu = mMtu.value_or(DEFAULT_MTU) - 8 - 40; // UDP/IPv6
+\t\tmbedtls_ssl_set_mtu(&mSsl, static_cast<unsigned int>(mtu));
+\t\tPLOG_VERBOSE << "DTLS MTU set to " << mtu;
+\t}"""
+    publish = "\tregisterIncoming();\n\tchangeState(State::Connecting);"
+    replace(publish + "\n\n" + setup, setup + "\n\n" + publish)
 else:
     for header in ("icetransport", "internals", "transport", "utils"):
         replace(f'#include "{header}.hpp"', f'#include "impl/{header}.hpp"')
+    # A TURN send in poll mode takes the same registry lock as ICE gathering
+    # and receive callbacks for every other peer in this process. Isolate the
+    # UDP agents. Keep mux and native ICE-TCP on their supported backends.
+    replace("jconfig.concurrency_mode = JUICE_CONCURRENCY_MODE_POLL;",
+            "jconfig.concurrency_mode = config.enableIceTcp ? JUICE_CONCURRENCY_MODE_POLL : JUICE_CONCURRENCY_MODE_THREAD;")
     replace('if (server.relayType != IceServer::RelayType::TurnUdp) {', """if (server.relayType == IceServer::RelayType::TurnTls &&
         (server.hostname == "turn.cloudflare.com" || server.hostname == "resume-tls.invalid") &&
         (server.port == 443 || server.port == 5349)) {

@@ -28,7 +28,8 @@ internal static class FloatingDesktopChecks {
         CaptureXaml(current,Path.Combine(output,"main-after.png"));
         DirectFilesAndDisplaysTests.OleSurfaceAcceptsFileCopiesOnlyAndReleasesRegistration();
         var profile=Path.Combine(root,".tools/floating-preferences-"+Guid.NewGuid().ToString("N"));
-        new DockPreferences{Edge="left",Expanded=false,Topmost=false,AutoCollapse=false,Y=.4}.Save(profile);
+        // Start unpinned for the collapse checks, then exercise both pin states.
+        new DockPreferences{Edge="left",Expanded=false,Pinned=false,Topmost=false,AutoCollapse=false,Y=.4}.Save(profile);
         var dock=new SharingWindow(null,preferencesRoot:profile);dock.Show();Pump();
         try{
             Assert.True(dock.Topmost);Assert.False(dock.IsExpanded);Assert.Null(dock.Owner);
@@ -53,14 +54,27 @@ internal static class FloatingDesktopChecks {
                 var hit=compact.InputHitTest(new Point(x,compact.ActualHeight/2));
                 Assert.NotNull(hit);
             }
-            for(int i=0;i<4;i++){
+            // A real foreground change while pumping is a *new* deactivation,
+            // unlike the simulated queued callback below. Count only stable opens.
+            int deactivations=0,stableOpens=0;
+            dock.Deactivated+=(_,_)=>++deactivations;
+            for(int i=0;i<8 && stableOpens<4;i++){
                 // A delayed deactivation from the compact state must not undo a fresh open.
                 typeof(SharingWindow).GetMethod("OnDockDeactivated",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(dock,[dock,EventArgs.Empty]);
-                compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
-                Assert.True(dock.IsExpanded);
+                compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(dock.IsExpanded,$"Compact click {i} did not open chat");
+                int beforePump=deactivations;
+                Pump();
+                if(deactivations!=beforePump && !dock.IsActive){
+                    Assert.False(dock.IsExpanded);
+                    continue;
+                }
+                Assert.True(dock.IsExpanded,$"Chat collapsed after click {i}, active={dock.IsActive}");
                 Assert.True(dock.ActualWidth>compact.ActualWidth);
                 dock.CollapsePanel();Pump();Assert.False(dock.IsExpanded);
+                ++stableOpens;
             }
+            Assert.Equal(4,stableOpens);
             dock.ExpandChat();Pump();Capture(dock,Path.Combine(output,"dock-expanded.png"));
             var pin=(Button)dock.FindName("PinButton");
             System.Windows.Shapes.Path Glyph(Button button){
@@ -81,7 +95,16 @@ internal static class FloatingDesktopChecks {
             Assert.Equal(6d,Glyph(close).Data.Bounds.Width);
             Assert.Equal(6d,Glyph(close).Data.Bounds.Height);
             Assert.True(minus.IsEnabled);Assert.True(close.IsEnabled);
-            minus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
+            // Briefly prevent replacement of this synthetic profile. The click
+            // must still collapse immediately and persist after the reader exits.
+            Assert.True(DockPreferences.Load(profile).Expanded);
+            using(var reader=File.Open(Path.Combine(profile,"dock-ui.json"),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                minus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(dock.IsExpanded);
+                Assert.True(DockPreferences.Load(profile).Expanded);
+            }
+            Pump();
+            Assert.False(DockPreferences.Load(profile).Expanded);
             Assert.False(dock.IsExpanded);Assert.True(dock.IsVisible);
             dock.ExpandChat();close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
             Assert.False(dock.IsVisible);dock.ExpandChat();Pump();

@@ -466,6 +466,59 @@ public sealed class RenewableSessionTests {
             Assert.Throws<ProtocolException>(()=>hub.Handle(v,M(Envelope("resume",grant))));
         }finally{hub.Close();}
     }
+    [Theory]
+    [InlineData(25, true)]
+    [InlineData(13, true)]
+    [InlineData(12, false)]
+    [InlineData(6, false)]
+    public void RecoveryDuringTenMinuteRenewalKeepsOriginalDeadline(int remaining, bool inPlace){
+        var clock=new Clock();
+        var hub=new SessionHub(Settings() with {SessionSeconds=600},timeProvider:clock);
+        try {
+            var h=Register(hub,true,1,true);var v=Register(hub,false,1,true);
+            var initial=Approve(hub,h,v,Request(hub,h,v,true));
+            Bind(hub,h,v,initial);
+            clock.Advance(570);
+            hub.Handle(h,M(Envelope("renew",initial)));
+            var interrupted=Read(h);
+            hub.ProveRenewal(Proof(Read(v),Viewer));
+            hub.Handle(v,M(Envelope("suspend",initial)));
+            foreach(var p in new[]{h,v}){
+                Assert.Equal("suspended",Read(p).GetProperty("type").GetString());
+                hub.Disconnect(p,true);
+            }
+            clock.Advance(30-remaining);
+            hub.Expire();
+            h=Register(hub,true,1,true);v=Register(hub,false,1,true);
+            foreach(var p in new[]{h,v})hub.Handle(p,M(Envelope("resume",initial)));
+            var resumed=Read(h);Read(v);
+            Assert.NotEqual(initial.GetProperty("nonce").GetString(),resumed.GetProperty("nonce").GetString());
+            Assert.Equal(initial.GetProperty("expires").GetDateTimeOffset(),resumed.GetProperty("expires").GetDateTimeOffset());
+            Assert.Throws<ProtocolException>(()=>hub.ProveRenewal(Proof(interrupted,Host)));
+            Bind(hub,h,v,resumed);
+            hub.Handle(h,M(Envelope("renew",resumed)));
+            if(!inPlace){
+                foreach(var p in new[]{h,v})Assert.Equal("renewal-reconnect",Read(p).GetProperty("suspendCause").GetString());
+                clock.Advance(remaining);
+                hub.Expire();
+                Assert.Equal(0,hub.SessionCount);
+                return;
+            }
+            var hostChallenge=Read(h);var viewerChallenge=Read(v);
+            Assert.Equal("lease-challenge",hostChallenge.GetProperty("type").GetString());
+            hub.ProveRenewal(Proof(hostChallenge,Host));
+            hub.Handle(h,M(Envelope("lease-confirm",resumed)));
+            Assert.Equal(remaining*1000L,Read(h).GetProperty("validForMs").GetInt64());
+            hub.ProveRenewal(Proof(viewerChallenge,Viewer));
+            foreach(var p in new[]{h,v}){
+                Assert.Equal("lease-advanced",Read(p).GetProperty("type").GetString());
+                hub.Handle(p,M(Envelope("lease-confirm",resumed)));
+                var confirmed=Read(p);
+                Assert.Equal(1,confirmed.GetProperty("leaseGeneration").GetInt64());
+                Assert.Equal(600000,confirmed.GetProperty("validForMs").GetInt64());
+            }
+        }finally{hub.Close();}
+    }
     [Fact] public void MissingParticipantCannotExtendExpiredLease(){
         var clock=new Clock();var hub=new SessionHub(Settings(),timeProvider:clock);try{
             var h=Register(hub,true);var v=Register(hub,false);var g=Approve(hub,h,v,Request(hub,h,v,true));Bind(hub,h,v,g);clock.Advance(40);

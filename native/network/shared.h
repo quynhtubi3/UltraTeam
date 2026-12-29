@@ -4,6 +4,7 @@
 #include <deque>
 #include <condition_variable>
 #include <map>
+#include "room_media.h"
 namespace nova::net {
 using Json=nlohmann::json;
 inline int64_t microseconds() { return static_cast<int64_t>(static_cast<long double>(ticks())*1000000.0L/frequency()); }
@@ -35,7 +36,7 @@ struct Ui {
     std::atomic_bool playbackEnabled=false,cameraSelected=false;
     std::atomic<uint64_t> audioRoute{0};
     Queue<Json,8> sessionTools;
-    Queue<Json,24> mediaPackets;
+    RoomMediaQueue mediaPackets;
     Queue<Json,4> roleInvitations;
     void request(HWND window,const std::string& session,const std::string& viewer,bool renewableAvailable=false,bool passwordAccessAuthorized=false) {
         {std::lock_guard lock(mutex);pendingSession=session;pendingViewer=viewer;decisionSent=false;}

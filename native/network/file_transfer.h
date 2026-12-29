@@ -330,14 +330,15 @@ private:
         size_t sentThisPump=0;
         const bool ease=now<easeUntil_.load();
         const auto gate=ease?ChunkBytes*2:BufferedGateBytes;
-        // flush() runs after this pump. Account for chunks already staged here.
-        while(out_.transferred<out_.size && sentThisPump<(ease?1u:16u) && buffered_ &&
-              buffered_()+sentThisPump*(ChunkBytes+43)<gate){
-            std::vector<uint8_t> frame(43+ChunkBytes);
+        // Flush runs later. Reserve space for the next whole frame including
+        // its header, in addition to earlier full chunks staged in this pass.
+        while(out_.transferred<out_.size && sentThisPump<(ease?1u:16u) && buffered_){
             const auto want=static_cast<DWORD>(std::min<uint64_t>(uint64_t{ChunkBytes},out_.size-out_.transferred));
+            const auto staged=sentThisPump*(ChunkBytes+43)+43+want;
+            if(staged>gate || buffered_()>gate-staged)break;
+            std::vector<uint8_t> frame(43+want);
             DWORD read=0;
             if(!ReadFile(out_.file,frame.data()+43,want,&read,nullptr) || read!=want){failOutgoing("read");return;}
-            frame.resize(43+read);
             frame[0]=0xF7;frame[1]=1;frame[2]=0;
             std::copy(out_.id.begin(),out_.id.end(),frame.begin()+3);
             for(int i=0;i<8;++i)frame[35+i]=static_cast<uint8_t>((out_.transferred>>(i*8))&0xFF);

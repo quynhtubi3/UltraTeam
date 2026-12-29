@@ -161,15 +161,27 @@ public sealed class SharingWindowTests {
                 SettingsShot("light");
                 settings.ServerTab.IsChecked=true;SettingsShot("server");
                 settings.HistoryTab.IsChecked=true;SettingsShot("history");
+                settings.AuthorsTab.IsChecked=true;SettingsShot("authors");
+                var details=Assert.Single(Descendants(settings).OfType<TextBlock>(),
+                    item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="SettingsVersionDetails");
+                Assert.True(details.IsVisible);
+                Assert.Equal("Tác giả",settings.AuthorsTab.Content);
+                Assert.True(settings.AuthorsIcon.IsVisible && settings.AuthorsIcon.Source?.Width>0);
+                Assert.False(settings.ThemeLightButton.IsVisible);
                 settings.GeneralTab.IsChecked=true;
                 settings.ThemeDarkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));SettingsShot("dark");
+                Assert.False(details.IsVisible);
                 Assert.Equal(status,model.Status);settings.Close();App.Theme(originalTheme,persist:false);
                 // Construct the real shell without showing it: Loaded enrollment
                 // must never run in this fixture.
                 var main=new MainWindow(Path.Combine(Path.GetTempPath(),"unused-shell-fixture"));
                 static IEnumerable<Button> Buttons(DependencyObject root){foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()){if(child is Button b)yield return b;foreach(var nested in Buttons(child))yield return nested;}}
                 Assert.DoesNotContain(Buttons(main),b=>Equals(b.Content,"Sáng / Tối"));
-                Assert.Equal("Kết nối an tâm, làm việc liền mạch.",main.HostHeading.Text);
+                Assert.Equal("Kết nối an tâm, làm việc liền mạch",main.HostHeading.Text);
+                // The disconnected shell has not run Loaded. Identify the gear by
+                // its command binding, which exists before the binding resolves.
+                var settingsButton=Assert.Single(Buttons(main),b=>
+                    System.Windows.Data.BindingOperations.GetBinding(b,Button.CommandProperty)?.Path.Path==nameof(MainViewModel.Settings));
                 Assert.All(UiLanguage.Rows,row=>{
                     Assert.Equal(6,row.Length);
                     Assert.All(row,label=>Assert.False(string.IsNullOrWhiteSpace(label)));
@@ -232,14 +244,15 @@ public sealed class SharingWindowTests {
                         Assert.Equal(UiLanguage.Rows[172][i],main.LanguageButton.ToolTip);
                         Assert.Equal(i,UiLanguage.ReadIndex(languageRoot.FullName));
                         Assert.Equal(UiLanguage.Rows[1][i],main.HostHeading.Text);
-                        Assert.Contains(Buttons(main),b=>Equals(b.Content,UiLanguage.Rows[0][i]));
+                        Assert.Equal(UiLanguage.Rows[0][i],settingsButton.ToolTip);
+                        Assert.Equal(UiLanguage.Rows[0][i],System.Windows.Automation.AutomationProperties.GetName(settingsButton));
                     }
                     File.WriteAllText(Path.Combine(languageRoot.FullName,"language.txt"),"unknown");
                     Assert.Equal(0,UiLanguage.ReadIndex(languageRoot.FullName));
                 }finally{languageRoot.Delete(true);}
                 Assert.Null(main.FindName("UpdateButton"));
                 Assert.Equal(Visibility.Collapsed,main.RestartNotice.Visibility);
-                Assert.Contains(Buttons(main),b=>Equals(b.Content,"Cài đặt"));
+                Assert.Equal("Cài đặt",settingsButton.ToolTip);
                 Assert.DoesNotContain(Buttons(main),b=>Equals(b.Content,"Lưu báo cáo lỗi"));
                 bool mainClosed=false;main.Closed+=(_,_)=>mainClosed=true;main.Close();Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);Assert.True(mainClosed);
                 window=new SharingWindow(model);window.Show();
@@ -259,7 +272,11 @@ public sealed class SharingWindowTests {
                 // Collapse animates content opacity for 140 ms; wait for it to settle
                 // before asserting on visibility or capturing the preview.
                 void Settle(){var until=DateTime.UtcNow.AddMilliseconds(350);while(DateTime.UtcNow<until){Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);Thread.Sleep(10);}}
-                var screenshotTheme=App.IsLight;App.Theme(true,persist:false);Capture("expanded-chat-locked");window.CollapsePanel();Settle();Capture("compact");App.Theme(screenshotTheme,persist:false);
+                var screenshotTheme=App.IsLight;App.Theme(true,persist:false);Capture("expanded-chat-locked");
+                // Pinned by default. A passive collapse must not hide it, but minus still works.
+                window.CollapsePanel();Assert.True(window.IsExpanded);
+                window.PanelToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Settle();
+                Assert.False(window.IsExpanded);Capture("compact");App.Theme(screenshotTheme,persist:false);
                 File.WriteAllText(Path.Combine(previewRoot.FullName,".tools","session-dock-preview-root.txt"),previews);
                 window.Close();Settle();Assert.True(window.IsVisible);
                 window.ExpandChat();((Button)window.FindName("PanelToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Settle();
@@ -308,6 +325,8 @@ public sealed class SharingWindowTests {
                         minimize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);Assert.Equal(WindowState.Minimized,viewer.WindowState);
                         var dock=Application.Current.Windows.OfType<SharingWindow>().Single();Assert.True(dock.IsVisible);Assert.False(dock.IsExpanded);
                         viewer.OpenSessionPanel();Assert.True(dock.IsExpanded);Assert.Equal(WindowState.Minimized,viewer.WindowState);
+                        // Return-to-video and F1 collapse checks run with pinning off.
+                        dock.PinButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         Buttons(dock).Single(b=>System.Windows.Automation.AutomationProperties.GetAutomationId(b)=="OpenSession").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert.Equal(WindowState.Normal,viewer.WindowState);
                         // F1 toggles the compact panel locally and is never forwarded.
                         var source=PresentationSource.FromVisual(viewer);Assert.NotNull(source);

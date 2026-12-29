@@ -17,8 +17,8 @@ public:
 };
 // One short follow-up after a dequeue drains bursts even when several
 // callbacks coalesced into a single auto-reset event.
-inline int mediaPollMs(bool hiddenViewer,HANDLE ready,bool dequeued=false) noexcept {
-    return hiddenViewer && ready && !dequeued ? 8 : 1;
+inline int mediaPollMs(bool background,HANDLE ready,bool dequeued=false) noexcept {
+    return background && ready && !dequeued ? 8 : 1;
 }
 // Session-wide diagnostic percentiles: reservoir sampling keeps every
 // observation equally likely without retaining a vector per hour of video.

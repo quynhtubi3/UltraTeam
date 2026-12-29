@@ -26,5 +26,12 @@ public sealed record DockPreferences {
         try{var file=new FileInfo(Path.Combine(root,"dock-ui.json"));return file.Exists&&file.Length<=4096?(JsonSerializer.Deserialize<DockPreferences>(File.ReadAllText(file.FullName))??new()).Normalize():new();}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){return new();}
     }
-    public void Save(string? root){if(root is null)return;try{new LocalStore(root).Write("dock-ui.json",JsonSerializer.SerializeToUtf8Bytes(Normalize()));}catch(Exception e) when(e is IOException or UnauthorizedAccessException){}}
+    public void Save(string? root)=>TrySave(root);
+    internal bool TrySave(string? root){
+        if(root is null)return true;
+        try{
+            new LocalStore(root).Write("dock-ui.json",JsonSerializer.SerializeToUtf8Bytes(Normalize()));
+            return true;
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException){return false;}
+    }
 }

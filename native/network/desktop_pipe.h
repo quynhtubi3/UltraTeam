@@ -54,7 +54,13 @@ public:
     Json initialize() {auto value=read(10000);if(!value || value->value("type",std::string{})!="initialize" || !value->at("config").is_object())throw std::runtime_error("Desktop initialization rejected");return value->at("config");}
     void publish(Json event) {
         event["v"]=Version;std::lock_guard lock(mutex_);
-        if(event.value("type","")=="camera-frame" && outbound_.size()>=3)return;
+        if(event.value("type","")=="camera-frame"){
+            const auto packet=event.find("packet");
+            const bool voice=packet!=event.end() && packet->is_string() &&
+                RoomMediaQueue::speaker(packet->get_ref<const std::string&>())>=0;
+            const bool stopVoice=voice && packet->get_ref<const std::string&>().size()<=5;
+            if(outbound_.size()>=(stopVoice?24u:voice?12u:3u))return;
+        }
         if(closing_)return;if(outbound_.size()>=64){failureReason_=103;stop_=true;return;}outbound_.push_back(std::move(event));wake_.notify_one();
     }
     // A malformed or outdated owner command is a UI race, not pipe corruption.
@@ -91,14 +97,15 @@ public:
                 if(!value->contains("chatEpoch")||!value->at("chatEpoch").is_number_unsigned()||
                    !value->contains("active")||!value->at("active").is_boolean())continue;
                 ui.audioRoute=value->at("active").get<bool>()?value->at("chatEpoch").get<uint64_t>():0;
-                ui.mediaPackets.discard([](const Json& v){return v.at("packet").get_ref<const std::string&>().starts_with("1:");});
+                ui.mediaPackets.clearVoice();
                 ui.sessionTools.discard([](const Json& v){return v.at("signal")=="sys:start";});
                 continue;
             }
             if(type=="media-packet"){
                 if(value->contains("chatEpoch")&&value->at("chatEpoch").is_number_unsigned()&&
                    value->contains("packet")&&value->at("packet").is_string()&&value->at("packet").get_ref<const std::string&>().size()<=14000)
-                    ui.mediaPackets.push(std::move(*value));
+                    ui.mediaPackets.push(std::move(value->at("packet").get_ref<std::string&>()),
+                        value->at("chatEpoch").get<uint64_t>(),microseconds());
                 continue;
             }
             if(type=="session-tool"){

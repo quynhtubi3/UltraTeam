@@ -116,7 +116,23 @@ public partial class SharingWindow:Window {
         var target=DockPlacement.ChatPixels(area.Work.Rect,new Size(IsExpanded?expandedWidth:compactWidth,IsExpanded?expandedHeight:CompactHeight),dpi,preferences.Y);
         Apply(handle,target,dpi);positionReady=true;
     }
-    private void SavePreferences(){preferences=(preferences with{Expanded=IsExpanded,Height=expandedHeight}).Normalize();preferences.Save(preferencesRoot);}
+    private bool retrySave;
+    private void SavePreferences(){
+        preferences=(preferences with{Expanded=IsExpanded,Height=expandedHeight}).Normalize();
+        if(preferences.TrySave(preferencesRoot)){
+            retrySave=false;
+            return;
+        }
+        // A short-lived reader can block the atomic rename on Windows. Retry
+        // once when idle, using the latest layout, never an older snapshot.
+        if(retrySave || closed || Dispatcher.HasShutdownStarted)return;
+        retrySave=true;
+        Dispatcher.BeginInvoke(new Action(()=>{
+            if(!retrySave || closed)return;
+            retrySave=false;
+            preferences.TrySave(preferencesRoot);
+        }),DispatcherPriority.ContextIdle);
+    }
     private void CapturePosition(){
         var handle=new WindowInteropHelper(this).Handle;var area=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
         if(handle==0||!GetWindowRect(handle,out var frame)||!GetMonitorInfoW(MonitorFromWindow(handle,2),ref area))return;

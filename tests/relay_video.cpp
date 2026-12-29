@@ -12,6 +12,7 @@
 #include "network/ice.h"
 #include "network/turn_tls.h"
 #include "network/transport.h"
+#include "media_wait.h"
 #include <iostream>
 #include <chrono>
 #include <array>
@@ -130,6 +131,8 @@ struct Sample {
 #ifdef NOVA_VIDEO_FIXTURE
     std::vector<Clock::time_point> submitted;
     std::vector<int64_t> transit;
+    unsigned slowSubmissions=0,slowDelivery=0;
+    int64_t maxSubmitGap=0;
 #endif
     Clock::time_point first{};
     int count=0;
@@ -170,8 +173,15 @@ struct Sample {
         received[index]=true;
         auto now=Clock::now();
 #ifdef NOVA_VIDEO_FIXTURE
-        if(index<submitted.size())
+        if(index<submitted.size()){
             transit.push_back(std::chrono::duration_cast<std::chrono::microseconds>(now-submitted[index]).count());
+            if(index){
+                const auto gap=std::chrono::duration_cast<std::chrono::microseconds>(submitted[index]-submitted[index-1]).count();
+                maxSubmitGap=std::max<int64_t>(maxSubmitGap,gap);
+                if(gap>100000)++slowSubmissions;
+                if(count && now-last>100ms && gap<=100000)++slowDelivery;
+            }
+        }
 #endif
         if(!count)first=now;
         else gaps.push_back(std::chrono::duration_cast<std::chrono::microseconds>(now-last).count());
@@ -305,8 +315,13 @@ void gather(rtc::PeerConnection& pc,rtc::Description::Type type,bool direct=fals
     for(const auto& c:candidates)require(c.type()==(direct?rtc::Candidate::Type::Host:rtc::Candidate::Type::Relayed));
 }
 void connectPair(Peers& pair,const std::shared_ptr<Sample>& sample,const char*& stage,
-                 unsigned udpA,unsigned udpB,bool recovering,bool adaptive=false,bool direct=false,unsigned altA=0,unsigned altB=0) {
-        stage="routes";
+                 unsigned udpA,unsigned udpB,bool recovering,bool adaptive=false,bool direct=false,unsigned altA=0,unsigned altB=0,
+                 unsigned loadSlot=0) {
+        auto phase=[&](const char* name){
+            stage=name;
+            if(loadSlot)std::cout<<"LOAD slot="<<loadSlot<<" phase="<<name<<std::endl;
+        };
+        phase("routes");
 #ifdef NOVA_VIDEO_FIXTURE
         if(direct){
             rtc::Configuration config;
@@ -361,53 +376,79 @@ void connectPair(Peers& pair,const std::shared_ptr<Sample>& sample,const char*& 
         rtc::DataChannelInit init;init.negotiated=true;init.id=uint16_t{4};
         pair.ca=pair.a->createDataChannel("probe",init);
         pair.cb=pair.b->createDataChannel("probe",init);
-        stage="allocate443";
+        phase("allocate443");
         gather(*pair.a,rtc::Description::Type::Offer,direct);
-        stage="allocate5349";
+        phase("set-offer");
         pair.b->setRemoteDescription(*pair.a->localDescription());
+        phase("allocate5349");
         gather(*pair.b,rtc::Description::Type::Answer,direct);
-        stage="ice-dtls";
+        phase("set-answer");
         pair.a->setRemoteDescription(*pair.b->localDescription());
+        phase("ice-dtls");
         waitFor([&]{return pair.ca->isOpen() && pair.cb->isOpen() && pair.sender->isOpen() && pair.receiver->isOpen();},16s);
-        stage="verify-route";
+        phase("verify-route");
         verify(*pair.a,direct);verify(*pair.b,direct);
-        stage="reverse";
+        phase("reverse");
         pair.cb->send(std::string("ready"));
         waitFor([&]{auto m=pair.ca->receive();return m && std::get<rtc::string>(*m)=="ready";},3s);
 }
 #ifdef NOVA_VIDEO_FIXTURE
-// Test the negotiated audio stream on each verified route. Only synthetic
-// samples enter the receiver and WASAPI releases them with the silent flag.
-void audioBurst(Peers& pair,const char* routeName){
-    rtc::DataChannelInit init;
-    init.negotiated=true;init.id=uint16_t{10};init.reliability.maxRetransmits=0;
-    auto sender=pair.a->createDataChannel("3tviewer.system-audio.v1",init);
-    SystemAudio viewer(*pair.b,false,[]{return true;});
-    const auto start=microseconds(),until=start+6000000;
-    waitFor([&]{
-        viewer.tick(microseconds(),until);
+// Only receivers open WASAPI (silent render). Senders provide synthetic
+// PCM on the same negotiated IDs as the two roles. No device capture.
+struct AudioProbe {
+    uint16_t id;
+    std::shared_ptr<rtc::DataChannel> sender;
+    SystemAudio receiver;
+    bool ready=false;
+    AudioProbe(rtc::PeerConnection& from,rtc::PeerConnection& to,uint16_t stream)
+        :id(stream),receiver(to,false,[]{return true;},stream){
+        rtc::DataChannelInit init;
+        init.negotiated=true;init.id=id;init.reliability.maxRetransmits=0;
+        sender=from.createDataChannel(id==10?"3tviewer.system-audio.v1":"3tviewer.microphone.v1",init);
+    }
+    bool listen(int64_t until){
+        receiver.tick(microseconds(),until);
+        if(ready)return true;
         if(!sender->isOpen())return false;
         sender->send(std::string("offer"));
         auto reply=sender->receive();
-        return reply && std::get<std::string>(*reply)=="listen";
+        ready=reply && std::get<std::string>(*reply)=="listen";
+        return ready;
+    }
+    void checkResult(const char* routeName,int64_t until,int64_t begin){
+        const auto& s=receiver.measurements();
+        std::cout<<"AUDIO route="<<routeName<<" stream="<<id<<" received="<<s.accepted.load()
+                 <<" played="<<s.played.load()<<" invalid="<<s.invalid.load()
+                 <<" discarded="<<s.discarded.load()<<" empty="<<s.empty.load()
+                 <<" max_gap_us="<<s.maxGap.load()<<" first_us="<<s.firstUs.load()-begin<<std::endl;
+        require(s.accepted==100 && s.played>=98 && !s.invalid && s.played+s.discarded==100);
+        receiver.tick(microseconds(),until,false);
+        sender->close();
+    }
+};
+void audioBurst(Peers& pair,const char* routeName){
+    AudioProbe system(*pair.a,*pair.b,10),outbound(*pair.a,*pair.b,14),inbound(*pair.b,*pair.a,16);
+    const std::array<AudioProbe*,3> streams{&system,&outbound,&inbound};
+    const auto start=microseconds(),until=start+6000000;
+    waitFor([&]{
+        bool all=true;
+        for(auto stream:streams)if(!stream->listen(until))all=false;
+        return all;
     },3s);
+    nova::MediaWait timer;
+    const auto began=microseconds();
     const auto begin=Clock::now();
     for(int i=0;i<130;++i){
-        std::this_thread::sleep_until(begin+i*10ms);
-        viewer.tick(microseconds(),until);
-        if(i<100){
+        timer.until(begin+i*10ms);
+        for(auto stream:streams){
+            stream->receiver.tick(microseconds(),until);
+            if(i>=100)continue;
             rtc::binary block(480);
             block.front()=std::byte{0x55};block.back()=std::byte{0xaa};
-            sender->send(std::move(block));
+            stream->sender->send(std::move(block));
         }
     }
-    const auto& s=viewer.measurements();
-    std::cout<<"AUDIO route="<<routeName<<" received="<<s.accepted.load()
-             <<" played="<<s.played.load()<<" invalid="<<s.invalid.load()
-             <<" first_us="<<s.firstUs.load()-start<<std::endl;
-    require(s.accepted==100 && s.played>=98 && !s.invalid && s.played+s.discarded==100);
-    viewer.tick(microseconds(),until,false);
-    sender->close();
+    for(auto stream:streams)stream->checkResult(routeName,until,began);
 }
 // Keep an independent UDP video stream alive across the entire interruption.
 // Withhold application pongs, but let normal receiver reports flow.
@@ -426,12 +467,20 @@ struct Sibling {
             sample=std::make_shared<Sample>(9000);
             pair.loss=std::make_shared<Impairment>(Json::object());
         }
+        if(loadTest)std::cout<<"LOAD slot="<<slot<<" phase=relay"<<std::endl;
         require(init_sibling_fixture(slot)==1);
         relay.start(slot);
-        connectPair(pair,sample,stage,relay.legs[0].port,relay.legs[1].port,false);
+        try{
+            connectPair(pair,sample,stage,relay.legs[0].port,relay.legs[1].port,false,false,false,0,0,loadTest?slot:0);
+        }catch(...){
+            if(loadTest)std::cout<<"LOAD slot="<<slot<<" phase=failed-"<<stage<<std::endl;
+            throw;
+        }
+        if(loadTest)std::cout<<"LOAD slot="<<slot<<" phase=connected"<<std::endl;
         worker=std::thread([this]{
             try{
                 RelaySilence oldDetector,detector;
+                nova::MediaWait timer;
                 const auto start=Clock::now();
                 auto next=start;
                 while(!quit){
@@ -450,11 +499,12 @@ struct Sibling {
                     {std::lock_guard guard(sample->lock);sample->submitted.push_back(Clock::now());}
                     pair.sender->sendFrame(frame.data(),frame.size(),rtc::FrameInfo((sent+1)*3000u));
                     ++sent;
-                    std::this_thread::sleep_until(start+frameOffset(sent));
+                    timer.until(start+frameOffset(sent));
                 }
             }catch(...){failed=true;}
         });
-        waitFor([&]{std::lock_guard guard(sample->lock);return sample->count>=15;},3s);
+        waitFor([&]{std::lock_guard guard(sample->lock);require(!sample->invalid && !relay.failed);return sample->count>=15;},3s);
+        if(loadTest)std::cout<<"LOAD slot="<<slot<<" phase=streaming"<<std::endl;
     }
     void stop(){quit=true;if(worker.joinable())worker.join();}
     void check(){
@@ -478,6 +528,8 @@ struct Sibling {
         require(elapsed>0);
         std::cout<<"MEDIA_TIMING slot="<<slot<<" fps="<<(sent-1)/elapsed
                  <<" p50_transit_us="<<transit[(sent-1)/2]<<" p95_transit_us="<<transit[(sent*95-1)/100]
+                 <<" max_submit_gap_us="<<sample->maxSubmitGap<<" slow_submissions="<<sample->slowSubmissions
+                 <<" slow_delivery="<<sample->slowDelivery
                  <<" over_100ms="<<std::count_if(sample->gaps.begin(),sample->gaps.end(),[](auto us){return us>100000;})<<std::endl;
         std::cout<<"SIBLING frames="<<sample->count<<"/"<<sent<<" max_gap_us="<<sample->gaps.back()
                  <<" p95_gap_us="<<sample->gaps[(sample->gaps.size()*95-1)/100]
@@ -487,7 +539,8 @@ struct Sibling {
     }
     ~Sibling(){stop();}
 };
-Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool partial,bool stable,unsigned gapMs,bool audio) {
+Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool partial,bool stable,unsigned gapMs,bool audio,
+                                  Clock::time_point& detectedAt) {
     UdpRelay relay;
     relay.start();
     Peers pair;
@@ -497,9 +550,10 @@ Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool p
     stage="udp-video";
     auto start=Clock::now();
     RelaySilence silence;
+    nova::MediaWait timer;
     const unsigned before=stable?330:warm?120:30;
     for(unsigned i=0;i<before;++i){
-        std::this_thread::sleep_until(start+frameOffset(i));
+        timer.until(start+frameOffset(i));
         if(warm && i%30==0 && (!partial || i>=60)){
             auto now=Clock::now();
             pair.ca->send(std::string("ping"));
@@ -569,14 +623,18 @@ Clock::time_point interruptStream(const char*& stage,bool early,bool warm,bool p
         }
         std::this_thread::sleep_for(34ms);
     }
+    detectedAt=Clock::now();
     relay.stop();
     require(!relay.failed && relay.dropped>0 && (!early || detected));
     {std::lock_guard guard(sample->lock);require(sample->count==before && !sample->invalid);}
     if(stable)require(Clock::now()-cut>=2s && Clock::now()-cut<3s);
     else if(partial)require(Clock::now()-cut>=6s && Clock::now()-cut<8s);
     else if(warm)require(Clock::now()-cut<6s);
+    const auto evidence=silence.evidence();
     std::cout<<"UDP_CUT frames="<<before<<" dropped="<<relay.dropped.load()<<" detect_ms="
-             <<std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-cut).count()<<std::endl;
+             <<std::chrono::duration_cast<std::chrono::milliseconds>(detectedAt-cut).count()
+             <<" threshold_s="<<evidence.required<<" silent_ms="<<evidence.silentUs/1000
+             <<" prompt="<<evidence.consecutiveReplies<<" near="<<evidence.nearReplies<<std::endl;
     return cut;
 }
 #endif
@@ -596,6 +654,7 @@ int main(int argc,char** argv) {
         Clock::time_point cut{};
 #ifdef NOVA_VIDEO_FIXTURE
         SilentUdp a,b,initial;
+        Clock::time_point detectedAt{};
 
         std::vector<std::unique_ptr<Sibling>> siblings;
         UdpRelay replacement;
@@ -637,7 +696,7 @@ int main(int argc,char** argv) {
             }
         }
         if(!siblings.empty() || (argc==2 && (std::string(argv[1])=="--midstream" || std::string(argv[1])=="--early"))) {
-            cut=interruptStream(stage,!siblings.empty() || std::string(argv[1])=="--early",warm,partial,stable,gapMs,audio);
+            cut=interruptStream(stage,!siblings.empty() || std::string(argv[1])=="--early",warm,partial,stable,gapMs,audio,detectedAt);
             if(gapMs && gapMs<=2000){
                 for(auto& sibling:siblings)sibling->quit=true;
                 for(auto& sibling:siblings)sibling->check();
@@ -686,10 +745,11 @@ int main(int argc,char** argv) {
         if(udpA){stage="mixed-udp";a.expectAllocate();b.expectAllocate();}
 #endif
         stage="h264";
+        nova::MediaWait timer;
         auto start=Clock::now();
         const unsigned frameCount=static_cast<unsigned>(sample->received.size());
         for(unsigned i=0;i<frameCount;++i) {
-            std::this_thread::sleep_until(start+frameOffset(i));
+            timer.until(start+frameOffset(i));
             {std::lock_guard guard(sample->lock);require(!sample->invalid);}
             const auto& frame=sample->frames[i%30];
             pair.sender->sendFrame(frame.data(),frame.size(),rtc::FrameInfo((i+1)*3000u));
@@ -725,7 +785,8 @@ int main(int argc,char** argv) {
         if(cut!=Clock::time_point{}){
             std::lock_guard guard(sample->lock);
             std::cout<<(udpResume?"UDP_TO_UDP first_frame_ms=":"UDP_TO_FIXTURE first_frame_ms=")
-                     <<std::chrono::duration_cast<std::chrono::milliseconds>(sample->first-cut).count()<<std::endl;
+                     <<std::chrono::duration_cast<std::chrono::milliseconds>(sample->first-cut).count()
+                     <<" after_detect_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(sample->first-detectedAt).count()<<std::endl;
         }
 #endif
         std::cout<<"VIDEO_OK frames="<<frameCount<<" relay=both reverse=ok\n";

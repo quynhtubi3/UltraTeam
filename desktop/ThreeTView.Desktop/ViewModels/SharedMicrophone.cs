@@ -22,6 +22,7 @@ internal partial class LocalMedia
         Interlocked.Increment(ref routeVersion);
         if(!selected)Meter.Clear();
         RouteAudio(selected);
+        if(selected&&wanted[1]&&Available)ResumeSharing();
         Refresh();
         if(selected&&broadcasting[1]&&Available)ShareSystem(true);
         if(!selected){
@@ -34,8 +35,8 @@ internal partial class LocalMedia
     {
         sealed class Listener(LocalMedia target){
             internal readonly LocalMedia Target=target;
-            internal readonly Channel<(long Version,byte[] Data)> Frames=
-                Channel.CreateBounded<(long,byte[])>(new BoundedChannelOptions(1){
+            internal readonly Channel<(long Version,long Captured,byte[] Data)> Frames=
+                Channel.CreateBounded<(long,long,byte[])>(new BoundedChannelOptions(3){
                     SingleReader=true,FullMode=BoundedChannelFullMode.DropOldest
                 });
         }
@@ -58,7 +59,8 @@ internal partial class LocalMedia
             try{
                 await foreach(var frame in listener.Frames.Reader.ReadAllAsync(ct)){
                     ct.ThrowIfCancellationRequested();
-                    if(target.AudioSelected && frame.Version==Interlocked.Read(ref routeVersion))publish(frame.Data);
+                    if(target.AudioSelected && frame.Version==Interlocked.Read(ref routeVersion) &&
+                       Environment.TickCount64-frame.Captured<60)publish(frame.Data);
                 }
             }finally{Remove();}
         }
@@ -91,13 +93,16 @@ internal partial class LocalMedia
                     }
                     if(current==null){Thread.Sleep(10);continue;}
                     int size=deviceRead(device,4,buffer);
-                    if(size<0||Environment.TickCount64-last>8500)throw new InvalidOperationException("Microphone stalled");
+                    // WaveIn returns full buffers even for silence. A missing
+                    // device must not leave the UI showing a live mic for 8 s.
+                    if(size<0||Environment.TickCount64-last>1500)throw new InvalidOperationException("Microphone stalled");
                     if(size==640){
                         last=Environment.TickCount64;
                         if(current.Target.AudioSelected&&version==Interlocked.Read(ref routeVersion))
-                            current.Frames.Writer.TryWrite((version,buffer[..size]));
+                            current.Frames.Writer.TryWrite((version,last,buffer[..size]));
                     }
-                    Thread.Sleep(5);
+                    // Current devices wait on WaveIn. Avoid a hot loop with an older DLL.
+                    if(size==0)Thread.Sleep(1);
                 }
             }catch(Exception ex){failure=ex;}
             finally{

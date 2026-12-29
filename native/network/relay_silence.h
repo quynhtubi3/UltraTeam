@@ -31,6 +31,13 @@ class RelaySilence {
     // cannot make a route healthier. Only consecutive samples qualify.
     unsigned requiredSeconds=8;
 public:
+    struct Evidence {
+        unsigned required,consecutiveReplies,nearReplies;
+        int64_t silentUs;
+    };
+    Evidence evidence()const noexcept{
+        return {requiredSeconds,fastReplies,nearStreak,last>since?last-since:0};
+    }
     // Use only local send/receive times for the matching outstanding ping.
     // Unrelated data and a stale RTT cannot qualify a connection for 2s/3s.
     void pong(int64_t echoed,int64_t arrived) {

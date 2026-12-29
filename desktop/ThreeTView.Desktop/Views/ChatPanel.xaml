@@ -28,7 +28,7 @@
        <Border x:Name="Bubble" MinWidth="58" MaxWidth="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=ListBox},Converter={StaticResource BubbleLimit}}" HorizontalAlignment="Left" Background="{DynamicResource PanelAlt}" CornerRadius="10,10,10,3" Padding="9,5" AutomationProperties.AutomationId="ChatBubble">
         <Border.Effect><DropShadowEffect Color="#234A72" BlurRadius="5" ShadowDepth="1.5" Direction="270" Opacity="0.16"/></Border.Effect>
         <StackPanel>
-         <TextBlock Text="{Binding ArchiveSender}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground,ElementName=Body}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+         <TextBlock x:Name="SenderLabel" Text="{Binding ArchiveSender}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground,ElementName=Body}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
          <chatui:SelectableMessage x:Name="Body" Message="{Binding Text,Mode=OneWay}" FontSize="12" Foreground="{DynamicResource Ink}"/>
          <Path x:Name="Like" Style="{StaticResource MessageLike}"/>
          <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTime,Converter={StaticResource BoolVisibility}}" HorizontalAlignment="Left" Margin="0,2,0,0">

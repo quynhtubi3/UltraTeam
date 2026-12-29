@@ -70,9 +70,9 @@ struct State {
     std::shared_ptr<ReceiverReports> reports;
     bool hasTurnBackup=false;
     std::atomic<int64_t> packetizedUs=0;
-    Queue<Json,64> diagnostics;
+    struct Diagnostic {Json message;int64_t arrived;};
+    Queue<Diagnostic,64> diagnostics;
     std::atomic_bool connected=false,failed=false,closed=false,keyframe=true,closing=false;
-    std::atomic_bool urgentKeyframe=false;
     std::atomic<uint64_t> missingParameterDrops=0,decoderRecoveryDrops=0;
     std::atomic_uint bitrate=0;
     std::atomic_uint localCandidateTypes=0;
@@ -189,7 +189,7 @@ struct Peer {
     int64_t listeningUntil=0,nextListen=0;
     bool talking=false,toolsReady=false,micReady=false,micReported=false;
     std::shared_ptr<rtc::DataChannel> roomMedia;
-    std::shared_ptr<Queue<std::string,24>> roomInbox=std::make_shared<Queue<std::string,24>>();
+    std::shared_ptr<RoomMediaQueue> roomInbox=std::make_shared<RoomMediaQueue>();
     int64_t systemUntil=0,remoteSystemUntil=0,nextSystem=0;
     CameraCapture camera;
     std::shared_ptr<rtc::DataChannel> cameraChannel;
@@ -292,15 +292,20 @@ struct Peer {
                 nextSystem=now+400000;tools->send(std::string("sys:live"));
             }
             for(int i=0;i<8;i++){
-                auto packet=ui.mediaPackets.pop();if(!packet)break;
-                if(packet->at("chatEpoch")!=epoch||roomMedia->bufferedAmount()>28000)continue;
-                const auto& text=packet->at("packet").get_ref<const std::string&>();
-                if(text.starts_with("2:")||host||(routed&&ui.cameraSelected.load()))roomMedia->send(text);
+                auto packet=ui.mediaPackets.pop(now);if(!packet)break;
+                if(packet->epoch!=epoch||roomMedia->bufferedAmount()>(packet->stop?30000u:28000u))continue;
+                const auto& text=packet->text;
+                if(text.starts_with("2:")||host||(routed&&ui.cameraSelected.load())){
+                    // A transient SCTP write failure is confined to this media
+                    // burst. Do not retire both microphones and system audio.
+                    try{roomMedia->send(text);}catch(const std::exception&){break;}
+                }
             }
             for(int i=0;i<8;i++){
-                auto packet=roomInbox->pop();if(!packet)break;
-                if(!host&&packet->starts_with("1:")&&(!routed||!ui.cameraSelected.load()||!selected))continue;
-                publishDesktop({{"type","camera-frame"},{"chatEpoch",epoch},{"packet",*packet}});
+                auto packet=roomInbox->pop(now);if(!packet)break;
+                if(packet->epoch!=epoch)continue;
+                if(!host&&packet->speaker>=0&&(!routed||!ui.cameraSelected.load()||!selected))continue;
+                publishDesktop({{"type","camera-frame"},{"chatEpoch",epoch},{"packet",std::move(packet->text)}});
             }
         }
         audio->tick(now,until,enabled||(routed&&ready&&toolsReady&&(host?now<systemUntil:selected&&now<remoteSystemUntil)));
@@ -321,7 +326,11 @@ struct Peer {
     bool alternateOnRetry=false;
     ResumeIceProgress resumeProgress;
     bool host;
-    Peer(Signaling& signaling,const Json& config,const Json& approval,const std::string& profile,[[maybe_unused]] bool recovering,[[maybe_unused]] unsigned retry,bool preferRelay) :host(config.at("role")=="host") {
+    Peer(Signaling& signaling,const Json& config,const Json& approval,const std::string& profile,[[maybe_unused]] bool recovering,[[maybe_unused]] unsigned retry,bool preferRelay
+#ifdef NOVA_ROUTE_CHECK
+         ,const RouteTrial& trial
+#endif
+    ) :host(config.at("role")=="host") {
         const bool handoff=approval.value("controlHandoff",false);
         if(handoff && config.value("controlHandoffProtocol",0)!=1)throw std::runtime_error("Unnegotiated control handoff approval");
         state->controlScope.initialize(handoff,approval.value("controlToken",std::string{}),approval.value("controlEpoch",uint64_t{0}),approval.at("permission")=="view-control");
@@ -331,7 +340,9 @@ struct Peer {
         rtcConfig.maxMessageSize=CursorWireHeader+CursorMaxDimension*CursorMaxDimension*4+1024;
         rtcConfig.iceServers=configuredIceServers(approval.contains("iceServers")?approval:config,NOVA_ICE_UDP_ONLY!=0);
         if(config.value("relayOnly",false)||approval.value("relayOnly",false))rtcConfig.iceTransportPolicy=rtc::TransportPolicy::Relay;
-#ifdef NOVA_TURN_TLS_PILOT
+#ifdef NOVA_ROUTE_CHECK
+        trial.restrictIce(rtcConfig,approval);
+#elif defined(NOVA_TURN_TLS_PILOT)
         const auto pilot=relayPilot(config);
         pilotIce(rtcConfig,pilot,approval,recovering,retry);
         // pilotIce validates both distinct TLS ports before this point.
@@ -363,6 +374,10 @@ struct Peer {
         track=pc->addTrack(video);
         state->hasTurnBackup=approval.contains("iceServers") && std::any_of(rtcConfig.iceServers.begin(),rtcConfig.iceServers.end(),
                 [](const auto& route){return route.type==rtc::IceServer::Type::Turn;});
+#ifdef NOVA_ROUTE_CHECK
+        // restrictIce verified the backup in the fresh grant before isolating P2P.
+        state->hasTurnBackup=true;
+#endif
         if(host) {
             impairment=std::make_shared<Impairment>(config);
             auto packetConfig=std::make_shared<rtc::RtpPacketizationConfig>(uint32_t{424242},"3tview-host",uint8_t{96},uint32_t{90000});
@@ -370,7 +385,9 @@ struct Peer {
             packetizer->addToChain(std::make_shared<PacketBoundary>(state));
             packetizer->addToChain(std::make_shared<rtc::RtcpSrReporter>(packetConfig));
             packetizer->addToChain(std::make_shared<NackHistory>(impairment));
-            packetizer->addToChain(std::make_shared<rtc::PliHandler>([weak]{if(auto s=weak.lock()){s->keyframe=true;++s->plis;}}));
+            packetizer->addToChain(std::make_shared<rtc::PliHandler>([weak]{
+                if(auto s=weak.lock()){s->keyframe=true;++s->plis;s->ready.notify();}
+            }));
             packetizer->addToChain(std::make_shared<rtc::RembHandler>([weak](unsigned bitrate){if(auto s=weak.lock()){s->bitrate=bitrate;++s->rembs;}}));
             if(state->hasTurnBackup){
                 state->reports=std::make_shared<ReceiverReports>();
@@ -391,10 +408,9 @@ struct Peer {
                 if(s->repair->damaged(info.timestamp) || (s->hasCorruptTimestamp && info.timestamp==s->corruptTimestamp.load()) ||
                    (s->hasPreviousCorruptTimestamp && info.timestamp==s->previousCorruptTimestamp.load())){s->frames.invalidate();return;}
                 auto frame=incoming->normalize(std::span<const BYTE>(reinterpret_cast<const BYTE*>(data.data()),data.size()),true);
-                if(frame.idr)s->urgentKeyframe=false;
                 frame.timestamp=info.timestamp;frame.receivedUs=microseconds();++s->receivedFrames;s->frames.push(std::move(frame));
                 s->ready.notify();
-            }catch(const std::exception&){if(!incoming->parametersReady())++s->missingParameterDrops;s->urgentKeyframe=true;s->frames.invalidate();}});
+            }catch(const std::exception&){if(!incoming->parametersReady())++s->missingParameterDrops;s->frames.invalidate(true);}});
         }
         if(approval.at("permission")=="view-control" && (!host || config.value("shareSystemAudio",false))){
             try{
@@ -412,9 +428,11 @@ struct Peer {
                     cam.reliability.unordered=true;cam.reliability.maxRetransmits=0;
                     auto media=cam;media.id=uint16_t{20};
                     roomMedia=pc->createDataChannel("3tviewer.room-media.v1",media);
-                    roomMedia->onMessage(nullptr,[q=roomInbox](rtc::string text){
-                        if(text.size()<=14000&&text.size()>4&&text.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+/=:")==std::string::npos)
-                            q->push(std::move(text));
+                    roomMedia->onMessage(nullptr,[q=roomInbox,weak](rtc::string text){
+                        auto s=weak.lock();
+                        if(!s || s->closing || s->chatFailed)return;
+                        const auto current=s->chatEpoch.load();
+                        if(current)q->push(std::move(text),current,microseconds());
                     });
                     cameraChannel=pc->createDataChannel("3tviewer.camera.v1",cam);
                     cameraChannel->onMessage([q=cameraIn](rtc::message_variant message){
@@ -554,7 +572,20 @@ struct Peer {
     }
     void configureDiagnostics(const std::shared_ptr<rtc::DataChannel>& channel) {
         auto weak=std::weak_ptr<State>(state);
-        channel->onMessage(nullptr,[weak](rtc::string data){if(auto s=weak.lock();s && !s->closing){try{if(data.size()>8192 || !s->diagnostics.push(Json::parse(data)))s->failed=true;}catch(...){s->failed=true;}}});
+        channel->onMessage(nullptr,[weak](rtc::string data){
+            auto s=weak.lock();
+            if(!s || s->closing)return;
+            const auto arrived=microseconds();
+            try{
+                if(data.size()>8192){s->failed=true;return;}
+                auto message=Json::parse(data);
+                // Video data already has its own wake. Avoid a second one
+                // for each timestamp announcement.
+                const bool wake=message.value("type",std::string{})!="frame";
+                if(!s->diagnostics.push({std::move(message),arrived}))s->failed=true;
+                if(wake)s->ready.notify();
+            }catch(...){s->failed=true;}
+        });
     }
     bool diagnostic(const Json& value){std::lock_guard lock(channelMutex);if(!diagnostics || !diagnostics->isOpen() || diagnostics->bufferedAmount()>=65536)return false;diagnostics->send(value.dump());return true;}
     bool inputWritable(){std::lock_guard lock(channelMutex);return input && input->isOpen() && input->bufferedAmount()<16384;}
@@ -670,7 +701,7 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
     transportStages<<"qpc_us,metadata_ms,packetization_ms,send_frame_ms,encrypted_dispatch_ms,rtp_packets\n";
     ResourceTelemetry resources(requested.result);ThreadTelemetry threads(requested.result);PollWait pollWait;uint64_t previousEncodedBytes=0,inputWakeups=0;
     auto presentationPath=requested.result;presentationPath.replace_extension(L"presentations.csv");std::ofstream presentations(presentationPath);
-    presentations<<"present_us,active_ms,gap_ms,decode_render_ms,frame_queue_age_ms,decode_ms,render_ms,received_us,rtp_timestamp\n";
+    presentations<<"present_us,active_ms,gap_ms,decode_render_ms,frame_queue_age_ms,decode_ms,render_ms,received_us,rtp_timestamp,decoder_residence_ms\n";
 
     int64_t previousPresentation=session.lastPresentationUs;double maxPresentationGap=0,freezeMs=0;uint64_t freezes=0;
     auto send=[&](Json value){value["sessionId"]=approval.at("sessionId");value["nonce"]=approval.at("nonce");signaling.send(value);};
@@ -729,7 +760,11 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
     auto configurePeer=[&] {
         if(peer || !format.is_object())return;
         diagnoseStage("peer-create",[&]{peer=std::make_unique<Peer>(signaling,config,approval,format.at("profile").get<std::string>(),recoveringTransport,session.resumeRoutes,
-            recoveringTransport && session.preferRelayOnce && session.resumeRoutes==0);});
+            recoveringTransport && session.preferRelayOnce && session.resumeRoutes==0
+#ifdef NOVA_ROUTE_CHECK
+            ,session.routeTrial
+#endif
+        );});
         if(recoveringTransport)++session.resumeRoutes;
         // New ICE peer, new counters and clock samples.
         silence=RelaySilence{};
@@ -1010,6 +1045,9 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 auto generation=m.value("leaseGeneration",Json(uint64_t{0}));if(!generation.is_number_unsigned())throw std::runtime_error("Lease generation rejected");
                 auto previousGeneration=session.lease.generation();
                 authorizationUntil=session.lease.accept(m.value("renewable",false),generation.get<uint64_t>(),resumed,authorizationRequest,microseconds(),m.at("validForMs").get<int64_t>());
+#ifdef NOVA_ROUTE_CHECK
+                session.routeTrial.grant(m,resumed,host);
+#endif
                 if(session.lease.renewable()){session.deadline=0;if(resumed && generation.get<uint64_t>()>previousGeneration)++session.generation;}
                 if(!host && !resumed && config.contains("reverseJoin"))reverseInvitation=config.at("reverseJoin").at("inviteId");
                 session.grant=m;session.transition(SessionState::Negotiating);
@@ -1098,6 +1136,9 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                        code=="relay-rotation" || code=="relay-cancelled")notice["suspendCause"]=code;
                 }
                 publishDesktop(notice);
+#ifdef NOVA_ROUTE_CHECK
+                session.routeTrial.suspended(host,m.value("suspendCause",""));
+#endif
                 session.retry=true;session.transition(SessionState::Suspended);ended=true;break;
             } else {
                 if(approval.is_null() || m.at("sessionId")!=approval.at("sessionId") || m.at("nonce")!=approval.at("nonce"))throw std::runtime_error("Unbound signaling envelope");
@@ -1254,6 +1295,16 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 if(!host){peer->track->requestKeyframe();lastPli=microseconds();peer->track->requestBitrate(receiverBitrate.target());}
             }
             if(verified) {
+#ifdef NOVA_ROUTE_CHECK
+                if(!stop && !session.revoked && signaling.open && now<authorizationUntil){
+                    rtc::Candidate here,there;
+                    const auto valid=peer->pc->getSelectedCandidatePair(&here,&there);
+                    session.routeTrial.tick(host,now,connectedAt,lastShownUs,
+                        valid?here.type():rtc::Candidate::Type::Unknown,valid?there.type():rtc::Candidate::Type::Unknown,
+                        [&](const Json& event){return peer->diagnostic(event);},
+                        mediaFrames!=0,s->reports?s->reports->count.load():0);
+                }
+#endif
                 try{peer->updateTools(chatReady && permission=="view-control" && !peerBrokenSince && s->inputAuthorized && signaling.open &&
                     !s->chatFailed && peer->chat && peer->chat->isOpen() && now<authorizationUntil,ui.playbackEnabled.load(),now,authorizationUntil);}
                 catch(const std::exception&){
@@ -1309,17 +1360,23 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 }}
                 else if(host){s->inboundInput.clear();}
                 else if(permission=="view-control"){
-                    if(viewerInputQueue.size() && !peer->inputWritable()) {
-                        if(!inputBlockedSince)inputBlockedSince=now;
+                    const auto result=drainViewerInput(
+                        [&]{return !stop && signaling.open && !session.revoked && s->inputAuthorized &&
+                                   !s->closed && !s->failed && microseconds()<authorizationUntil;},
+                        [&]{return peer->inputWritable();},
+                        [&](const Json& value){return peer->sendInput(value);});
+                    if(result==InputDrain::Blocked){
+                        if(!inputBlockedSince){
+                            inputBlockedSince=now;
+                            fileBridge.easeTraffic(now);
+                        }
                         // Do not silently lose an up transition on a stalled data
                         // channel. Retire this peer and revalidate before resuming.
                         if(now-inputBlockedSince>=InputQueue<>::MaxAgeUs)s->failed=true;
                     } else {
                         inputBlockedSince=0;
-                        while(auto event=viewerInputQueue.pop()) {
-                            if(stop || !signaling.open || !s->inputAuthorized || microseconds()>=authorizationUntil){resetViewerInput();resetViewerCursor();break;}
-                            if(dispatchViewerInput(std::move(*event),[&](const Json& value){return peer->sendInput(value);})==InputDispatch::Failed){viewerInputQueue.requestRelease();s->failed=true;break;}
-                        }
+                        if(result==InputDrain::Inactive){resetViewerInput();resetViewerCursor();}
+                        if(result==InputDrain::Failed)s->failed=true;
                     }
                 }
                 else viewerInputQueue.clear();
@@ -1358,7 +1415,13 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
             }
             bool changingDisplay=false;
             while(auto message=s->diagnostics.pop()) {
-                auto m=*message;std::string type=m.value("type",std::string{});
+                auto& m=message->message;std::string type=m.value("type",std::string{});
+#ifdef NOVA_ROUTE_CHECK
+                if(type=="route-check-v1" && verified && !session.revoked && signaling.open && now<authorizationUntil){
+                    session.routeTrial.receive(m,host);
+                    continue;
+                }
+#endif
                 if(type=="background-video"){
                     if(host && verified && signaling.open && now<authorizationUntil && m.contains("hidden") &&
                        m.at("hidden").is_boolean() && m.contains("sessionId") && m.at("sessionId")==approval.at("sessionId") &&
@@ -1424,9 +1487,17 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                     else if(s->window)PostMessageW(s->window,WM_APP+3,0,0);
                     if(changed)cursorLog("MODE","viewer_local="+std::to_string(enabled?1:0));
                 }
-                else if(type=="ping" && !host){m["type"]="pong";m["t2"]=now;m["t3"]=microseconds();peer->diagnostic(m);}
+                else if(type=="ping" && !host){
+#ifdef NOVA_ROUTE_CHECK
+                    m["routeProbeV1"]=1;
+#endif
+                    m["type"]="pong";m["t2"]=message->arrived;m["t3"]=microseconds();peer->diagnostic(m);
+                }
                 else if(type=="pong" && host){
-                    const auto arrived=microseconds();
+#ifdef NOVA_ROUTE_CHECK
+                    session.routeTrial.observePong(m);
+#endif
+                    const auto arrived=message->arrived;
                     if(m.at("t1").is_number_integer())silence.pong(m.at("t1").get<int64_t>(),arrived);
                     double t1=m.at("t1"),t2=m.at("t2"),t3=m.at("t3"),t4=static_cast<double>(arrived);
                     rtt=(t4-t1-(t3-t2))/1000.0;clockOffset=((t2-t1)+(t3-t4))/2.0;uncertainty=std::max(0.0,rtt/2.0);
@@ -1434,21 +1505,38 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                     peer->diagnostic({{"type","clock"},{"offsetUs",clockOffset},{"uncertaintyMs",uncertainty},{"rttMs",rtt}});
                 }
                 else if(type=="clock" && !host){timingChanged=true;clockOffset=m.at("offsetUs");uncertainty=m.at("uncertaintyMs");rtt=m.at("rttMs");lastClock=now;observePath(rtt,now);}
-                else if(type=="frame" && !host){videoRecovery.source(m.at("timestamp").get<uint32_t>(),microseconds());if(!m.value("recoveryReplay",false)){timingChanged=true;if(captureTimes.size()>=64)captureTimes.erase(captureTimes.begin());captureTimes[m.at("timestamp").get<uint32_t>()]=m.at("captureUs");}}
+                else if(type=="frame" && !host){
+                    const auto stamp=m.at("timestamp").get<uint32_t>();
+                    const bool replay=m.value("recoveryReplay",false);
+                    videoRecovery.source(stamp,microseconds(),replay);
+                    if(!replay){
+                        timingChanged=true;
+                        if(captureTimes.size()>=64)captureTimes.erase(captureTimes.begin());
+                        captureTimes[stamp]=m.at("captureUs");
+                    }
+                }
                 else if(type=="recovery" && host){s->keyframe=true;}
             }
             if(changingDisplay){suspendVideo("display-switch",false);break;}
             if(host) {
-                if(now-lastPing>1000000){
-                    const bool sent=peer->diagnostic({{"type","ping"},{"t1",now}});
-                    lastPing=now;
+                const auto pingAt=microseconds();
+                if(pingAt-lastPing>1000000){
+                    const bool sent=peer->diagnostic({{"type","ping"},{"t1",pingAt}});
+                    lastPing=pingAt;
                     const bool transition=renewalSent || proofStarted || confirmStream || !pendingLeaseApproval.is_null() ||
                                           !currentInvite.empty() || !locallyAcceptedInvite.empty();
                     // Direct sessions with a granted TURN route may recover via
                     // the same authenticated resume path as relayed sessions.
                     const bool probe=sent && verified && canProbeRelay(selectedRelay || s->hasTurnBackup,session.lease.renewable(),transition,rtt);
-                    if(s->reports && silence.missed(now,peer->pc->bytesReceived(),probe,s->reports->count.load(),rtt<=350) &&
-                       !stop && !session.revoked && now<authorizationUntil && signaling.open) {
+                    if(s->reports && silence.missed(pingAt,peer->pc->bytesReceived(),probe,s->reports->count.load(),rtt<=350) &&
+                       !stop && !session.revoked && microseconds()<authorizationUntil && signaling.open) {
+                        const auto evidence=silence.evidence();
+                        std::cout<<"RELAY_SILENCE threshold_s="<<evidence.required
+                                 <<" silent_ms="<<evidence.silentUs/1000
+                                 <<" prompt="<<evidence.consecutiveReplies<<" near="<<evidence.nearReplies<<'\n';
+#ifdef NOVA_ROUTE_CHECK
+                        session.routeTrial.suspended(host,"relay-peer-silent");
+#endif
                         suspendVideo("relay-peer-silent");
                         break;
                     }
@@ -1475,12 +1563,17 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 UINT bitrate=s->bitrate.exchange(0);if(bitrate)hostMedia->bitrate(clampFeedbackBitrate(bitrate,hostBitrateCeiling));
                 // A periodic refresh belongs to the next captured frame. Only a
                 // recovery request warrants encoding the retained desktop again.
-                const bool keyframe=s->keyframe.load();
+                // Claim only the request known at entry. A PLI received
+                // during capture/encode belongs to the following iteration.
+                const bool keyframe=s->keyframe.exchange(false);
                 const bool refreshOnCapture=now-lastPli>2000000 && !(hostMedia->localCursor() && hostMedia->encoded>0);
-                if(backgroundVideo.due(now,keyframe))if(auto frame=diagnoseStage("host-encode",[&]{return hostMedia->next(stop,keyframe,refreshOnCapture);})) {
+                std::optional<AccessUnit> frame;
+                if(backgroundVideo.due(now,keyframe))
+                    frame=diagnoseStage("host-encode",[&]{return hostMedia->next(stop,keyframe,refreshOnCapture);});
+                if(!frame && keyframe)s->keyframe=true;
+                if(frame){
                     if(!signaling.open || stop || microseconds()>=authorizationUntil)break;
                     if(s->closed || s->failed)continue;
-                    if(keyframe)s->keyframe=false;
                     if(keyframe || refreshOnCapture)lastPli=now;
                     auto metadataStart=microseconds();peer->diagnostic({{"type","frame"},{"timestamp",frame->timestamp},{"captureUs",frame->capturedUs},{"recoveryReplay",frame->recoveryReplay}});
                     auto sendStart=microseconds();auto dispatchBefore=peer->impairment->dispatchCpuUs.load(),packetsBefore=peer->impairment->sent.load();
@@ -1515,13 +1608,15 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 // present, or before the first frame exists.
                 const bool restored=videoRecovery.probeDue(now) && viewerMedia->canPresent(window) && videoRecovery.restored(now);
                 if(restored)s->frames.pli=true; // recover an idle desktop once on restore
-                bool wantKeyframe=s->frames.pli.load() || viewerMedia->needsRefresh(now);
-                if(!videoRecovery.hidden() && !wantKeyframe && now-lastFrame>500000 && (mediaFrames==0 || videoRecovery.needsRefresh(now)))wantKeyframe=true;
-                if(wantKeyframe && now-lastPli>(s->urgentKeyframe?100000:500000)){peer->track->requestKeyframe();++s->plis;s->frames.pli=false;s->urgentKeyframe=false;lastPli=now;}
-                if(auto frame=s->frames.pop(microseconds())) {
+                bool moreFrames=false;
+                if(auto frame=s->frames.pop(microseconds(),&moreFrames)) {
                     frameDequeued=true;
-                    auto dequeued=microseconds();const auto beforePresent=viewerMedia->presented;
-                    const auto step=viewerMedia->consume(*frame,stop);
+                    // One auto-reset wake may cover a whole burst. Return through
+                    // the normal input, lease and cancellation checks for each AU.
+                    if(moreFrames)s->ready.notify();
+                    const auto beforePresent=viewerMedia->presented;
+                    const bool catchUp=moreFrames && !reportedHidden && !restored && !videoRecovery.hidden();
+                    const auto step=viewerMedia->consume(*frame,stop,catchUp?&s->frames:nullptr);
                     if(step==DecodeStep::Output){
                         if(viewerMedia->presented>beforePresent){
                             lastShownUs=microseconds();
@@ -1531,7 +1626,11 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                                 PostMessageW(s->window,WM_APP+3,0,0);
                             const auto presented=lastShownUs;double gap=previousPresentation?(presented-previousPresentation)/1000.0:(presented-connectedAt)/1000.0;
                             maxPresentationGap=std::max(maxPresentationGap,gap);if(gap>250){++freezes;freezeMs+=gap;}
-                            presentations<<presented<<','<<(presented-connectedAt)/1000.0<<','<<gap<<','<<viewerMedia->lastDecodeMs+viewerMedia->lastRenderMs<<','<<(dequeued-frame->receivedUs)/1000.0<<','<<viewerMedia->lastDecodeMs<<','<<viewerMedia->lastRenderMs<<','<<frame->receivedUs<<','<<frame->timestamp<<'\n';
+                            const auto& timing=viewerMedia->lastTiming;
+                            presentations<<presented<<','<<(presented-connectedAt)/1000.0<<','<<gap<<','
+                                         <<viewerMedia->lastDecodeMs+viewerMedia->lastRenderMs<<','<<timing.queueUs/1000.0<<','
+                                         <<viewerMedia->lastDecodeMs<<','<<viewerMedia->lastRenderMs<<','<<frame->receivedUs<<','
+                                         <<frame->timestamp<<','<<timing.decoderResidenceUs/1000.0<<'\n';
                             previousPresentation=presented;session.lastPresentationUs=presented;lastFrame=presented;videoRecovery.presented(frame->timestamp,presented);++mediaFrames;timingChanged=true;presentTimes[frame->timestamp]=presented;if(presentTimes.size()>64)presentTimes.erase(presentTimes.begin());
                             if(!reportedPresentation && viewerMedia->presented>0){reportedPresentation=true;std::cout<<"STARTUP first_frame_presented_approval_ms="<<(presented-connectionStarted)/1000.0<<" first_frame_presented_connected_ms="<<(presented-connectedAt)/1000.0<<'\n';
                                 publishDesktop({{"type","video-progress"},{"leaseGeneration",session.lease.generation()},{"received",s->receivedFrames.load()},{"decoded",viewerMedia->decoded},{"presented",viewerMedia->presented},{"decodeErrors",viewerMedia->decodeErrors},{"rtpReceived",s->receivedPackets.load()},{"rtpLost",s->lostPackets.load()},{"missingParameterDrops",s->missingParameterDrops.load()},{"dependencyDrops",s->frames.dependencyDrops.load()},{"frameAgeDrops",s->frames.ageDrops.load()},{"nackPackets",s->repair->counters.nackPackets.load()},{"repairedPackets",s->repair->counters.repaired.load()}});}
@@ -1551,6 +1650,19 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
                 // Give a newly arrived frame its decode/present opportunity
                 // before evaluating recovery. Idle desktop time is not a stall.
                 const auto recoveryCheck=microseconds();
+                if(!moreFrames && verified && !stop && !session.revoked && signaling.open &&
+                   recoveryCheck<authorizationUntil && recoveryCheck-lastPli>100000){
+                    const bool stalled=videoRecovery.awaitingPresentation() &&
+                        (viewerMedia->needsRefresh(recoveryCheck) ||
+                         (recoveryCheck-lastFrame>500000 && (mediaFrames==0 || videoRecovery.needsRefresh(recoveryCheck))));
+                    // Consume the request before sending: a concurrent invalidation
+                    // must remain pending for the next iteration.
+                    if(s->frames.takeKeyframeRequest(recoveryCheck-lastPli,stalled)){
+                        peer->track->requestKeyframe();
+                        ++s->plis;
+                        lastPli=recoveryCheck;
+                    }
+                }
                 if(!frameDequeued && verified && !stop && !session.revoked && signaling.open &&
                    recoveryCheck<authorizationUntil && recoveryCheck-lastPli>=250000 && videoRecovery.takeRepair(recoveryCheck)){
                     peer->diagnostic({{"type","recovery"}});lastPli=recoveryCheck;
@@ -1605,7 +1717,11 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
         // Wake only to run the normal guarded pump. Never bypass backpressure.
         const bool watchInput=!host && verified && permission=="view-control" && !inputBlockedSince;
         HANDLE ready=peer && verified ? peer->state->ready.handle() : nullptr;
-        const int interval=host && registered && !peer ? 50 : mediaPollMs(!host && (reportedHidden || videoRecovery.hidden()),ready,frameDequeued);
+        // Hidden Hosts are between sparse captures. Input, visibility,
+        // recovery and feedback callbacks wake this same guarded pump.
+        const bool background=host ? ready && !peer->state->keyframe.load() && backgroundVideo.waiting(sleepBegan)
+                                   : reportedHidden || videoRecovery.hidden();
+        const int interval=host && registered && !peer ? 50 : mediaPollMs(background,ready,frameDequeued);
         if(pollWait.pause(interval,watchInput?viewerInputWake():nullptr,ready))++inputWakeups;
         if(sleepSamples.size()<4096)sleepSamples.push_back((microseconds()-sleepBegan)/1000.0);
     }
@@ -1634,7 +1750,8 @@ void runAttempt(HWND window,const Json& config,Options requested,std::atomic_boo
     std::cout<<"NETWORK_RESULT role="<<(host?"host":"viewer")<<" encoded="<<(hostMedia?hostMedia->encoded:0)<<" decoded="<<(viewerMedia?viewerMedia->decoded:0)<<" presented="<<(viewerMedia?viewerMedia->presented:0)<<" media_sent_or_consumed="<<mediaFrames<<" stats_samples="<<samples
         <<" permission="<<permission<<" input_applied="<<remoteInput.applied<<" input_dropped="<<remoteInput.dropped<<" input_released="<<remoteInput.released<<" input_release_failures="<<remoteInput.releaseFailures<<" input_keys="<<remoteInput.keyApplied<<" input_mouse="<<remoteInput.mouseApplied<<" input_queue_drops="<<(peer?peer->state->droppedInput.load():0);
     if(viewerMedia)std::cout<<" decoder_dxgi_outputs="<<viewerMedia->dxgiOutputs<<" decoder_cpu_outputs="<<viewerMedia->cpuOutputs<<" decode_errors="<<viewerMedia->decodeErrors;
-    if(viewerMedia)std::cout<<" presentation_gaps_over_250ms="<<freezes<<" freeze_gap_total_ms="<<freezeMs<<" max_presentation_gap_ms="<<maxPresentationGap;
+    if(viewerMedia)std::cout<<" presentation_gaps_over_250ms="<<freezes<<" freeze_gap_total_ms="<<freezeMs<<" max_presentation_gap_ms="<<maxPresentationGap
+                            <<" catch_up_skips="<<viewerMedia->catchUpSkips;
     if(hostMedia)std::cout<<" capture_attempts="<<hostMedia->captureAttempts<<" captured="<<hostMedia->captured<<" encoder_inputs="<<hostMedia->submitted<<" retained_recovery_frames="<<hostMedia->recoveryReplays
         <<" bitrate_requests="<<hostMedia->bitrateRequests<<" bitrate_unchanged="<<hostMedia->bitrateUnchanged
         <<" bitrate_applied="<<hostMedia->bitrateApplied<<" bitrate_failures="<<hostMedia->bitrateFailures;
@@ -1672,6 +1789,11 @@ static void pruneSessionTelemetry(const std::filesystem::path& base,unsigned kee
     }
 }
 void runNetwork(HWND window,const Json& config,Options options,std::atomic_bool& stop) {
+#ifdef NOVA_ROUTE_CHECK
+    if(!desktopEvent || !config.value("routeTrial",false) || config.value("passwordAccessEnabled",false) ||
+       config.value("stayOnline",false) || config.contains("reverseJoin") || relayPilot(config)!=RelayPilot::Adaptive)
+        throw std::runtime_error("Attended view-only diagnostic required");
+#endif
     (void)configuredIceServers(config,NOVA_ICE_UDP_ONLY!=0);
 #ifdef NOVA_TURN_TLS_PILOT
     const auto pilot=relayPilot(config);
@@ -1683,6 +1805,9 @@ void runNetwork(HWND window,const Json& config,Options options,std::atomic_bool&
     std::cout<<"ICE_BACKEND "<<(NOVA_ICE_UDP_ONLY?"libjuice TURN_UDP_ONLY":"libnice (separate transport qualification required)")
         <<" policy="<<(config.value("relayOnly",false)?"relay":"all")<<'\n';
     SessionRun session;
+#ifdef NOVA_ROUTE_CHECK
+    if(config.value("routeHostProbe",false))session.routeTrial.useHostProbe();
+#endif
     if(!options.result.parent_path().empty())std::filesystem::create_directories(options.result.parent_path());
     ResourceAudit audit(config.value("diagnosticOwnership",false),options.result);
     // One same-thread COM/MF owner for the whole explicitly launched session.
@@ -1692,6 +1817,10 @@ void runNetwork(HWND window,const Json& config,Options options,std::atomic_bool&
     while(!stop) {
         if(session.recoveryUntil && microseconds()>=session.recoveryUntil)throw std::runtime_error("Reconnect window expired");
         auto attempt=options;
+#ifdef NOVA_ROUTE_CHECK
+        // runAttempt has already joined all RTC callbacks for the old peer.
+        route_check::blocked=false;
+#endif
         if(session.generation || session.attempts) {
             auto name=options.result.stem().wstring();
             if(session.generation)name+=L".g"+std::to_wstring(session.generation);

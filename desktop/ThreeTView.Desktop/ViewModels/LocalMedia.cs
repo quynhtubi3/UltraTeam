@@ -22,15 +22,26 @@ internal partial class LocalMedia:Observable,IDisposable
     internal sealed class SpeakerOutput(Func<nint> open,Func<nint,byte[],int> write,Action<nint> close) {
         nint handle;
         long retryAt;
+        long? fullSince;
         internal bool Submit(long now,byte[] frame){
             if(now<retryAt)return false;
             if(handle==0)handle=open();
-            if(handle!=0 && write(handle,frame)!=0)return true;
+            if(handle!=0){
+                var result=write(handle,frame);
+                if(result==1){fullSince=null;return true;}
+                if(result==2){
+                    // The 20 ms buffers can fill briefly. Reopen only if
+                    // fresh speech keeps arriving and no buffer is returned.
+                    fullSince??=now;
+                    if(now-fullSince.Value<500)return false;
+                }
+            }
             Close();
             retryAt=now+1500;
             return false;
         }
         internal void Close(){
+            fullSince=null;
             if(handle==0)return;
             var old=handle;
             handle=0;
@@ -117,7 +128,7 @@ internal partial class LocalMedia:Observable,IDisposable
     protected void ResumeSharing(){
         if(!Available)return;
         for(byte k=1;k<=2;k++)
-            if(wanted[k]&&local[k]==null&&Environment.TickCount64>=retryAfter[k])BeginCapture(k);
+            if(wanted[k]&&(k!=1||AudioSelected)&&local[k]==null&&Environment.TickCount64>=retryAfter[k])BeginCapture(k);
     }
     void BeginCapture(byte kind){
         var source=local[kind]=new();
@@ -179,16 +190,25 @@ internal partial class LocalMedia:Observable,IDisposable
         }
         Refresh();
     }
+    internal static bool TryMediaHeader(string packet,out byte kind,out int slot,out int offset){
+        kind=0;slot=0;offset=0;
+        if(packet.Length is <4 or >14000 || packet[1]!=':' || packet[0] is not ('1' or '2') ||
+           packet[2] is <'0' or >'9')return false;
+        kind=(byte)(packet[0]-'0');
+        slot=packet[2]-'0';offset=4;
+        if(packet[3]!=':'){
+            if(slot!=1 || packet.Length<5 || packet[3] is <'0' or >'2' || packet[4]!=':')return false;
+            slot=10+packet[3]-'0';offset=5;
+        }
+        return kind!=1 || packet.Length-offset is 0 or 856;
+    }
     internal void Receive(ChatRecipient sender,string packet,bool hub,ChatRecipient[]? routes=null){
         routes??=peers;
         int index=Array.IndexOf(routes,sender);
-        if(index<0||packet.Length<4||packet.Length>14000||packet[1]!=':'||packet[3]!=':'||
-           packet[0] is not ('1' or '2')||packet[2] is <'0' or >'9')return;
-        int slot=packet[2]-'0';
+        if(index<0||!TryMediaHeader(packet,out var kind,out var slot,out var offset))return;
         if(slot!=0&&(sender.Incoming||slot>sender.Chat.OtherMembers.Count||sender.Chat.OtherMembers.Count==0))return;
-        byte kind=(byte)(packet[0]-'0');
         byte[] bytes;
-        try{bytes=Convert.FromBase64String(packet[4..]);}catch(FormatException){return;}
+        try{bytes=Convert.FromBase64String(packet[offset..]);}catch(FormatException){return;}
         if(kind==2&&bytes.AsSpan().SequenceEqual("3TV:no-camera"u8))bytes=[];
         if(!Valid(kind,bytes))return;
         if(kind==1&&slot==0&&!sender.Incoming)sender.Chat.Tools.Meter.Push(bytes);
@@ -196,7 +216,7 @@ internal partial class LocalMedia:Observable,IDisposable
             slot=index+1;
             for(int i=0;i<routes.Length;i++)if(i!=index){
                 var remoteSlot=i<index?index:index+1;
-                routes[i].Chat.Tools.SendMedia(kind+":"+remoteSlot+":"+packet[4..]);
+                routes[i].Chat.Tools.SendMedia(kind+":"+remoteSlot+":"+packet[offset..]);
             }
         }
         string name=sender.Name;
