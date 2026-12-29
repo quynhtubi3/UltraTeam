@@ -302,11 +302,44 @@ public partial class ViewerWindow:Window {
         Grid.SetRow(element,0);Grid.SetColumn(element,0);Grid.SetRowSpan(element,1);Grid.SetColumnSpan(element,1);
     }
     private void OpenSplitMenu(object sender,MouseButtonEventArgs e){
-        if(e.OriginalSource is not DependencyObject d || ItemsControl.ContainerFromElement(SessionTabs,d) is not ListBoxItem {DataContext:RemoteSession other} tab || DisplayedSession is not {} current || other==current)return;
-        var menu=new ContextMenu{PlacementTarget=tab,Template=(ControlTemplate)FindResource("SplitMenuTemplate")};
-        var split=new MenuItem{Header=UiLanguage.Text("Chia màn hình với phiên này"),Template=(ControlTemplate)FindResource("SplitMenuItemTemplate")};
-        split.Click+=(_,_)=>SplitWith(current,other);
-        menu.Items.Add(split);e.Handled=true;menu.IsOpen=true;
+        if(e.OriginalSource is not DependencyObject d || ItemsControl.ContainerFromElement(SessionTabs,d) is not ListBoxItem {DataContext:RemoteSession other} tab || DisplayedSession is not {} current)return;
+        var menu=TabMenu(current,other);
+        menu.PlacementTarget=tab;
+        menu.Placement=PlacementMode.MousePoint;
+        e.Handled=true;menu.IsOpen=true;
+    }
+    internal ContextMenu TabMenu(RemoteSession current,RemoteSession other){
+        var menu=new ContextMenu{Template=(ControlTemplate)FindResource("SplitMenuTemplate")};
+        menu.SetResourceReference(ForegroundProperty,"Ink");
+        var split=TabAction("\uE89F",UiLanguage.Text("Chia màn hình"));
+        var partner=other!=current?current:tileOrder.LastOrDefault(s=>s!=other&&!s.IsClosed&&!s.IsEnded);
+        split.IsEnabled=partner!=null&&!other.IsEnded&&!other.IsClosed;
+        if(!split.IsEnabled)split.Opacity=.55;
+        split.Click+=(_,_)=>{if(partner!=null)SplitWith(partner,other);};
+        menu.Items.Add(split);
+        AddDisplays(menu,other);
+        return menu;
+    }
+    private MenuItem TabAction(string glyph,string label,bool selected=false){
+        var row=new DockPanel{MinWidth=158,LastChildFill=true};
+        var icon=new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=glyph,FontSize=15,Width=26,VerticalAlignment=VerticalAlignment.Center};
+        icon.SetResourceReference(ForegroundProperty,"Ink");
+        if(glyph=="\uE89F"){
+            var panes=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,1 H15 V13 H1 Z M8,1 V13"),
+                StrokeThickness=1.4,StrokeLineJoin=PenLineJoin.Round,Width=26,Height=15,VerticalAlignment=VerticalAlignment.Center};
+            panes.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"Ink");
+            row.Children.Add(panes);
+        }else row.Children.Add(icon);
+        if(selected){
+            var check=new TextBlock{Text="\uE73E",FontFamily=icon.FontFamily,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+            check.SetResourceReference(ForegroundProperty,"Ink");
+            DockPanel.SetDock(check,Dock.Right);row.Children.Add(check);
+        }
+        row.Children.Add(new TextBlock{Text=label,FontSize=13,VerticalAlignment=VerticalAlignment.Center});
+        var item=new MenuItem{Header=row,Template=(ControlTemplate)FindResource("SplitMenuItemTemplate")};
+        item.SetResourceReference(ForegroundProperty,"Ink");
+        System.Windows.Automation.AutomationProperties.SetName(item,label);
+        return item;
     }
     internal void SplitWith(RemoteSession current,RemoteSession other){
             if(!tileOrder.Contains(current)||!tileOrder.Contains(other))return;
@@ -330,7 +363,7 @@ public partial class ViewerWindow:Window {
     }
     private void TileChanged(object? sender,PropertyChangedEventArgs e){
         if(retired||sender is not RemoteSession session)return;
-        if(OptionsMenu.IsOpen && selectedSession==session && e.PropertyName is nameof(RemoteSession.Displays) or nameof(RemoteSession.Presenting) or nameof(RemoteSession.CanControl))RefreshDisplayChoices();
+
         if(e.PropertyName is nameof(RemoteSession.RoleInviteAvailable) or nameof(RemoteSession.CanControl))UpdateSurfaceVisibility();
         if(e.PropertyName is nameof(RemoteSession.Status) or nameof(RemoteSession.Presenting) or nameof(RemoteSession.LinkState) or nameof(RemoteSession.IsEnded)){
             if(surfaces.TryGetValue(session,out var surface))
@@ -369,7 +402,21 @@ public partial class ViewerWindow:Window {
         if(IsActive&&selectedSession!=null)dock?.SelectChat(selectedSession);
         if(fullscreen)dock?.SuppressForFullscreen(this,true);
     }
+    internal static (int X,int Y,int Width,int Height) FitViewer(int x,int y,int width,int height,double scaleX,double scaleY){
+        int w=Math.Min(width,(int)Math.Round(1180*scaleX));
+        int h=Math.Min(height,(int)Math.Round(780*scaleY));
+        return (x+(width-w)/2,y+(height-h)/2,w,h);
+    }
     private void OnLoaded(object sender,RoutedEventArgs e){
+        // WPF can center using the original size before the monitor DPI is known.
+        var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var info=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
+        if(WindowState==WindowState.Normal&&!fullscreen&&GetMonitorInfoW(MonitorFromWindow(hwnd,2),ref info)){
+            var work=info.Work;
+            var dpi=VisualTreeHelper.GetDpi(this);
+            var box=FitViewer(work.Left,work.Top,work.Right-work.Left,work.Bottom-work.Top,dpi.DpiScaleX,dpi.DpiScaleY);
+            SetWindowPos(hwnd,0,box.X,box.Y,box.Width,box.Height,0x0014);
+        }
         UpdateTabStripLimit();
         if(retired)return;
         if(sessionDock is null && (dockFactory is null || WindowSessions.Any(s=>!s.IsClosed && !s.IsEnded))){
@@ -434,31 +481,41 @@ public partial class ViewerWindow:Window {
     }
     private void OptionsOpened(object sender,EventArgs e){
         SetInputActive(false);
-        RefreshDisplayChoices();
     }
-    private void RefreshDisplayChoices(){
-        DisplayChoices.Children.Clear();
-        DisplayMenu.Visibility=Visibility.Collapsed;
-        if(selectedSession is not {CanControl:true,Presenting:true,IsEnded:false,Displays:{} list} target)return;
-        DisplayMenu.Visibility=Visibility.Visible;
+    private void AddDisplays(ContextMenu menu,RemoteSession target){
+        if(target is not {CanControl:true,Presenting:true,IsEnded:false,IsClosed:false,Displays:{Count:>1} list})return;
+        var line=new Separator{Template=(ControlTemplate)FindResource("TabDivider")};
+        line.SetResourceReference(BackgroundProperty,"Line");
+        menu.Items.Add(line);
         for(int i=0;i<list.Count;i++){
             int index=i;
-            var row=new StackPanel{Orientation=Orientation.Horizontal};
-            row.Children.Add(new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text="\uE7F4",VerticalAlignment=VerticalAlignment.Center});
-            row.Children.Add(new TextBlock{Text=$"Màn hình {i+1}",Margin=new Thickness(10,0,0,0)});
-            if(i==list.Current)row.Children.Add(new TextBlock{Text="✓",Margin=new Thickness(10,0,0,0)});
-            var button=new Button{Content=row,Style=(Style)FindResource("MenuButton"),IsEnabled=list.Allows(i)};
-            button.Click+=async (sender,e)=>{
-                if(!LocalConsentInput.IsLocalGesture() || target!=selectedSession)return;
-                OptionsMenu.IsOpen=false;
+            var button=TabAction("\uE7F4",string.Format(UiLanguage.Text("Màn hình {0}"),i+1),i==list.Current);
+            button.IsEnabled=list.Allows(i);
+            // MenuItem.Click is deferred by WPF. Check the input source while
+            // the original mouse or keyboard message is still being dispatched.
+            button.PreviewMouseLeftButtonUp+=(_,e)=>{
+                if(button.IsMouseOver)ChooseDisplay(e);
+            };
+            button.PreviewKeyDown+=(_,e)=>{
+                if(!e.IsRepeat && e.Key is Key.Enter or Key.Space)ChooseDisplay(e);
+            };
+            async void ChooseDisplay(RoutedEventArgs e){
+                e.Handled=true;
+                if(!menu.IsOpen || !button.IsEnabled || !LocalConsentInput.IsLocalGesture())return;
+                menu.IsOpen=false;
+                if(!tileOrder.Contains(target)||!ReferenceEquals(target.Displays,list)){
+                    if(!closing)ViewerDialog.Show(this,"Phiên đã thay đổi. Hãy chọn lại màn hình.","3TViewer");
+                    return;
+                }
+                DisplayedSession=target;
                 if(target.Chat.Files is {} files && (files.QueuedCount>0 || files.Transfers.Any(t=>t.Active || t.AwaitingAccept))){
                     ViewerDialog.Show(this,"Hãy hoàn tất hoặc hủy các tệp đang gửi và nhận trước khi đổi màn hình.","3TViewer");
                     return;
                 }
                 if(!await target.SelectDisplayAsync(list,index) && !closing)
                     ViewerDialog.Show(this,"Phiên đã thay đổi. Hãy chọn lại màn hình.","3TViewer");
-            };
-            DisplayChoices.Children.Add(button);
+            }
+            menu.Items.Add(button);
         }
     }
     private void OptionsClosed(object sender,EventArgs e)=>SetInputActive(IsActive);

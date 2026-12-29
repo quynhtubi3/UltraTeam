@@ -15,7 +15,10 @@
    </DataTemplate.Triggers>
   </DataTemplate>
   <ControlTemplate x:Key="SplitMenuTemplate" TargetType="ContextMenu">
-   <Border Padding="3" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Panel}"><ItemsPresenter/></Border>
+   <Border Padding="3" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Panel}"><ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer></Border>
+  </ControlTemplate>
+  <ControlTemplate x:Key="TabDivider" TargetType="Separator">
+   <Border Height="1" Margin="12,3" Background="{DynamicResource Line}" SnapsToDevicePixels="True"/>
   </ControlTemplate>
   <ControlTemplate x:Key="SplitMenuItemTemplate" TargetType="MenuItem">
    <Border x:Name="ItemFrame" Padding="12,6" Background="{DynamicResource Panel}" CornerRadius="4">
@@ -236,9 +239,6 @@
   <Popup x:Name="OptionsMenu" IsOpen="{Binding IsChecked,ElementName=OptionsButton,Mode=TwoWay}" Opened="OptionsOpened" Closed="OptionsClosed" PlacementTarget="{Binding ElementName=OptionsButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="2">
    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="5" MinWidth="216">
     <StackPanel>
-     <ScrollViewer x:Name="DisplayMenu" MaxHeight="184" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
-      <StackPanel x:Name="DisplayChoices"/>
-     </ScrollViewer>
      <Button Style="{StaticResource MenuButton}" AutomationProperties.Name="{DynamicResource Ui132}" AutomationProperties.AutomationId="ToggleFullscreen" HorizontalContentAlignment="Stretch" Padding="9,0,0,0" Click="Fullscreen"><DockPanel><TextBlock DockPanel.Dock="Right" Width="34" TextAlignment="Center" VerticalAlignment="Center" Text="F11" Foreground="{DynamicResource Muted}"/><StackPanel Orientation="Horizontal"><Path Margin="0,0,10,0" Width="16" Height="16" Data="M2,7 V2 H7 M2,2 L7,7 M13,2 H18 V7 M18,2 L13,7 M2,13 V18 H7 M2,18 L7,13 M13,18 H18 V13 M18,18 L13,13" Stretch="Uniform" Stroke="{DynamicResource Ink}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center"/><TextBlock Text="{DynamicResource Ui133}" VerticalAlignment="Center"/></StackPanel></DockPanel></Button>
      <Separator Margin="8,3" Background="{DynamicResource Line}"/>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

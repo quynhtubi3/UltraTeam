@@ -173,7 +173,7 @@ internal static partial class UiLanguage
         ["Mở nhắn tin", "Open chat", "打开聊天", "開啟聊天", "채팅 열기", "チャットを開く"],
         ["Trở về chia đều", "Restore split view", "恢复分屏", "還原分割畫面", "분할 보기 복원", "分割表示に戻す"],
         ["Phóng to ô này", "Maximize pane", "最大化此窗口", "最大化此視窗", "창 최대화", "ペインを最大化"],
-        ["Chia màn hình với phiên này", "Split screen with this session", "与此会话分屏", "與此工作階段分割畫面", "이 세션과 화면 분할", "このセッションと分割表示"],
+        ["Chia màn hình", "Split screen", "分屏", "分割畫面", "화면 분할", "画面分割"],
         ["Ngắt kết nối máy này", "Disconnect this computer", "断开此电脑", "中斷此電腦連線", "이 컴퓨터 연결 끊기", "このパソコンを切断"],
         ["Chưa có mật khẩu — đang tự kết nối lại máy chủ.", "Waiting for a password. Reconnecting…", "尚无密码，正在重新连接…", "尚無密碼，正在重新連線…", "비밀번호 대기 중. 다시 연결 중…", "パスワードを待っています。再接続中…"],
         ["Mật khẩu đã hết hạn — hãy tạo mật khẩu mới.", "Password expired. Generate a new one.", "密码已过期，请重新生成。", "密碼已過期，請重新產生。", "비밀번호가 만료되었습니다. 새로 만드세요.", "新しいパスワードを生成してください。"],
@@ -245,5 +245,6 @@ internal static partial class UiLanguage
         ["Bản quyền thuộc về", "Copyright held by", "软件所有者", "軟體擁有者", "소프트웨어 소유자", "ソフトウェア所有者"],
         ["Cố vấn", "Advisor", "顾问", "顧問", "자문", "アドバイザー"],
         ["CA thử nghiệm", "Test CA", "测试 CA", "測試 CA", "테스트 CA", "テスト CA"],
+        ["Màn hình {0}", "Display {0}", "显示器 {0}", "顯示器 {0}", "디스플레이 {0}", "ディスプレイ {0}"],
     ];
 }
