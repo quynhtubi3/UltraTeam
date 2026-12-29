@@ -40,7 +40,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
 
     public async Task<DeskView> Execute(Actor who,StaffIdentity[] online,DeskCommand c,CancellationToken token)
     {
-        if(c.Action is "history" or "transcript" or "reports")
+        if(c.Action is "history" or "transcript" or "reports" or "classify")
         {
             var time=clock.GetUtcNow();
             DeskView Fail(string error)=>new(time,[],[],[],Error:error);
@@ -48,6 +48,10 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 return Fail("Lịch sử chưa khả dụng.");
             try
             {
+                if(c.Action=="classify"){
+                    if(who.Staff==null || c.Id==Guid.Empty || c.CategoryId is <=0)return Fail("Không có quyền phân loại.");
+                    return await sql.Classify(who.Staff.Id,c,time,token);
+                }
                 if(c.Action!="reports"){
                     var page=await sql.History(who,c,time,token);
                     if(who.Client==null || page.History is not {Length:>0} history)return page;

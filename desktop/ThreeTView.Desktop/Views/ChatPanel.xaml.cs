@@ -10,6 +10,21 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using ThreeTView.Desktop.ViewModels;
 namespace ThreeTView.Desktop.Views;
+public sealed class SenderBrush:System.Windows.Data.IMultiValueConverter {
+    // Use the same hue in two tones for incoming/outgoing bubbles and theme changes.
+    static SolidColorBrush[] Make(params string[] colors)=>colors.Select(hex=>{
+        var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();return brush;
+    }).ToArray();
+    static readonly SolidColorBrush[] dark=Make("#00487F","#61278D","#006047","#A1234A","#855000","#2842A0","#8D3512");
+    static readonly SolidColorBrush[] light=Make("#C8F6FF","#F0DDFF","#B9FFE0","#FFDDE9","#FFF0A8","#DAE5FF","#FFDEC3");
+    public object Convert(object[] values,Type targetType,object parameter,System.Globalization.CultureInfo culture){
+        var c=values[1] is SolidColorBrush brush?brush.Color:Colors.White;
+        int index=values[0] is int n && n>=0 && n<SenderPalette.Count?n:0;
+        return (c.R*299+c.G*587+c.B*114<145000?light:dark)[index];
+    }
+    public object[] ConvertBack(object value,Type[] targets,object parameter,System.Globalization.CultureInfo culture)=>throw new NotSupportedException();
+}
 public partial class ChatPanel:UserControl {
     private System.Windows.Controls.Primitives.Popup? reactionPicker;
     private void ReactionHover(object sender,MouseEventArgs e)=>ShowReactions(sender);

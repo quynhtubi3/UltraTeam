@@ -508,6 +508,13 @@ internal sealed class SupportListForm : DeskForm
         if(staff)QueueChanged?.Invoke(data.Jobs);
         var previous=active;
         active=admin?null:data.Jobs.FirstOrDefault(j=>j.Ended==null&&(customer||j.Started!=null));
+        if(customer && active==null && previous?.Started!=null && hub is {Mini:true} && conversation is {} ended){
+            showQueue=false;showList=false;
+            CloseScreen();key?.Dispose();key=null;
+            conversation=null;
+            hub.FinishMini(ended,endedByMe!=previous.Id);
+            return;
+        }
         if(previous?.Id!=active?.Id)
         {
             if(active==null && conversation!=null)hub?.KeepTranscript();

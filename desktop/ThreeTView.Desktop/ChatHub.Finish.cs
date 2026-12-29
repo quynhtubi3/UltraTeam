@@ -13,8 +13,18 @@ using ThreeTView.Support;
 namespace ThreeTView.Desktop;
 internal sealed partial class ChatHub
 {
+    string? legacyLabelFile;
+    void ForgetLegacyLabel(Guid id){
+        if(legacyLabelFile is not {} path || !File.Exists(path))return;
+        try{
+            var legacy=JsonSerializer.Deserialize<Dictionary<Guid,string>>(File.ReadAllText(path));
+            if(legacy?.Remove(id)!=true)return;
+            File.WriteAllText(path+".tmp",JsonSerializer.Serialize(legacy));
+            File.Move(path+".tmp",path,true);
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException){}
+    }
     enum FinishMode { Top, End, Modal }
-    static readonly string[] Categories=["Hướng dẫn sử dụng","Lỗi phần mềm","Hóa đơn điện tử","Dữ liệu kế toán","Cài đặt","Bản quyền","Khác"];
+
     static Border Timing(ThreadSummary row){
         var grid=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Columns=3};
         var span=row.Started is {} start && start<=row.Ended?row.Ended-start:(TimeSpan?)null;
@@ -32,6 +42,94 @@ internal sealed partial class ChatHub
             BorderBrush=Color("#D9E6F2"),BorderThickness=new Thickness(1),Margin=new Thickness(6*LargeChatScale,0,6*LargeChatScale,6*LargeChatScale)};
     }
 
+    const string ReviewPrompt="Vui lòng đánh giá chất lượng hỗ trợ, để 3TCloud cải thiện tốt hơn.";
+    static Border ReviewNotice(bool mini){
+        var text=Text(ReviewPrompt,mini?12:13,"#28567A",true);
+        text.Inlines.Add(new System.Windows.Documents.LineBreak());
+        text.Inlines.Add(new System.Windows.Documents.Run("XIN CẢM ƠN!"){FontStyle=FontStyles.Italic});
+        text.TextAlignment=TextAlignment.Center;
+        text.LineHeight=mini?17:19;
+        text.Margin=default;
+        return new Border{Background=Color("#EDF7FF"),CornerRadius=new CornerRadius(9),Child=text,
+            Padding=new Thickness(10,8,10,8),Margin=new Thickness(0,0,0,8)};
+    }
+
+    SupportConversation? miniReview;
+    void CloseMiniReview(){
+        var previous=miniReview;
+        miniReview=null;
+        previous?.Dispose();
+    }
+    internal void FinishMini(SupportConversation session,bool notify){
+        CloseMiniReview();
+        miniReview=session;
+        live=null;current=null;selected=pendingFinish=Guid.Empty;selection++;version++;
+        ClearPinned();
+        var body=new StackPanel();
+        body.Children.Add(ReviewNotice(true));
+        var heading=new DockPanel();
+        body.Children.Add(heading);
+        void Close(){
+            if(miniReview!=session||shutdown)return;
+            CloseMiniReview();
+            Exit?.Invoke();
+        }
+        ReviewEditor(session.Id,body,heading,true,(_,_)=>Close());
+        var card=new Border{Background=Brushes.White,BorderBrush=Color("#CCDFEE"),BorderThickness=new Thickness(1),
+            Padding=new Thickness(9),CornerRadius=new CornerRadius(11),Child=body,Margin=new Thickness(4,4,4,2)};
+        session.ShowReview(card,Close);
+        if(notify)ViewerDialog.Show(Window.GetWindow(card)??this,"Phiên hỗ trợ đã kết thúc.");
+    }
+    void ReviewEditor(Guid id,StackPanel content,DockPanel headingRow,bool mini,Action<int,string> complete){
+            var stars=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=mini?HorizontalAlignment.Center:HorizontalAlignment.Right};
+            headingRow.Children.Add(new Viewbox{Child=stars,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=mini?HorizontalAlignment.Center:HorizontalAlignment.Right});
+            var note=new TextBox{TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                Height=44,MaxLength=1000,FontSize=13,Padding=new Thickness(8,5,8,5),Margin=new Thickness(0,6,0,7),
+                ToolTip="Nội dung đánh giá",VerticalContentAlignment=VerticalAlignment.Top};
+            note.Background=Brushes.Transparent;note.BorderThickness=default;
+            var editor=new Grid();
+            var hint=Text("Nhận xét (nếu có).",13,"#74899E");
+            hint.IsHitTestVisible=false;hint.Margin=new Thickness(10,5,0,0);hint.VerticalAlignment=VerticalAlignment.Top;
+            note.TextChanged+=(_,_)=>hint.Visibility=note.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+            editor.Children.Add(note);editor.Children.Add(hint);
+            content.Children.Add(new Border{Child=editor,Background=Color("#F6FAFE"),BorderBrush=Color("#D7E6F3"),
+                BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Margin=note.Margin});
+            note.Margin=default;
+            int score=0;
+            var submit=Btn("Xác nhận",Submit,true);submit.HorizontalAlignment=mini?HorizontalAlignment.Center:HorizontalAlignment.Right;
+            submit.Margin=default;submit.Padding=new Thickness(18,6,18,6);submit.IsEnabled=false;content.Children.Add(submit);
+            void Paint(int count){
+                for(int j=0;j<5;j++){
+                    var shape=(System.Windows.Shapes.Path)((Button)stars.Children[j]).Content;
+                    shape.Fill=Color(j<count?"#FFC32E":"#FFF5D9");shape.Stroke=Color(j<count?"#FFAD08":"#F4BB45");
+                }
+            }
+            for(int n=1;n<=5;n++){
+                int rating=n;
+                var star=new System.Windows.Shapes.Path{Data=StarShape,Width=24,Height=24,Stretch=Stretch.Uniform,StrokeLineJoin=PenLineJoin.Round,StrokeThickness=1.1};
+                var b=Btn(star,()=>{score=rating;Paint(score);submit.IsEnabled=true;});
+                b.Template=(ControlTemplate)FindResource("HubQuietButton");b.Background=Brushes.Transparent;b.BorderThickness=default;
+                b.Width=33;b.Height=30;b.Padding=new Thickness(3);b.Margin=default;b.ToolTip=$"{n} sao";
+                b.MouseEnter+=(_,_)=>Paint(rating);stars.Children.Add(b);
+            }
+            stars.MouseLeave+=(_,_)=>Paint(score);Paint(0);
+            async void Submit(){
+                if(score<1||!content.IsEnabled)return;
+                content.IsEnabled=false;
+                var submitted=SupportListForm.SubmittedText(note.Text);
+                var reply=await fetch(new("rate",id,Text:submitted,Stars:score));
+                if(shutdown || !content.IsLoaded)return;
+                if(reply.Error!=null||reply.RatedRequest!=id){
+                    var verify=await fetch(new("history",Skip:Math.Max(0,rows.FindIndex(r=>r.Id==id)/50*50)));
+                    if(verify.History?.Any(r=>r.Id==id&&r.Stars==score)!=true){
+                        content.IsEnabled=true;
+                        if(!shutdown)ViewerDialog.Show(Window.GetWindow(content)??this,reply.Error??"Chưa nhận được xác nhận từ máy chủ.");
+                        return;
+                    }
+                }
+                complete(score,submitted);
+            }
+    }
     FrameworkElement FinishedPanel(ThreadSummary row,Views.ChatPanel panel,FinishMode mode,string? comment=null){
         var root=new Grid{ClipToBounds=false,Margin=new Thickness(0,6,0,0)};
         root.Children.Add(panel);
@@ -75,6 +173,7 @@ internal sealed partial class ChatHub
             });
         }
         headingRow.Children.Add(heading);
+        if(!staff && mode==FinishMode.End)content.Children.Add(ReviewNotice(false));
         content.Children.Add(headingRow);
         var card=new Border{Background=Brushes.White,BorderBrush=Color("#CCDFEE"),BorderThickness=new Thickness(1),
             Padding=new Thickness(15,12,15,12),CornerRadius=new CornerRadius(13),Child=content,
@@ -156,78 +255,48 @@ internal sealed partial class ChatHub
             const string empty="Chưa phân loại";
             var old=labels.GetValueOrDefault(row.Id);
             if(string.IsNullOrWhiteSpace(old)||old==empty)old=null;
-            string[] options=old!=null&&!Categories.Contains(old)?[empty,old,..Categories]:[empty,..Categories];
+            var names=categories.Select(c=>c.Name).ToArray();
+            string[] options=old!=null&&!names.Contains(old)?[empty,old,..names]:[empty,..names];
             var pick=new ComboBox{Style=(Style)FindResource("HubPicker"),ItemsSource=options,SelectedItem=old??empty,
-                IsEditable=false,Background=Brushes.Transparent,Height=34,Margin=new Thickness(0,7,0,2),ToolTip="Phân loại",MaxDropDownHeight=260};
+                IsEditable=false,Background=Brushes.Transparent,Height=34,Margin=new Thickness(0,7,0,2),
+                ToolTip=catalogAvailable?"Phân loại":"Cần cập nhật máy chủ và danh mục eZSupport",MaxDropDownHeight=260,
+                IsEnabled=catalogAvailable};
+            ToolTipService.SetShowOnDisabled(pick,true);
             content.Children.Add(pick);
-            pick.SelectionChanged+=(_,_)=>{
-                if(pick.SelectedItem is not string choice||choice==old||selected!=row.Id)return;
-                var copy=new Dictionary<Guid,string>(labels);
-                if(choice==empty)copy.Remove(row.Id);else copy[row.Id]=choice;
-                try{
-                    if(file==null)throw new IOException();
-                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    File.WriteAllText(file+".tmp",JsonSerializer.Serialize(copy));File.Move(file+".tmp",file,true);
-                    labels=copy;old=choice==empty?null:choice;Filters();filter.SelectedIndex=0;Render();
-                    if(position==FinishMode.Modal)Done();
-                }catch(Exception e) when(e is IOException or UnauthorizedAccessException){
-                    pick.SelectedItem=old??empty;ViewerDialog.Show(this,"Không thể ghi phân loại trên máy.");
+            bool restoring=false;
+            pick.SelectionChanged+=async (_,_)=>{
+                if(restoring||pick.SelectedItem is not string choice||choice==(old??empty)||selected!=row.Id)return;
+                var category=categories.FirstOrDefault(c=>c.Name==choice);
+                void Restore(){
+                    restoring=true;pick.SelectedItem=labels.GetValueOrDefault(row.Id)??empty;restoring=false;
                 }
+                if((choice!=empty && category==null)||!savingCategories.Add(row.Id)){Restore();return;}
+                pick.IsEnabled=false;
+                try{
+                    var reply=await fetch(new("classify",row.Id,CategoryId:category?.Id));
+                    if(shutdown)return;
+                    if(reply.Error!=null || reply.ClassifiedRequest!=row.Id){
+                        Restore();ViewerDialog.Show(this,reply.Error??"Chưa lưu được phân loại.");return;
+                    }
+                    if(category==null)labels.Remove(row.Id);else labels[row.Id]=category.Name;
+                    old=category?.Name;
+                    // Discard this machine's pre-SQL value only after the server confirms the change.
+                    ForgetLegacyLabel(row.Id);
+                    Filters();filter.SelectedIndex=0;Render();
+                    if(position==FinishMode.Modal)Done();
+                    Load();
+                }finally{savingCategories.Remove(row.Id);pick.IsEnabled=true;}
             };
             if(old!=null&&mode!=FinishMode.Modal){Done();return root;}
         }else{
-            var stars=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
-            headingRow.Children.Add(new Viewbox{Child=stars,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Right});
-            var note=new TextBox{TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
-                Height=44,MaxLength=1000,FontSize=13,Padding=new Thickness(8,5,8,5),Margin=new Thickness(0,6,0,7),
-                ToolTip="Nội dung đánh giá",VerticalContentAlignment=VerticalAlignment.Top};
-            note.Background=Brushes.Transparent;note.BorderThickness=default;
-            var editor=new Grid();
-            var hint=Text("Nhận xét (nếu có).",13,"#74899E");
-            hint.IsHitTestVisible=false;hint.Margin=new Thickness(10,5,0,0);hint.VerticalAlignment=VerticalAlignment.Top;
-            note.TextChanged+=(_,_)=>hint.Visibility=note.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
-            editor.Children.Add(note);editor.Children.Add(hint);
-            content.Children.Add(new Border{Child=editor,Background=Color("#F6FAFE"),BorderBrush=Color("#D7E6F3"),
-                BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Margin=note.Margin});
-            note.Margin=default;
-            int score=0;
-            var submit=Btn("Xác nhận",Submit,true);submit.HorizontalAlignment=HorizontalAlignment.Right;
-            submit.Margin=default;submit.Padding=new Thickness(18,6,18,6);submit.IsEnabled=false;content.Children.Add(submit);
-            void Paint(int count){
-                for(int j=0;j<5;j++){
-                    var shape=(System.Windows.Shapes.Path)((Button)stars.Children[j]).Content;
-                    shape.Fill=Color(j<count?"#FFC32E":"#FFF5D9");shape.Stroke=Color(j<count?"#FFAD08":"#F4BB45");
-                }
-            }
-            for(int n=1;n<=5;n++){
-                int rating=n;
-                var star=new System.Windows.Shapes.Path{Data=StarShape,Width=24,Height=24,Stretch=Stretch.Uniform,StrokeLineJoin=PenLineJoin.Round,StrokeThickness=1.1};
-                var b=Btn(star,()=>{score=rating;Paint(score);submit.IsEnabled=true;});
-                b.Template=(ControlTemplate)FindResource("HubQuietButton");b.Background=Brushes.Transparent;b.BorderThickness=default;
-                b.Width=33;b.Height=30;b.Padding=new Thickness(3);b.Margin=default;b.ToolTip=$"{n} sao";
-                b.MouseEnter+=(_,_)=>Paint(rating);stars.Children.Add(b);
-            }
-            stars.MouseLeave+=(_,_)=>Paint(score);Paint(0);
-            async void Submit(){
-                if(score<1||!content.IsEnabled)return;
-                content.IsEnabled=false;
-                var submitted=SupportListForm.SubmittedText(note.Text);
-                var reply=await fetch(new("rate",row.Id,Text:submitted,Stars:score));
-                if(shutdown)return;
-                if(reply.Error!=null||reply.RatedRequest!=row.Id){
-                    var verify=await fetch(new("history",Skip:Math.Max(0,rows.FindIndex(r=>r.Id==row.Id)/50*50)));
-                    if(verify.History?.Any(r=>r.Id==row.Id&&r.Stars==score)!=true){
-                        content.IsEnabled=true;
-                        if(!shutdown)ViewerDialog.Show(this,reply.Error??"Chưa nhận được xác nhận từ máy chủ.");
-                        return;
-                    }
-                }
+            ReviewEditor(row.Id,content,headingRow,false,(score,submitted)=>{
+                if(selected!=row.Id||!root.IsLoaded){Load();return;}
                 for(int i=0;i<rows.Count;i++)if(rows[i].Id==row.Id)rows[i]=row with{Stars=score};
                 Done();
                 ShowRating(score,submitted);
                 scroll.ScrollIntoView(scroll.Items[^1]);
                 Render();Load();
-            }
+            });
         }
         floatBox.Measure(new Size(385,double.PositiveInfinity));
         if(mode!=FinishMode.Modal)ReserveEnds(floatBox.DesiredSize.Height/((ScaleTransform)panel.LayoutTransform).ScaleY);

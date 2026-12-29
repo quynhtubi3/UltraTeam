@@ -21,7 +21,7 @@ internal sealed class SupportConversation : IDisposable
     private readonly bool staff;
     private Line[] previous=[];
     private bool initial=true;
-    private bool disposed;
+    private bool disposed,reviewing;
     internal ChatViewModel Chat {get;}
     internal Guid Id {get;}
     internal Action? ReleaseInput {get;set;}
@@ -47,7 +47,7 @@ internal sealed class SupportConversation : IDisposable
             if(!disposed&&Group)StopScreen?.Invoke();
         };
         dock=new SharingWindow(this,releaseInput:()=>ReleaseInput?.Invoke(),workspace:workspace,preferencesRoot:root);
-        dock.Activated+=(_,_)=>{if(!large&&!disposed)Calls.SelectAudio(true);};
+        dock.Activated+=(_,_)=>{if(!large&&!disposed&&!reviewing)Calls.SelectAudio(true);};
         dock.OpenSessionButton.Content="3TViewer • Hỗ trợ";
         panel=(ChatWorkspacePanel)dock.WorkspaceHost.Content;
         dock.ExpandSupport.Visibility=Visibility.Visible;
@@ -131,6 +131,10 @@ internal sealed class SupportConversation : IDisposable
     internal void UpdateMedia(Job job,DeskView view){
         var members=job.Members??[];
         Group=members.Length>1;
+        if(Group){
+            senderColors.ForSupport(false,0,requester);
+            foreach(var member in members)senderColors.ForSupport(true,member.Id,member.Name);
+        }
         if(workspace.Selected is {} selected){
             var slots=new[]{0}.Concat(Enumerable.Range(1,members.Length))
                 .Where(i=>i==0?staff:!staff||members[i-1].Id!=Self).ToArray();
@@ -242,6 +246,7 @@ internal sealed class SupportConversation : IDisposable
         line.SendReaction=choice=>disposed?Task.CompletedTask:reactionSender(ReactionLog.Encode(sequence,choice));
         if(tracked.Count>200)tracked.Remove(tracked.Keys.Min());
     }
+    readonly ViewModels.SenderPalette senderColors=new();
     readonly string requester;
     private int lastSequence;
     internal int ReadThrough=>!disposed && panel.PrivateChat.ShowingLatest?lastSequence:0;
@@ -264,9 +269,16 @@ internal sealed class SupportConversation : IDisposable
             Track(sequence);
         }
         if(Group){
-            if(tracked.TryGetValue(1,out var subject))subject.ArchiveSender=requester;
-            for(int i=0;i<lines.Length;i++)
-                if(tracked.TryGetValue(last-lines.Length+i+1,out var bubble))bubble.ArchiveSender=lines[i].Sender;
+            if(tracked.TryGetValue(1,out var subject)){
+                subject.SenderColor=senderColors.ForSupport(false,0,requester);
+                subject.ArchiveSender=requester;
+            }
+            for(int i=0;i<lines.Length;i++){
+                if(!tracked.TryGetValue(last-lines.Length+i+1,out var bubble))continue;
+                var line=lines[i];
+                bubble.SenderColor=senderColors.ForSupport(line.Staff,line.SenderId,line.Sender);
+                bubble.ArchiveSender=line.Sender;
+            }
         }
         lastSequence=last;
         Chat.SupportReceipt(peerReadThrough);
@@ -274,11 +286,31 @@ internal sealed class SupportConversation : IDisposable
         initial=false;
     }
 
+    internal void ShowReview(FrameworkElement card,Action close){
+        reviewing=true;Enlarge=null;Transfer=null;StopScreen=null;ReleaseInput=null;MediaCommand=null;
+        invite?.End();ClearOffer("Đã kết thúc");Calls.Dispose();
+        panel.ContextMenu=null;
+        panel.RecipientStrip.Visibility=Visibility.Collapsed;
+        panel.MemberButton.Visibility=Visibility.Collapsed;
+        panel.PrivateChat.ComposerBox.Visibility=Visibility.Collapsed;
+        panel.PrivateChat.Archive=true;
+        panel.IsEnabled=false;
+        dock.ExpandSupport.Visibility=Visibility.Collapsed;
+        dock.SupportActions.Content=card;
+        dock.SupportActions.Visibility=Visibility.Visible;
+        dock.CloseDockButton.Click+=(_,_)=>close();
+        dock.ExpandChat();
+        dock.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>{
+            var lines=panel.PrivateChat.Lines;
+            if(!disposed && lines.Items.Count>0)lines.ScrollIntoView(lines.Items[^1]);
+        }));
+    }
+
     public void Dispose()
     {
         if(disposed)return;
         disposed=true;invite?.End();StopScreen=null;
-        ClearOffer("Đã kết thúc");Calls.Dispose();MediaCommand=null;
+        ClearOffer("Đã kết thúc");if(!reviewing)Calls.Dispose();MediaCommand=null;
         ReleaseInput=null;
         dock.CloseFromEngine();
         workspace.Dispose();

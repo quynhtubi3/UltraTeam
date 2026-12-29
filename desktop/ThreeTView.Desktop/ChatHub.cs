@@ -26,7 +26,9 @@ internal sealed partial class ChatHub : Window
     readonly List<ThreadSummary> rows=[];
     readonly Stack<(int Id,string Name)> path=new();
     Dictionary<Guid,string> labels=[];
-    string? file;
+    SupportCategory[] categories=[];
+    bool catalogAvailable;
+    readonly HashSet<Guid> savingCategories=[];
     int version,teamVersion,selection;
     Guid selected;
     SupportConversation? live;
@@ -208,7 +210,7 @@ internal sealed partial class ChatHub : Window
         }));};
         Empty();Load();
     }
-    internal void Stop(){shutdown=true;version++;teamVersion++;selection++;Detach();Close();}
+    internal void Stop(){shutdown=true;CloseMiniReview();version++;teamVersion++;selection++;Detach();Close();}
     internal void SessionEnded(bool notify){
         if(shutdown)return;
         if(notify)ViewerDialog.Show(IsVisible && WindowState!=WindowState.Minimized?this:null,"Phiên hỗ trợ đã kết thúc.");
@@ -239,11 +241,12 @@ internal sealed partial class ChatHub : Window
     }
     void Shrink(){live?.Calls.SelectAudio(true);Mini=true;Detach();Hide();live?.Show();}
     internal void Open(){
-        Mini=false;Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();
+        CloseMiniReview();Mini=false;Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();
         if(current!=null)Active();
         if(staff)Team();
     }
     internal void Sync(Job? job,SupportConversation? session,Agent[] agents,bool refresh){
+        if(job!=null)CloseMiniReview();
         Photos(agents);
         if(staff){
             presence.Clear();
@@ -317,9 +320,26 @@ internal sealed partial class ChatHub : Window
         };
         card.Unloaded+=(_,_)=>timer.Stop();
         if(pickupNotice.Parent is Panel previous)previous.Children.Remove(pickupNotice);
-        var stack=new StackPanel{MaxWidth=350,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-        card.HorizontalAlignment=HorizontalAlignment.Stretch;stack.Children.Add(card);stack.Children.Add(pickupNotice);
-        return stack;
+        // The list spans the entire waiting area behind the clock. Its contents never
+        // participate in centering or scaling the clock.
+        var layout=new Grid{Width=PickupWidth+24,HorizontalAlignment=HorizontalAlignment.Center};
+        var spacer=new RowDefinition{Height=new GridLength(0)};
+        layout.RowDefinitions.Add(spacer);
+        layout.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        layout.RowDefinitions.Add(new RowDefinition());
+        card.Width=PickupWidth;
+        Grid.SetRow(card,1);Grid.SetRowSpan(pickupNotice,3);
+        card.IsHitTestVisible=false;
+        layout.Children.Add(pickupNotice);layout.Children.Add(card);
+        void CenterClock(){
+            if(Content is not FrameworkElement root || !root.IsAncestorOf(layout))return;
+            var top=layout.TranslatePoint(new Point(),root).Y;
+            spacer.Height=new GridLength(Math.Max(0,Math.Round((root.ActualHeight-card.ActualHeight)/2-top)));
+        }
+        layout.Loaded+=(_,_)=>CenterClock();
+        layout.SizeChanged+=(_,_)=>CenterClock();
+        card.SizeChanged+=(_,_)=>CenterClock();
+        return layout;
     }
     void Empty(){
         selected=default;selection++;if(tools.Parent is Panel owner)owner.Children.Remove(tools);
@@ -472,11 +492,15 @@ internal sealed partial class ChatHub : Window
                 FinishFallback();Render();history.Children.Add(Text(result.Error??"Cần cập nhật máy chủ.",13,"#BB3943"));return;
             }
             if(offset==0){
-                file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"3TCloud","SupportSdk","labels",result.Scope+".json");
+                catalogAvailable=result.Categories!=null;
+                categories=result.Categories??[];
+                var file=legacyLabelFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"3TCloud","SupportSdk","labels",result.Scope+".json");
                 try{labels=File.Exists(file)?JsonSerializer.Deserialize<Dictionary<Guid,string>>(File.ReadAllText(file))??[]:[];}
-                catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){labels=[];file=null;}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){labels=[];}
             }
             if(!staff)Photos(result.Agents.Where(a=>!online.Any(o=>o.Id==a.Id)));
+            if(staff)foreach(var item in result.History)
+                if(item.Category is {} saved)labels[item.Id]=saved;
             incoming.AddRange(result.History);
             rows.Clear();rows.AddRange(incoming);
             more=result.History.Length==50;
@@ -496,7 +520,7 @@ internal sealed partial class ChatHub : Window
     }
     void Filters(){
         var prev=filter.SelectedItem as string;
-        var options=staff?new[]{"Tất cả yêu cầu","Chưa phân loại"}.Concat(Categories.Concat(labels.Values).Distinct()).ToArray()
+        var options=staff?new[]{"Tất cả yêu cầu","Chưa phân loại"}.Concat(categories.Select(c=>c.Name).Concat(labels.Values).Distinct()).ToArray()
             :new[]{"Tất cả yêu cầu","Chưa đánh giá","5 sao","4 sao","3 sao","2 sao","1 sao"};
         filter.ItemsSource=options;filter.SelectedItem=options.Contains(prev)?prev:options[0];
     }
@@ -559,13 +583,16 @@ internal sealed partial class ChatHub : Window
         var archive=new ViewModels.ChatViewModel(_=>Task.CompletedTask);
         // Stored transcripts can exceed the live channel's rolling 200-message buffer.
         var messages=new Dictionary<long,ViewModels.ChatLine>();
-        archive.History.Add(messages[1]=new ViewModels.ChatLine(row.Requester,row.Subject,!staff,time:""));
+        var palette=row.Team.Contains(" → ")?new ViewModels.SenderPalette():null;
+        archive.History.Add(messages[1]=new ViewModels.ChatLine(row.Requester,row.Subject,!staff,time:""){
+            ArchiveSender=palette==null?"":row.Requester,SenderColor=palette?.ForSupport(false,0,row.Requester)??0});
         int sequence=1;
         foreach(var line in result.Lines){
             sequence++;
             if(ReactionLog.Apply(line,messages,staff,result.Self))continue;
             var mine=staff?line.Staff&&line.SenderId==result.Self:!line.Staff;
-            var item=new ViewModels.ChatLine(line.Sender,line.Text,mine,at:line.At){ArchiveSender=row.Team.Contains(" → ")?line.Sender:""};
+            var item=new ViewModels.ChatLine(line.Sender,line.Text,mine,at:line.At){
+                ArchiveSender=palette==null?"":line.Sender,SenderColor=palette?.ForSupport(line.Staff,line.SenderId,line.Sender)??0};
             archive.History.Add(messages[sequence]=item);
         }
         var panel=new Views.ChatPanel{DataContext=archive,Padding=new Thickness(6,0,6,4),
@@ -604,11 +631,14 @@ internal sealed partial class ChatHub : Window
         button.Template=(ControlTemplate)Application.Current.FindResource("SupportActionIcon");
         return button;
     }
-    readonly ContentControl pickupNotice=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
+    const double PickupWidth=350;
+    readonly ContentControl pickupNotice=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
     internal Func<DeskCommand,Task>? PickupCommand;
-    PickupDecision? displayedDecision;
+    Guid pickupJob;
     PickupOffer? displayedOffer;
+    PickupDecision[] pickupDecisions=[];
     Agent? displayedAgent;
+    int pickupIndex;
     HashSet<Guid> awaiting=[];
     bool pickupSupported;
     async void SendPickup(DeskCommand cmd,UIElement control){
@@ -618,29 +648,116 @@ internal sealed partial class ChatHub : Window
         finally{control.IsEnabled=true;}
     }
     void ShowPickup(DeskView data){
-        var offer=data.Pickups?.FirstOrDefault(o=>data.Jobs.Any(j=>j.Id==o.RequestId && j.Started==null && j.Ended==null));
+        var job=data.Jobs.FirstOrDefault(j=>j.Started==null && j.Ended==null && !j.Cancelled);
+        var offer=data.Pickups?.FirstOrDefault(o=>o.RequestId==job?.Id);
         var agent=offer==null?null:data.Agents.FirstOrDefault(a=>a.Id==offer.StaffId);
-        var decision=data.Jobs.FirstOrDefault(j=>j.Started==null&&j.Ended==null)?.PickupHistory?.LastOrDefault();
-        if(displayedOffer==offer&&displayedAgent==agent&&displayedDecision==decision)return;
-        displayedDecision=decision;
-        displayedOffer=offer;displayedAgent=agent;
-        pickupNotice.Content=null;
-        if(offer==null||agent==null){
-            if(decision is {Accepted:false}){
-                var rejected=new StackPanel();
-                rejected.Children.Add(Text(decision.Name.Split(" · ")[0]+" muốn được tiếp nhận yêu cầu của bạn?",13,"#81313A",true));
-                var status=Text("Đã từ chối",13,"#BB2436",true);
-                status.HorizontalAlignment=HorizontalAlignment.Right;status.Margin=new Thickness(0,8,0,0);
-                rejected.Children.Add(status);
-                pickupNotice.Content=new Border{Child=rejected,Effect=WaitingShadow(),CornerRadius=new CornerRadius(16),Padding=new Thickness(16,12,16,12),
-                    Margin=new Thickness(0,12,0,0),Background=Color("#FFEBED"),BorderBrush=Color("#FAC4CA"),BorderThickness=new Thickness(1)};
-            }
-            return;
+        var decisions=job?.PickupHistory??[];
+        var id=job?.Id??Guid.Empty;
+        if(pickupJob==id && displayedOffer==offer && displayedAgent==agent && pickupDecisions.SequenceEqual(decisions))return;
+        var latest=pickupJob!=id || displayedOffer?.Token!=offer?.Token || decisions.Length!=pickupDecisions.Length;
+        pickupJob=id;displayedOffer=offer;displayedAgent=agent;pickupDecisions=decisions.ToArray();
+        var pending=offer!=null && agent!=null?PickupPrompt(offer,agent):null;
+        var count=decisions.Length+(pending==null?0:1);
+        if(count==0){pickupNotice.Content=null;pickupIndex=0;return;}
+        var previous=pickupIndex;
+        pickupIndex=latest?count-1:Math.Clamp(pickupIndex,0,count-1);
+        var deck=new Grid{ClipToBounds=true,Background=Brushes.Transparent};
+        var strip=new Canvas{Width=PickupWidth+24};
+        deck.Children.Add(strip);
+        double top=0,bottom=0;
+        const double pitch=80;
+        foreach(var decision in decisions){
+            var name=decision.Name.Split(" · ")[0];
+            var details=new StackPanel();
+            var prompt=PickupText(name,decision.Accepted?"#185F49":"#81313A");
+            details.Children.Add(prompt);
+            var status=Text(decision.Accepted?"Đã chấp nhận":"Đã từ chối",12,decision.Accepted?"#087655":"#BB2436",true);
+            status.HorizontalAlignment=HorizontalAlignment.Right;status.Margin=new Thickness(0,2,0,0);
+            details.Children.Add(status);
+            var item=new Border{
+                Width=PickupWidth,Height=pitch-10,Margin=new Thickness(0,5,0,5),
+                Child=WithPortrait(name,decision.StaffId,32,details),CornerRadius=new CornerRadius(16),
+                Padding=new Thickness(16,5,16,5),BorderThickness=new Thickness(1),
+                Background=Color(decision.Accepted?"#E1F9ED":"#FFEBED"),BorderBrush=Color(decision.Accepted?"#ADE8D1":"#FAC4CA")
+            };
+            int index=strip.Children.Count;
+            item.PreviewMouseLeftButtonDown+=(_,e)=>{e.Handled=true;FocusCard(index,true);};
+            Canvas.SetLeft(item,12);item.RenderTransform=new TranslateTransform();
+            strip.Children.Add(item);
         }
+        if(pending!=null){
+            pending.Width=PickupWidth;
+            Panel.SetZIndex(pending,1);
+            Canvas.SetLeft(pending,12);
+            pending.RenderTransform=new TranslateTransform();
+            // Keep the action under the pointer through mouse-up, even off focus.
+            strip.Children.Add(pending);
+        }
+        void FocusCard(int index,bool animate){
+            pickupIndex=index;
+            for(int i=0;i<strip.Children.Count;i++){
+                var item=(Border)strip.Children[i];
+                bool bright=i==index || item==pending;
+                item.Opacity=bright?1:0.43;
+                item.Effect=bright?WaitingShadow():null;
+                int slot=i-index;
+                var offset=(TranslateTransform)item.RenderTransform;
+                var start=offset.Y;
+                offset.BeginAnimation(TranslateTransform.YProperty,null);
+                double naturalY=(slot<0?top:bottom)+slot*pitch;
+                // Keep one live offer with its original handlers as history scrolls behind it.
+                offset.Y=item==pending
+                    ? Math.Min(naturalY,Math.Max(0,deck.ActualHeight-item.DesiredSize.Height))
+                    : naturalY;
+                if(animate && Math.Abs(offset.Y-start)>0.1)
+                    offset.BeginAnimation(TranslateTransform.YProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                        start,offset.Y,TimeSpan.FromMilliseconds(200)){
+                        EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut},
+                        FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+            }
+        }
+        // The selected card starts immediately below the clock. Earlier
+        // decisions sit above it, later ones follow in chronological order.
+        void ArrangeCards(bool animate){
+            if(pickupNotice.Parent is not Grid layout || layout.Children[1] is not Border clock)return;
+            top=layout.RowDefinitions[0].ActualHeight;
+            bottom=top+clock.ActualHeight;
+            int target=pickupIndex;
+            if(animate)FocusCard(Math.Clamp(previous,0,count-1),false);
+            FocusCard(target,animate);
+        }
+        bool firstLayout=true;
+        double lastTop=-1;
+        deck.LayoutUpdated+=Reflow;
+        void Reflow(object? sender,EventArgs e){
+            if(!deck.IsLoaded || pickupNotice.Content!=deck || pickupNotice.Parent is not Grid layout)return;
+            var y=layout.RowDefinitions[0].ActualHeight;
+            if(lastTop==y)return;
+            lastTop=y;
+            ArrangeCards(false);
+        }
+        deck.SizeChanged+=(_,_)=>{
+            ArrangeCards(firstLayout && latest && pickupJob==id);
+            firstLayout=false;
+        };
+        deck.PreviewMouseWheel+=(_,e)=>{
+            e.Handled=true;
+            FocusCard(Math.Clamp(pickupIndex-Math.Sign(e.Delta),0,count-1),true);
+        };
+        pickupNotice.Content=deck;
+    }
+    static TextBlock PickupText(string name,string color){
+        var label=Text(name+" muốn được tiếp nhận yêu cầu của bạn?",13,color,true);
+        label.Margin=default;label.LineHeight=17;label.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;
+        label.MaxHeight=35;
+        label.TextTrimming=TextTrimming.CharacterEllipsis;label.ToolTip=label.Text;
+        return label;
+    }
+    Border PickupPrompt(PickupOffer offer,Agent agent){
         Photos([agent]);
         var body=new StackPanel();
         var display=agent.Name.Split(" · ")[0];
-        body.Children.Add(WithPortrait(display,agent.Id,32,Text(display+" muốn được tiếp nhận yêu cầu của bạn?",13,"#203E5E",true)));
+        body.Children.Add(WithPortrait(display,agent.Id,32,PickupText(display,"#203E5E")));
         var row=new DockPanel{Margin=new Thickness(0,6,0,0)};
         var actions=new StackPanel{Orientation=Orientation.Horizontal};
         void Reply(bool yes)=>SendPickup(new(yes?"approvePickup":"rejectPickup",offer.RequestId,OfferId:offer.Token),actions);
@@ -659,8 +776,8 @@ internal sealed partial class ChatHub : Window
         reviews.Template=(ControlTemplate)FindResource("HubQuietButton");
         ratings.Children.Add(reviews);
         row.Children.Add(ratings);body.Children.Add(row);
-        pickupNotice.Content=new Border{Child=body,Effect=WaitingShadow(),CornerRadius=new CornerRadius(16),Padding=new Thickness(16,12,16,12),
-            Margin=new Thickness(0,12,0,0),Background=Color("#FFF6D9"),BorderBrush=Color("#F7DB89"),BorderThickness=new Thickness(1)};
+        return new Border{Child=body,CornerRadius=new CornerRadius(16),Padding=new Thickness(16,7,16,7),
+            Margin=new Thickness(0,5,0,5),Background=Color("#FFF6D9"),BorderBrush=Color("#F7DB89"),BorderThickness=new Thickness(1)};
     }
     readonly StackPanel waiting=new();
     readonly TextBlock queueTitle=Text("Chờ tiếp nhận",15,bold:true);

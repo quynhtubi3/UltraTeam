@@ -132,7 +132,30 @@ public sealed class NativeSurface:HwndHost {
         if(msg==0x210 && (wp.ToInt64()&0xffff)==1 && loading!=null)Dispatcher.BeginInvoke(new Action(PositionLoading));
         return base.WndProc(hwnd,msg,wp,lp,ref handled);
     }
-    protected override HandleRef BuildWindowCore(HandleRef parent){HandleValue=CreateWindowExW(0,"STATIC","",0x52000004,0,0,1,1,parent.Handle,0,0,0);if(HandleValue==0)throw new InvalidOperationException("Không tạo được vùng hiển thị native.");EnableDrop();SetWaiting(waitingText,animate);return new(this,HandleValue);}
+    [DllImport("user32.dll",SetLastError=true)] private static extern nint SetParent(nint child,nint parent);
+    private nint pendingHandle;
+    // The engine requires a visible application owner even during authentication.
+    // Keep its parent HWND stable. Only the empty wrapper moves, before video starts.
+    internal nint Prepare(nint owner){
+        if(owner==0 || !IsWindowVisible(owner) || pendingHandle!=0 || HandleValue!=0)
+            throw new InvalidOperationException("Không tìm thấy cửa sổ kết nối.");
+        pendingHandle=CreateWindowExW(0,"STATIC","",0x42000004,0,0,1,1,owner,0,0,0);
+        if(pendingHandle==0)throw new InvalidOperationException("Không tạo được vùng hiển thị native.");
+        return pendingHandle;
+    }
+    internal void CancelPreparation(){
+        if(pendingHandle!=0){DestroyWindow(pendingHandle);pendingHandle=0;}
+    }
+    protected override HandleRef BuildWindowCore(HandleRef parent){
+        if(pendingHandle!=0){
+            if(SetParent(pendingHandle,parent.Handle)==0)
+                throw new InvalidOperationException("Không thể gắn màn hình điều khiển.");
+            HandleValue=pendingHandle;
+            pendingHandle=0;
+        }else HandleValue=CreateWindowExW(0,"STATIC","",0x52000004,0,0,1,1,parent.Handle,0,0,0);
+        if(HandleValue==0)throw new InvalidOperationException("Không tạo được vùng hiển thị native.");
+        EnableDrop();SetWaiting(waitingText,animate);return new(this,HandleValue);
+    }
     protected override void DestroyWindowCore(HandleRef handle){ClearLoading();
         if(dropTarget!=null){SurfaceFileDrop.RevokeDragDrop(handle.Handle);dropTarget=null;}
         DragAcceptFiles(handle.Handle,false);

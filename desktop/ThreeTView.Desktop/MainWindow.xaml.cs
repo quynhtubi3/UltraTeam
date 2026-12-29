@@ -57,8 +57,8 @@ public partial class MainWindow:Window {
         }
         foreach(var old in chatSessions.Keys.Where(session=>!model.Sessions.Contains(session)).ToArray()){old.PropertyChanged-=chatSessions[old];chatSessions.Remove(old);chats.Remove(old);rememberedPartners.Remove(old);}
         foreach(var session in model.Sessions){
-            if(!chatSessions.ContainsKey(session)){PropertyChangedEventHandler changed=(_,e)=>{if(e.PropertyName is nameof(RemoteSession.Presenting) or nameof(RemoteSession.ComputerName))RememberPartner(session);if(e.PropertyName is nameof(RemoteSession.IsClosed) or nameof(RemoteSession.IsEnded) or nameof(RemoteSession.Title) or nameof(RemoteSession.ComputerName))UpdateChats();};chatSessions.Add(session,changed);session.PropertyChanged+=changed;}
-            if(session.IsClosed || session.IsEnded)chats.Remove(session);
+            if(!chatSessions.ContainsKey(session)){PropertyChangedEventHandler changed=(_,e)=>{if(e.PropertyName is nameof(RemoteSession.Presenting) or nameof(RemoteSession.ComputerName))RememberPartner(session);if(e.PropertyName is nameof(RemoteSession.Approved) or nameof(RemoteSession.IsClosed) or nameof(RemoteSession.IsEnded) or nameof(RemoteSession.Title) or nameof(RemoteSession.ComputerName))UpdateChats();};chatSessions.Add(session,changed);session.PropertyChanged+=changed;}
+            if(session.IsClosed || session.IsEnded || !session.Approved)chats.Remove(session);
             else chats.Upsert(session,session.Title,session.Chat,session.Disconnect);
         }
         if(chats.Recipients.Count>0){
@@ -96,7 +96,7 @@ public partial class MainWindow:Window {
         RemoteIdBox.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Down){RecentPartnerToggle.IsChecked=true;ReloadRecentPartners();if(RecentPartnerList.Items.Count>0)RecentPartnerList.SelectedIndex=0;RecentPartnerList.Focus();e.Handled=true;}};
         model.HostWindow=()=>new WindowInteropHelper(this).Handle;
         viewers=new ViewerWindowSet(model,anchor=>{var dock=EnsureChatDock();dock.AttachViewer(anchor);return dock;});
-        model.OpenViewer=viewers.OpenAsync;model.CloseViewer=viewers.Remove;model.RestoreViewer=viewers.Focus;
+        model.OpenViewer=viewers.OpenWhenApprovedAsync;model.CloseViewer=viewers.Remove;model.RestoreViewer=viewers.Focus;
         // Choosing a machine's chat also brings that machine's video into view.
         chats.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(ChatWorkspaceViewModel.Selected)&&chats.Selected is { } item&&item.Key is RemoteSession session)viewers?.Display(session);};
         model.AddRemoteSession=()=>{if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Show();Activate();RemoteIdBox.Focus();RemoteIdBox.SelectAll();};

@@ -91,13 +91,15 @@ public partial class ViewerWindow:Window {
         SetInputActive(false);
     }
 
-    public Task<nint> AddSessionAsync(RemoteSession session){
+    public Task<nint> AddSessionAsync(RemoteSession session)=>AddSessionAsync(session,null);
+    internal Task<nint> AddSessionAsync(RemoteSession session,NativeSurface? prepared){
         Dispatcher.VerifyAccess();
         if(retired || closing)throw new InvalidOperationException("Cửa sổ xem đang đóng.");
         if(surfaceReady.TryGetValue(session,out var existing))return existing.Task;
         if(surfaces.Count>=12)throw new InvalidOperationException("Tối đa 12 máy trong một cửa sổ xem.");
         // Each worker keeps the same parent HWND across layout and visibility changes.
-        var surface=new NativeSurface{Visibility=Visibility.Hidden};
+        var surface=prepared??new NativeSurface();
+        surface.Visibility=Visibility.Hidden;
         surface.FilesDropped+=paths=>QueueDrop(session,paths);
         surface.SetWaiting(session.Status);
         var ready=new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);

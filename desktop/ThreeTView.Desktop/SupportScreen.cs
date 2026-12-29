@@ -79,7 +79,7 @@ internal sealed class SupportScreen : IAsyncDisposable
                     timeout.Stop();timeout.Start();
                 };
                 UpdateLink();
-                return windows.OpenAsync(session);
+                return windows.OpenWhenApprovedAsync(session);
             };
             model.RestoreViewer=windows.Focus;
             model.CloseViewer=session=>{

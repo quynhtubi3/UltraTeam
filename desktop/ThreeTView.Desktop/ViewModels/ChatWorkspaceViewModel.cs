@@ -17,6 +17,8 @@ public sealed class ChatRecipient:Observable {
     public bool IsAll {get;}
     internal bool Incoming {get;set;}
     internal bool[] Sharing=>Chat.MediaIntent;
+    internal SenderPalette Palette {get;}=new();
+    internal string MemberKey {get;}=Guid.NewGuid().ToString("N");
     internal ObservableCollection<BroadcastMessage> Timeline {get;}=[];
     internal ObservableCollection<object> Conversation {get;}=[];
     internal string RoomDraft {get;set;}="";
@@ -139,7 +141,9 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
                 }
             }
             if(room!=Selected || ViewingRoom?.Invoke()!=true)chat.RecordGroupAlert(author,text);
-            Append(room,new(text,author));
+            // Direct peers have a connection identity even if two computers use the same name.
+            var key=item.Incoming || author==item.Chat.RemoteName?item.MemberKey:"relay:"+author;
+            Append(room,new(text,author){SenderColor=room.Palette.For(key)});
         }
         if(incoming)chat.RoomMessage=(local,text)=>{
             if(RoomFor(item)!=all)return;
@@ -198,7 +202,7 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
         (room.Calls as LocalMedia)?.Bind([]);
 #endif
         if(Selected==room)Selected=Recipients.FirstOrDefault(item=>!item.IsAll);
-        Recipients.Remove(room);room.RoomDraft="";room.Timeline.Clear();room.Conversation.Clear();room.SetGroupUnread(0);
+        Recipients.Remove(room);room.RoomDraft="";room.Timeline.Clear();room.Palette.Clear();room.Conversation.Clear();room.SetGroupUnread(0);
     }
     private void Refresh(){
         var previous=Selected;
@@ -237,6 +241,10 @@ public sealed class ChatWorkspaceViewModel:Observable,IDisposable {
                     if(!room.Conversation.Contains(entry))room.Conversation.Add(entry);
                 }
             var peers=Participants(room).ToArray();
+            foreach(var peer in peers){
+                room.Palette.For(peer.MemberKey);
+                if(!peer.Incoming)foreach(var name in peer.Chat.OtherMembers)room.Palette.For("relay:"+name);
+            }
             if(peers.Length>0)room.Chat.StartedAt=room==all?first:peers[0].Chat.GroupStart??peers[0].Chat.StartedAt;
             var names=peers.SelectMany(member=>member.Incoming?new[]{member.Name}.AsEnumerable():member.Chat.OtherMembers.Prepend(member.Name));
             room.SetGroupUnread(Participants(room).Sum(member=>member.Chat.GroupUnread));

@@ -22,6 +22,23 @@ internal sealed partial class SqlDeskStore
         return ShortSubject(full)==subject ? full : subject;
     }
 
+    internal async Task<DeskView> Classify(int staff,DeskCommand request,DateTimeOffset now,CancellationToken ct)
+    {
+        using var db=new SqlConnection(cs);
+        await db.OpenAsync(ct);
+        using var cmd=db.CreateCommand();
+        cmd.CommandText=@"UPDATE c SET SupportCategoryId=@category
+            FROM dbo.CustomerComments c
+            WHERE c.SupportRequestId=@request AND c.UserID=@staff AND c.SupportEnded IS NOT NULL
+            AND (@category IS NULL OR EXISTS(SELECT 1 FROM dbo.ThreeTSupportCategories WHERE Id=@category AND IsActive=1));
+            SELECT @@ROWCOUNT;";
+        cmd.Parameters.AddWithValue("@staff",staff);
+        cmd.Parameters.AddWithValue("@request",request.Id);
+        cmd.Parameters.Add("@category",System.Data.SqlDbType.Int).Value=(object?)request.CategoryId??DBNull.Value;
+        if(await cmd.ExecuteScalarAsync(ct) is int count && count>0)return new(now,[],[],[],ClassifiedRequest:request.Id);
+        return new(now,[],[],[],Error:"Không thể lưu phân loại cho yêu cầu này.");
+    }
+
     internal async Task<DeskView> History(Actor actor,DeskCommand request,DateTimeOffset now,CancellationToken ct)
     {
         var staff=actor.Staff;
@@ -64,6 +81,23 @@ internal sealed partial class SqlDeskStore
                 return new(now,[],[],[],Error:"Không tìm thấy hội thoại.");
             return new(now,[],[],JsonSerializer.Deserialize<ChatLine[]>(json)??[],Self:staff?.Id??0,Scope:scope,RatingComment:detailReader[1] as string);
         }
+        List<SupportCategory>? categories=null;
+        string categoryColumn="",categoryJoin="";
+        if(staff!=null){
+            // Older installations can still open history before the migration runs.
+            cmd.CommandText=@"SELECT CASE WHEN OBJECT_ID(N'dbo.ThreeTSupportCategories',N'U') IS NOT NULL
+                AND COL_LENGTH('dbo.CustomerComments','SupportCategoryId') IS NOT NULL THEN 1 ELSE 0 END";
+            if(await cmd.ExecuteScalarAsync(ct) is 1){
+                if(request.Skip==0){
+                    categories=[];
+                    cmd.CommandText="SELECT Id,Name FROM dbo.ThreeTSupportCategories WHERE IsActive=1 ORDER BY SortOrder,Id";
+                    using var catalog=await cmd.ExecuteReaderAsync(ct);
+                    while(await catalog.ReadAsync(ct))categories.Add(new(catalog.GetInt32(0),catalog.GetString(1)));
+                }
+                categoryColumn=",MAX(cat.Name) OVER(PARTITION BY p.SupportRequestId)";
+                categoryJoin=" LEFT JOIN dbo.ThreeTSupportCategories cat ON cat.Id=c.SupportCategoryId AND c.UserID=@staff ";
+            }
+        }
         cmd.CommandText=@"WITH page AS (
             SELECT c.SupportRequestId,MAX(c.SupportEnded) ended,MAX(c.SupportStars) stars
             FROM dbo.CustomerComments c"+where+@"
@@ -71,8 +105,8 @@ internal sealed partial class SqlDeskStore
             OFFSET @skip ROWS FETCH NEXT 50 ROWS ONLY)
             SELECT p.SupportRequestId,p.ended,p.stars,c.Subject,c.SupportRequester,c.SupportStaffName,c.UserID,c.SupportFinal,
                    CASE WHEN RIGHT(c.Subject,1)=N'…' THEN CONVERT(nvarchar(max),c.Detail) END,
-                   MIN(c.SupportStarted) OVER(PARTITION BY p.SupportRequestId)
-            FROM page p JOIN dbo.CustomerComments c ON c.SupportRequestId=p.SupportRequestId
+                   MIN(c.SupportStarted) OVER(PARTITION BY p.SupportRequestId)"+categoryColumn+@"
+            FROM page p JOIN dbo.CustomerComments c ON c.SupportRequestId=p.SupportRequestId"+categoryJoin+@"
             ORDER BY p.ended DESC,p.SupportRequestId,c.SupportStarted,c.Id";
         cmd.Parameters.AddWithValue("@skip",request.Skip);
         using var reader=await cmd.ExecuteReaderAsync(ct);
@@ -85,9 +119,9 @@ internal sealed partial class SqlDeskStore
                 rows[^1]=rows[^1] with {Team=rows[^1].Team+" → "+name,FinalStaffId=reader[7] is true?staffId:rows[^1].FinalStaffId};
             else rows.Add(new(id,HistorySubject(reader[3].ToString()??"",reader[8].ToString()??""),reader[4].ToString()??"",name,
                 reader.GetFieldValue<DateTimeOffset>(1),reader.IsDBNull(2)?null:Convert.ToInt32(reader[2]),staffId,
-                reader.IsDBNull(9)?null:reader.GetFieldValue<DateTimeOffset>(9)));
+                reader.IsDBNull(9)?null:reader.GetFieldValue<DateTimeOffset>(9),reader.FieldCount>10?reader[10] as string:null));
         }
-        return new(now,[],[],[],History:rows.ToArray(),Scope:scope);
+        return new(now,[],[],[],History:rows.ToArray(),Scope:scope,Categories:categories?.ToArray());
     }
 
     internal async Task<List<Agent>> Reports(int self,int parent,CancellationToken ct)

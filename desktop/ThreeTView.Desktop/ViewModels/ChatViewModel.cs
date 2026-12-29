@@ -57,6 +57,8 @@ public class ChatLine:TimedMessage {
         if(mine)MyReaction=index;
         Changed(nameof(SelectedFace));Changed(nameof(HasReactions));Changed(nameof(ReactionHint));
     }
+    private int senderColor;
+    public int SenderColor {get=>senderColor;internal set=>Set(ref senderColor,value);}
     string archiveSender="";
     public string ArchiveSender {get=>archiveSender;set=>Set(ref archiveSender,value);}
     private bool delivered;
