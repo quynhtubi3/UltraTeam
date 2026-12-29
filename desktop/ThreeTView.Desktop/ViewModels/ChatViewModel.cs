@@ -8,7 +8,8 @@ public abstract class TimedMessage:Observable {
     public string Time {get;}
     bool tail=true;
     string divider="";
-    public bool ShowTime=>tail&&Time.Length!=0;
+    internal bool AlwaysTime {get;set;}
+    public bool ShowTime=>(tail||AlwaysTime)&&Time.Length!=0;
     public string Divider {get=>divider;private set=>Set(ref divider,value);}
     protected TimedMessage(DateTimeOffset? at=null,string? time=null){
         At=at??DateTimeOffset.Now;

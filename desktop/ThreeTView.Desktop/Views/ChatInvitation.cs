@@ -16,6 +16,13 @@ internal sealed class ChatInvitation : Border
     readonly DateTimeOffset expires;
     Action<bool>? reply;
 
+    internal static TextBlock Timestamp(DateTimeOffset at){
+        var label=new TextBlock{Text=at.LocalDateTime.ToString("HH:mm"),FontSize=9,Opacity=.78,
+            HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};
+        label.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+        return label;
+    }
+
     internal ChatInvitation(ChatViewModel chat,string text,DateTimeOffset until,Action<bool> answer,bool outgoing=false,string? resolved=null)
     {
         expires=until;reply=answer;
@@ -46,7 +53,16 @@ internal sealed class ChatInvitation : Border
             };
             actions.Children.Add(b);
         }
-        if(resolved!=null){End(resolved);chat.History.Add(this);return;}
+        if(resolved!=null){
+            End(resolved);
+            var status=panel.Children[panel.Children.Count-1];
+            panel.Children.Remove(status);
+            var footer=new Grid{Margin=new Thickness(0,4,0,0)};
+            ((FrameworkElement)status).Margin=default;
+            footer.Children.Add(Timestamp(until));
+            footer.Children.Add(status);panel.Children.Add(footer);
+            chat.History.Add(this);return;
+        }
         timeout.Interval=TimeSpan.FromMilliseconds(Math.Max(1,(until-DateTimeOffset.UtcNow).TotalMilliseconds));
         timeout.Tick+=(_,_)=>End();timeout.Start();
         chat.ShowInvitation(this);

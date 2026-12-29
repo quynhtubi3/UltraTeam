@@ -55,7 +55,16 @@ public partial class ViewerWindow:Window {
     private WindowState restoreState=WindowState.Normal;
 
     public ViewerWindow(MainViewModel model,Func<ViewerWindow,SharingWindow>? dockFactory=null){
-        InitializeComponent();this.model=model;this.dockFactory=dockFactory;DataContext=model;Focusable=true;
+        InitializeComponent();
+        SourceInitialized+=(_,_)=>{
+            var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var area=new MonitorInfo{Size=(uint)Marshal.SizeOf<MonitorInfo>()};
+            if(!GetMonitorInfoW(MonitorFromWindow(handle,2),ref area))return;
+            var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            Width=Math.Min(Width,(area.Work.Right-area.Work.Left)/dpi.DpiScaleX);
+            Height=Math.Min(Height,(area.Work.Bottom-area.Work.Top)/dpi.DpiScaleY);
+        };
+        this.model=model;this.dockFactory=dockFactory;DataContext=model;Focusable=true;
 #if SUPPORT_SDK
         AddTabButton.Visibility=Visibility.Collapsed;
 #endif

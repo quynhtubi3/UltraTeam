@@ -128,7 +128,7 @@ internal sealed partial class SqlDeskStore(string cs,string pendingFolder) : IDe
                 return;
             }
             var members=j.Members??[new Member(j.StaffId,j.StaffName,j.Started??ended)];
-            var transcript=j.Transcript??[];
+            var transcript=EncodeTranscript(j);
             foreach(var person in members){
                 using var history=db.CreateCommand();
                 history.Transaction=transaction;
@@ -155,7 +155,7 @@ internal sealed partial class SqlDeskStore(string cs,string pendingFolder) : IDe
                 p.AddWithValue("@final",final);
                 p.AddWithValue("@client",j.CustomerId);
                 p.AddWithValue("@name",person.Name);
-                p.AddWithValue("@chat",JsonSerializer.Serialize(transcript));
+                p.AddWithValue("@chat",transcript);
                 p.AddWithValue("@from",person.From);p.AddWithValue("@machine",j.Machine);p.AddWithValue("@address",j.Address);
                 await history.ExecuteNonQueryAsync(ct);
             }

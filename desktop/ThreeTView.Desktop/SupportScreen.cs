@@ -32,7 +32,7 @@ internal sealed class SupportScreen : IAsyncDisposable
         this.customer=customer;
         this.stop=stop;
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "3TCloud","SupportSdk",customer?"customer":"staff");
+            "3TCloud","SupportSdk",customer?"customer":Path.Combine("staff",conversation.Id.ToString("N")));
         Directory.CreateDirectory(root);
         reservation=new Mutex(false,App.InstanceName(root),out var free);
         try

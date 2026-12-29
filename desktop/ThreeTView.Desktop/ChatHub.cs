@@ -165,7 +165,7 @@ internal sealed partial class ChatHub : Window
         searchBox.Children.Add(searchLine);searchBox.Children.Add(hint);
         search.TextChanged+=(_,_)=>hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         DockTop(left,new Border{Background=Brushes.White,BorderBrush=Color("#CEDFEB"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(9),Margin=new Thickness(1,14,1,8),Child=searchBox});
-        filter.Style=(Style)FindResource("HubPicker");DockTop(left,filter);DockTop(left,pinned);
+        filter.Style=(Style)FindResource("HubPicker");DockTop(left,filter);var openList=Scroll(pinned);openList.MaxHeight=300;DockTop(left,openList);
         search.TextChanged+=(_,_)=>Render();filter.SelectionChanged+=(_,_)=>Render();
         left.Children.Add(Scroll(history));
         DockTop(middle,head);
@@ -239,6 +239,7 @@ internal sealed partial class ChatHub : Window
         ClearPinned();
         live?.RestorePanel();
     }
+    internal void LeaveMini(){Mini=false;Show();Activate();}
     void Shrink(){live?.Calls.SelectAudio(true);Mini=true;Detach();Hide();live?.Show();}
     internal void Open(){
         CloseMiniReview();Mini=false;Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();
@@ -428,23 +429,69 @@ internal sealed partial class ChatHub : Window
         head.Children.Clear();toolbar.Children.Clear();
         var peer=ActivePeer();
         BuildPinned(peer);
-        SelectCard((Button)pinned.Children[0],true);
+        RefreshActiveBadge();SelectCard((Button)pinned.Children[0],true);
         ShowHeader(peer,current.Content,current.StaffId,live,tools);
         live?.Calls.SelectAudio(true);
         center.Content=live==null?WaitingCard(current.Requested):live.TakePanel();
         Render();
     }
     string ActivePeer()=>current!.Members is {Length:>1} team?"Nhóm hỗ trợ · "+(team.Length+1):staff?current.Requester:current.Automatic&&current.Started==null?"Tất cả":current.StaffName.Length>0?current.StaffName:"Hỗ trợ trực tuyến";
+    internal Action<Guid>? SwitchRoom;
+    Job[] openJobs=[];
+    string openSignature="";
+    static string BadgeText(int unread)=>unread>9?"9+":unread.ToString();
+    static Border UnreadBadge(int unread){
+        var count=Text(BadgeText(unread),11,"#FFFFFF",true);
+        count.Margin=default;count.TextWrapping=TextWrapping.NoWrap;
+        count.TextAlignment=TextAlignment.Center;
+        count.VerticalAlignment=VerticalAlignment.Center;
+        return new Border{Width=20,Height=20,CornerRadius=new CornerRadius(10),
+            Background=Color("#DE344B"),Child=count,Visibility=unread>0?Visibility.Visible:Visibility.Collapsed};
+    }
+    readonly Border activeUnread=UnreadBadge(0);
+    void RefreshActiveBadge(){
+        var unread=openJobs.FirstOrDefault(j=>j.Id==current?.Id)?.Unread??0;
+        activeUnread.Visibility=selected!=Guid.Empty&&unread>0?Visibility.Visible:Visibility.Collapsed;
+        ((TextBlock)activeUnread.Child).Text=BadgeText(unread);
+    }
+    void OtherRooms(){
+        if(!staff||current==null||pinned.Children.Count==0)return;
+        RefreshActiveBadge();
+        var others=openJobs.Where(j=>j.Id!=current.Id).ToArray();
+        var signature=string.Join("|",others.Select(j=>$"{j.Id}/{j.Unread}/{j.Members?.Length}"));
+        if(signature==openSignature&&pinned.Children.Count==others.Length+1)return;
+        openSignature=signature;
+        while(pinned.Children.Count>1)pinned.Children.RemoveAt(1);
+        foreach(var job in others){
+            var card=new StackPanel();
+            var top=new DockPanel();
+            if(job.Unread>0){
+                var badge=UnreadBadge(job.Unread);
+                DockPanel.SetDock(badge,Dock.Right);top.Children.Add(badge);
+            }
+            top.Children.Add(Text("●  Đang hỗ trợ",12,"#13795B",true));
+            card.Children.Add(top);card.Children.Add(RequestTitle(job.Content));
+            card.Children.Add(WithPortrait(job.Requester,0,30,Text(job.Requester,13,"#526F88")));
+            var button=Btn(card,()=>SwitchRoom?.Invoke(job.Id));
+            button.ToolTip=RequestTip(job.Content);
+            card.SetBinding(WidthProperty,new System.Windows.Data.Binding("ActualWidth"){Source=button,Converter=new CardWidth()});
+            pinned.Children.Add(button);SelectCard(button,false);
+        }
+    }
     void BuildPinned(string peer){
         if(current!=null&&pinned.Children.Count==0){
             var card=new StackPanel();
-            card.Children.Add(Text(live==null?"●  Chờ tiếp nhận":"●  Đang hỗ trợ",12,"#13795B",true));
+            var top=new DockPanel();
+            if(activeUnread.Parent is Panel old)old.Children.Remove(activeUnread);
+            DockPanel.SetDock(activeUnread,Dock.Right);top.Children.Add(activeUnread);
+            top.Children.Add(Text(live==null?"●  Chờ tiếp nhận":"●  Đang hỗ trợ",12,"#13795B",true));
+            card.Children.Add(top);
             card.Children.Add(RequestTitle(current.Content));
             card.Children.Add(WithPortrait(peer,staff||live?.Group==true?0:current.StaffId,30,Text(peer,13,"#526F88")));
             var back=Btn(card,Active);
             back.ToolTip=RequestTip(current.Content);ToolTipService.SetShowDuration(back,60000);
             card.SetBinding(WidthProperty,new System.Windows.Data.Binding("ActualWidth"){Source=back,Converter=new CardWidth()});
-            pinned.Children.Add(back);pinned.Margin=new Thickness(0,0,0,5);
+            pinned.Children.Add(back);OtherRooms();pinned.Margin=new Thickness(0,0,0,5);
             if(live==null)tools.Children.Add(Btn("Hủy yêu cầu",()=>CancelPending?.Invoke()));
             else{
                 HeaderTools(live,tools);
@@ -560,7 +607,7 @@ internal sealed partial class ChatHub : Window
     async void Read(ThreadSummary row,FinishMode mode){
         pendingFinish=Guid.Empty;
         live?.Calls.SelectAudio(false);
-        var rev=++selection;selected=row.Id;Render();
+        var rev=++selection;selected=row.Id;RefreshActiveBadge();Render();
         if(pinned.Children.Count>0)SelectCard((Button)pinned.Children[0],false);
         void ArchiveHeader(){
             if(current==null)ClearPinned();
@@ -584,8 +631,11 @@ internal sealed partial class ChatHub : Window
         // Stored transcripts can exceed the live channel's rolling 200-message buffer.
         var messages=new Dictionary<long,ViewModels.ChatLine>();
         var palette=row.Team.Contains(" → ")?new ViewModels.SenderPalette():null;
-        archive.History.Add(messages[1]=new ViewModels.ChatLine(row.Requester,row.Subject,!staff,time:""){
+        archive.History.Add(messages[1]=new ViewModels.ChatLine(row.Requester,row.Subject,!staff,at:result.Requested??row.Started??row.Ended){AlwaysTime=true,
             ArchiveSender=palette==null?"":row.Requester,SenderColor=palette?.ForSupport(false,0,row.Requester)??0});
+        foreach(var decision in result.Decisions??[])
+            _=new Views.ChatInvitation(archive,decision.Name.Split(" · ")[0]+" muốn được tiếp nhận yêu cầu của bạn?",
+                decision.At,_=>{},resolved:decision.Accepted?"Đã chấp nhận":"Đã từ chối");
         int sequence=1;
         foreach(var line in result.Lines){
             sequence++;
@@ -672,8 +722,10 @@ internal sealed partial class ChatHub : Window
             var prompt=PickupText(name,decision.Accepted?"#185F49":"#81313A");
             details.Children.Add(prompt);
             var status=Text(decision.Accepted?"Đã chấp nhận":"Đã từ chối",12,decision.Accepted?"#087655":"#BB2436",true);
-            status.HorizontalAlignment=HorizontalAlignment.Right;status.Margin=new Thickness(0,2,0,0);
-            details.Children.Add(status);
+            status.HorizontalAlignment=HorizontalAlignment.Right;status.Margin=default;
+            var footer=new Grid{Margin=new Thickness(0,2,0,0)};
+            footer.Children.Add(Views.ChatInvitation.Timestamp(decision.At));
+            footer.Children.Add(status);details.Children.Add(footer);
             var item=new Border{
                 Width=PickupWidth,Height=pitch-10,Margin=new Thickness(0,5,0,5),
                 Child=WithPortrait(name,decision.StaffId,32,details),CornerRadius=new CornerRadius(16),
@@ -765,6 +817,11 @@ internal sealed partial class ChatHub : Window
         actions.Children.Add(SupportAction("Từ chối","M5,5 L15,15 M15,5 L5,15",()=>Reply(false),true));
         DockPanel.SetDock(actions,Dock.Right);row.Children.Add(actions);
         var ratings=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        if(offer.At is {} at){
+            var time=Views.ChatInvitation.Timestamp(at);
+            time.Margin=new Thickness(0,0,10,0);
+            ratings.Children.Add(time);
+        }
         ratings.Children.Add(Stars(1,1));
         var average=Text(agent.Votes>0?$"{agent.Average:0.0}":"—",13,"#25435D",true);
         average.VerticalAlignment=VerticalAlignment.Center;
@@ -791,7 +848,9 @@ internal sealed partial class ChatHub : Window
         awaiting=next;pickupSupported=data.Pickups!=null;
         otherWaiting=data.OtherWaiting??[];
         selfId=data.Self;
-        UpdateQueue(data.Jobs,busy);
+        openJobs=data.Jobs.Where(j=>j.Started!=null&&j.Ended==null).ToArray();
+        OtherRooms();
+        UpdateQueue(data.Jobs,busy&&data.FocusJob==null);
     }
     bool queueBusy;
     internal void UpdateQueue(Job[] jobs,bool busy){

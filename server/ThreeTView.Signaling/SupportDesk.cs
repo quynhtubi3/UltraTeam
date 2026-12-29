@@ -19,6 +19,8 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
     }
     private readonly SemaphoreSlim gate=new(1,1);
     private Dictionary<Guid,Job>? jobs;
+    private readonly Dictionary<(Guid Job,int Staff),int> staffReads=[];
+    private readonly HashSet<int> multi=[];
     private readonly Dictionary<Guid,PickupOffer> pickups=[];
     private readonly Dictionary<(Guid Job,int Staff),MediaOffer> media=[];
     private readonly Dictionary<Guid,List<ChatLine>> chats=[];
@@ -118,7 +120,9 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 Index(value);
             }
             var current=jobs.Values.Where(j=>j.Ended==null).ToArray();
-            bool Available(int id)=>online.Any(a=>a.Id==id)&&!current.Any(j=>j.Started!=null&&Eligible(j,id));
+            multi.RemoveWhere(id=>!online.Any(a=>a.Id==id));
+            if(staff!=null && c.FocusJob.HasValue)multi.Add(staff.Id);
+            bool Available(int id)=>online.Any(a=>a.Id==id)&&(multi.Contains(id)||!current.Any(j=>j.Started!=null&&Eligible(j,id)));
             // Revoke a pending transfer as soon as the roster observes an unavailable recipient.
             // Persist the revocation so reconnecting or restarting cannot revive the invitation.
             async Task CleanTransfers(){
@@ -161,7 +165,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 if(staff==null||!jobs.TryGetValue(c.Id,out var waiting)||waiting.Started!=null||waiting.Ended!=null||
                     waiting.Cancelled||waiting.Automatic||Mine(waiting)||!Available(staff.Id))
                     return Error("Không thể yêu cầu tiếp nhận lúc này.");
-                if(!pickups.TryAdd(c.Id,new(c.Id,staff.Id,Guid.NewGuid())))
+                if(!pickups.TryAdd(c.Id,new(c.Id,staff.Id,Guid.NewGuid(),now)))
                     return Error("Đang đợi tiếp nhận từ nhân viên khác");
             }
             else if(c.Action is "approvePickup" or "rejectPickup"){
@@ -214,8 +218,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 }
                 else if(job.Ended!=null) return Error("Yêu cầu đã kết thúc.");
                 else if(c.Action=="transfer" && staff!=null && job.Started!=null){
-                    if(job.Members?.Length>=4||Eligible(job,c.StaffId)||!online.Any(a=>a.Id==c.StaffId)||
-                        current.Any(j=>j.Started!=null&&Eligible(j,c.StaffId)))return Error("Nhân viên không sẵn sàng hoặc nhóm đã đủ 4 người.");
+                    if(job.Members?.Length>=4||Eligible(job,c.StaffId)||!Available(c.StaffId))return Error("Nhân viên không sẵn sàng hoặc nhóm đã đủ 4 người.");
                     if(job.Invite!=0 && online.Any(a=>a.Id==job.Invite))return Error("Đang chờ phản hồi lời mời trước.");
                     await Save(job with {Invite=c.StaffId,Inviter=staff.Id});
                 }
@@ -223,7 +226,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                     if(c.Action=="decline")await Save(job with {Invite=0,Inviter=0});
                     else{
                         var next=online.FirstOrDefault(a=>a.Id==staff.Id);
-                        if(next==null||current.Any(j=>Mine(j)&&j.Started!=null))return Error("Nhân viên đang bận.");
+                        if(next==null||!c.FocusJob.HasValue&&current.Any(j=>Mine(j)&&j.Started!=null))return Error("Nhân viên đang bận.");
                         var members=job.Members??[new Member(job.StaffId,job.StaffName,job.Started.Value)];
                         var from=members.First(m=>m.Id==job.Inviter);
                         await Save(job with {Invite=0,Inviter=0,StaffId=next.Id,StaffName=next.Name,
@@ -247,7 +250,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 }
                 else if(c.Action=="accept" && staff!=null && job.Started==null)
                 {
-                    if(current.Any(j=>Mine(j)&&j.Started!=null)) return Error("Hãy kết thúc phiên hiện tại trước.");
+                    if(!c.FocusJob.HasValue&&current.Any(j=>Mine(j)&&j.Started!=null)) return Error("Hãy kết thúc phiên hiện tại trước.");
                     var assignee=online.FirstOrDefault(a=>a.Id==staff.Id);
                     if(assignee==null)return Error("Phiên nhân viên không còn trực tuyến.");
                     await Save(job with {Started=now,StaffId=staff.Id,StaffName=assignee.Name,Members=[new Member(staff.Id,assignee.Name,now)]});
@@ -258,6 +261,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                     foreach(var k in media.Keys.Where(k=>k.Job==job.Id).ToArray())media.Remove(k);
                     foreach(var k in shares.Keys.Where(k=>k.Job==job.Id).ToArray())shares.Remove(k);
                     chats.Remove(job.Id);seen.Remove(job.Id);
+                    foreach(var k in staffReads.Keys.Where(k=>k.Job==job.Id).ToArray())staffReads.Remove(k);
                 }
                 else if(job.Started==null) return Error("Chưa tiếp nhận yêu cầu.");
                 else if(c.Action=="chat" && !string.IsNullOrWhiteSpace(c.Text))
@@ -314,15 +318,24 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 var recent=jobs.Values.Where(j=>Mine(j)&&j.Started!=null&&j.Ended!=null&&j.Stars==null).MaxBy(j=>j.Ended);
                 if(recent!=null) mine.Add(recent);
             }
-            var chat=mine.FirstOrDefault(j=>j.Started!=null && j.Ended==null);
+            var open=mine.Where(j=>j.Started!=null && j.Ended==null);
+            var chat=(staff!=null && c.FocusJob is Guid focus?open.FirstOrDefault(j=>j.Id==focus):null)??open.FirstOrDefault();
             var activeId=chat?.Id??Guid.Empty;
             var last=chat==null?0:1+(chat.Transcript?.Length??0);
-            var read=seen.GetValueOrDefault(activeId);
-            if(c.Action=="sync" && chat!=null && c.ReadJob==activeId && c.ReadThrough>0 && c.ReadThrough<=last){
-                if(staff==null)read.Customer=Math.Max(read.Customer,c.ReadThrough);
-                else read.Staff=Math.Max(read.Staff,c.ReadThrough);
-                seen[activeId]=read;
+            // A switch may acknowledge the old pane while requesting the next pane.
+            var viewed=staff!=null&&c.FocusJob.HasValue?open.FirstOrDefault(j=>j.Id==c.ReadJob):chat;
+            if(c.Action=="sync" && viewed!=null && c.ReadJob==viewed.Id && c.ReadThrough>0 &&
+                c.ReadThrough<=1+(viewed.Transcript?.Length??0)){
+                var receipt=seen.GetValueOrDefault(viewed.Id);
+                if(staff==null)receipt.Customer=Math.Max(receipt.Customer,c.ReadThrough);
+                else {
+                    receipt.Staff=Math.Max(receipt.Staff,c.ReadThrough);
+                    var reader=(viewed.Id,staff.Id);
+                    staffReads[reader]=Math.Max(staffReads.GetValueOrDefault(reader),c.ReadThrough);
+                }
+                seen[viewed.Id]=receipt;
             }
+            var read=seen.GetValueOrDefault(activeId);
             // Serialize customer handshakes by arrival. Replies remain private to each accepting session.
             var route=staff!=null?(activeId,staff.Id):shares.Where(p=>p.Key.Job==activeId&&p.Value.Box==null)
                 .OrderBy(p=>p.Value.Expires).Select(p=>p.Key).FirstOrDefault();
@@ -336,7 +349,12 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 ? j with {StaffId=0,StaffName="",CustomerId="",Machine="",Address="",Declines=null}
                 : j with {Declines=null}).ToArray();
             if(staff!=null)visible=[..visible,..current.Where(j=>j.Invite==staff.Id).Select(j=>j with {Started=null,Automatic=false,Machine="",Address="",Declines=null,Transcript=null})];
-            visible=visible.Select(j=>j with {PickupHistory=staff!=null&&j.Started==null?null:j.PickupHistory,Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
+            int Unread(Job item){
+                if(staff==null||item.Started==null||item.Ended!=null||item.Transcript==null)return 0;
+                var start=Math.Max(0,staffReads.GetValueOrDefault((item.Id,staff.Id))-1);
+                return item.Transcript.Skip(start).Count(l=>l.SenderId!=staff.Id&&!l.Text.StartsWith("⟦3TVR1:",StringComparison.Ordinal));
+            }
+            visible=visible.Select(j=>j with {Unread=Unread(j),PickupHistory=staff!=null&&j.Started==null?null:j.PickupHistory,Transcript=null,CloudDatabase="",AccountCode=""}).ToArray();
             // Read-only cards are separate from actionable jobs and notifications.
             Job[]? others=staff==null?null:current
                 .Where(j=>!j.Automatic && j.Started==null && !j.Cancelled && !Mine(j) && j.Invite!=staff.Id)
@@ -346,7 +364,7 @@ public sealed partial class SupportDesk(IDeskStore store,TimeProvider clock,stri
                 ShareKey:staff==null&&share.Box==null?share.Key:null,ShareBox:deliver?share.Box:null,ShareNonce:share.Nonce,Self:staff?.Id??0,ShareBy:share.Sender,RatingRevision:ratingRevision,RatedRequest:c.Action=="rate"?c.Id:null,
                 Pickups:staff==null?mine.Where(j=>pickups.ContainsKey(j.Id)).Select(j=>pickups[j.Id]).ToArray()
                     :pickups.Values.Select(p=>p with {Token=Guid.Empty}).ToArray(),
-                OtherWaiting:others,Media:pendingMedia,LastSequence:last,PeerReadThrough:staff==null?read.Staff:read.Customer);
+                FocusJob:staff!=null&&c.FocusJob.HasValue?activeId:null,OtherWaiting:others,Media:pendingMedia,LastSequence:last,PeerReadThrough:staff==null?read.Staff:read.Customer);
         }
         finally { gate.Release(); }
     }

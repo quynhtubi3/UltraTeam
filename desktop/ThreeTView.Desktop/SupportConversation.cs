@@ -72,6 +72,7 @@ internal sealed class SupportConversation : IDisposable
         dock.UseSupportLayout();
         reactionSender=send;
         Chat.AppendText(!staff,job.Content,1,null,false,job.Requested);
+        Chat.Messages.Last().AlwaysTime=true;
         Track(1);
         foreach(var decision in job.PickupHistory??[])
             _=new ChatInvitation(Chat,decision.Name.Split(" · ")[0]+" muốn được tiếp nhận yêu cầu của bạn?",
@@ -189,6 +190,11 @@ internal sealed class SupportConversation : IDisposable
 
     internal Button ScreenState=>request;
 
+    internal void Park(){
+        Calls.SelectAudio(false);
+        ReleaseInput?.Invoke();
+        if(dock.IsVisible)dock.Hide();
+    }
     internal void RestorePanel(){
         if(!large||disposed)return;
         panel.PrivateChat.ClearValue(FrameworkElement.LayoutTransformProperty);

@@ -19,7 +19,33 @@ internal sealed class SupportListForm : DeskForm
     private readonly Label info=Caption("Đang kết nối…"), heading=Caption("3TViewer");
     private readonly TextBox body=new(){Multiline=true,Height=86,Dock=DockStyle.Fill,MaxLength=2000,ScrollBars=ScrollBars.Vertical,
         PlaceholderText="Mô tả vấn đề cần hỗ trợ. Không nhập mật khẩu hoặc mã xác thực."};
-    private SupportConversation? conversation;
+    // Keep a separate workspace, pending handshake and viewer lifetime for every request.
+    sealed class Room {
+        internal SupportConversation? Chat;
+        internal RSA? Key;
+        internal string Challenge="";
+        internal Guid Audio;
+        internal SupportScreen? Screen;
+        internal Task Stopping=Task.CompletedTask;
+    }
+    readonly Dictionary<Guid,Room> rooms=[];
+    Room room=new();
+    SupportConversation? conversation {get=>room.Chat;set=>room.Chat=value;}
+    async void SwitchRoom(Guid id){
+        while(busy&&!closing)await Task.Delay(40);
+        if(!closing&&staff&&state?.Jobs.Any(j=>j.Id==id&&j.Started!=null&&j.Ended==null)==true)
+            await RunAsync(new("sync",FocusJob:id));
+    }
+    void Retire(Room target){
+        target.Key?.Dispose();target.Key=null;
+        CloseScreen(target);
+        target.Chat?.Dispose();target.Chat=null;
+    }
+    void CloseRooms(){
+        foreach(var item in rooms.Values)Retire(item);
+        var tasks=rooms.Values.Select(r=>r.Stopping).Append(stopping).ToArray();
+        rooms.Clear();stopping=Task.WhenAll(tasks);
+    }
     private readonly Label summary=new(){AutoSize=true,UseMnemonic=false,ForeColor=Kit.Ink};
     private readonly Label elapsed=new(){AutoSize=true,Anchor=AnchorStyles.Right,ForeColor=Kit.Blue,Font=new Font("Consolas",13,FontStyle.Bold)};
     private Rectangle fullBounds;
@@ -37,10 +63,10 @@ internal sealed class SupportListForm : DeskForm
     private DateTimeOffset fetched;
     private Job? active;
 
-    private RSA? key;
-    private string challenge="";
-    private SupportScreen? screen;
-    private Task stopping=Task.CompletedTask;
+    private RSA? key {get=>room.Key;set=>room.Key=value;}
+    private string challenge {get=>room.Challenge;set=>room.Challenge=value;}
+    private SupportScreen? screen {get=>room.Screen;set=>room.Screen=value;}
+    private Task stopping {get=>room.Stopping;set=>room.Stopping=value;}
     private bool staff=>role=="staff";
     private bool customer=>role=="customer";
     private bool admin=>role=="admin";
@@ -117,7 +143,7 @@ internal sealed class SupportListForm : DeskForm
                 return;
             }
             hub?.Stop();hub=null;closing=true;timer.Stop();stop.Cancel();link.Dispose();key?.Dispose();
-            CloseScreen();CloseConversation();
+            CloseScreen();CloseConversation();CloseRooms();
             if(!stopping.IsCompleted){e.Cancel=true;await stopping;if(!IsDisposed)BeginInvoke(new Action(Close));}
         };
         FormClosed+=(_,_)=>{timer.Dispose();};
@@ -141,10 +167,10 @@ internal sealed class SupportListForm : DeskForm
         if(closing||!staff)return;
         // The notification carries the exact request ID. The server validates ownership
         // and pending state atomically, even before this form's first refresh.
-        if(active!=null || (state!=null && !state.Jobs.Any(j=>j.Id==id&&j.Started==null&&j.Ended==null&&!j.Cancelled)))
+        if((state!=null && !state.Jobs.Any(j=>j.Id==id&&j.Started==null&&j.Ended==null&&!j.Cancelled)))
         {
             Reveal();
-            SupportDialog.Show(this,"Yêu cầu không còn chờ hoặc bạn đang hỗ trợ một phiên khác.",Text);
+            SupportDialog.Show(this,"Yêu cầu không còn chờ.",Text);
             return;
         }
         // A toast may create the queue without showing the list. Keep its poller alive.
@@ -173,7 +199,7 @@ internal sealed class SupportListForm : DeskForm
     {
         if(closing||admin)return;
         _=Handle;timer.Start();showList=false;showQueue=false;Hide();
-        hub??=new ChatHub(staff,Fetch,Compose,ShowReviews,Reveal){PickupCommand=PickupAsync,CancelPending=Finish,Exit=CloseFromHost,Accept=AcceptRequest,Decline=DeclineRequest};
+        hub??=new ChatHub(staff,Fetch,Compose,ShowReviews,Reveal){SwitchRoom=SwitchRoom,PickupCommand=PickupAsync,CancelPending=Finish,Exit=CloseFromHost,Accept=AcceptRequest,Decline=DeclineRequest};
         if(state!=null){hub.Sync(active,conversation,state.Agents,false);hub.UpdateWaiting(state,active!=null);}
         else if(!busy)Run(new("sync"));
         hub.Open();
@@ -328,8 +354,7 @@ internal sealed class SupportListForm : DeskForm
         }
         if(staff && item is Job job && e.ColumnIndex==5)
         {
-            if(active!=null)SupportDialog.Show(this,"Hãy kết thúc phiên hiện tại trước khi nhận yêu cầu khác.",Text);
-            else Run(new("accept",job.Id));
+            Run(new("accept",job.Id));
         }
     }
 
@@ -366,7 +391,7 @@ internal sealed class SupportListForm : DeskForm
         var job=active;
         using var form=new Form{Text="Chuyển người hỗ trợ",ClientSize=new Size(390,155),FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,MinimizeBox=false,Font=Kit.Font(10),BackColor=Color.White};
         var list=new DeskCombo{DropDownStyle=ComboBoxStyle.DropDownList,Width=340};
-        foreach(var a in state.Agents.Where(a=>a.Started==null&&a.Id!=state.Self))
+        foreach(var a in state.Agents.Where(a=>a.Id!=state.Self&&job.StaffId!=a.Id&&job.Members?.Any(m=>m.Id==a.Id)!=true))
             list.Items.Add(new Choice(a.Id,a.Name,a.Avatar));
         if(list.Items.Count==0){SupportDialog.Show("Chưa có nhân viên khác sẵn sàng.",Text);return;}
         list.SelectedIndex=0;
@@ -381,7 +406,7 @@ internal sealed class SupportListForm : DeskForm
         while(busy&&!closing)await Task.Delay(50);
         if(!closing&&active?.Id==id)await RunAsync(new("transfer",id,StaffId:target));
     }
-    private Guid audioGrant;
+    private Guid audioGrant {get=>room.Audio;set=>room.Audio=value;}
     private async void MediaCommand(DeskCommand command){
         while(busy&&!closing&&active?.Id==command.Id)await Task.Delay(50);
         if(closing||active?.Id!=command.Id||conversation==null)return;
@@ -423,7 +448,10 @@ internal sealed class SupportListForm : DeskForm
         try
         {
             if(customer && cmd.Action=="sync" && active is {Started:null} pending)cmd=cmd with {Id=pending.Id};
-            if(staff && cmd.Action=="sync")cmd=cmd with {Nonce=challenge};
+            if(staff){
+                var focus=cmd.FocusJob??(cmd.Action=="accept"?cmd.Id:active?.Id??Guid.Empty);
+                cmd=cmd with {FocusJob=focus,Nonce=cmd.Action=="sync"&&focus==active?.Id?challenge:cmd.Nonce};
+            }
             if(cmd.Action=="sync" && conversation is {ReadThrough:>0} viewed)
                 cmd=cmd with {ReadJob=viewed.Id,ReadThrough=viewed.ReadThrough};
             var result=await link.Call(cmd,stop.Token);
@@ -432,6 +460,7 @@ internal sealed class SupportListForm : DeskForm
             if(result.Error is {} message)
             {
                 info.Text=message;
+                if(cmd.Action=="share"){key?.Dispose();key=null;}
                 if(cmd.Action=="media"){conversation?.ClearOffer("Không gửi được");SupportDialog.Show(message,Text);}
                 if(cmd.Action is "pickup" or "approvePickup" or "rejectPickup"){
                     fetched=DateTimeOffset.MinValue;
@@ -444,7 +473,7 @@ internal sealed class SupportListForm : DeskForm
                 if(cmd.Action=="accept"&&!Visible)Show();
                 if(cmd.Action is "accept" or "decline" or "transfer" or "share")SupportDialog.Show(this,message,cmd.Action=="accept"?"Không thể tiếp nhận":"Không thể từ chối yêu cầu",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 if(cmd.Action=="chat")conversation?.Chat.Rejected();
-                if(cmd.Action is "sync" or "admin"){center.Visible=false;CloseScreen();CloseConversation();}
+                if(cmd.Action is "sync" or "admin"){center.Visible=false;CloseScreen();CloseConversation();CloseRooms();}
                 return;
             }
             if(agent!=null)
@@ -472,17 +501,18 @@ internal sealed class SupportListForm : DeskForm
                     _=RespondToScreen(job.Id,nonce,result.ShareKey,consent!=null,consent);
                 }else conversation?.AskScreen(result.ShareBy??job.StaffName,yes=>_=RespondToScreen(job.Id,nonce,result.ShareKey,yes));
             }
-            if(staff && screen==null && result.ShareBox!=null && result.ShareNonce==challenge && key!=null && active!=null)
-            {
-                using var sessionKey=key;
-                key=null;
-                var jobId=active.Id;
-                var audio=audioGrant;audioGrant=default;
-                var sdk=await OpenScreenAsync(audio);
-                await sdk.ConnectAsync(jobId,challenge,sessionKey,result.ShareBox,async ()=>{
-                    var fresh=await link.Call(new("sync"),stop.Token);
-                    return fresh.Error==null && fresh.Jobs.Any(j=>j.Id==jobId&&j.Ended==null);
-                });
+            if(staff&&active!=null){
+                if(cmd.Action=="sync"&&cmd.Nonce==challenge&&result.ShareNonce==null){key?.Dispose();key=null;}
+                await ReceiveScreen(room,active.Id,result);
+                // A reply expires quickly. Finish a handshake already initiated before switching tabs.
+                if(cmd.Action=="sync")foreach(var pair in rooms.ToArray()){
+                    if(closing||pair.Value==room||pair.Value.Key==null)continue;
+                    var reply=await link.Call(new("sync",FocusJob:pair.Key,Nonce:pair.Value.Challenge),stop.Token);
+                    if(reply.Error==null&&reply.FocusJob==pair.Key&&!closing){
+                        if(reply.ShareNonce==null){pair.Value.Key?.Dispose();pair.Value.Key=null;}
+                        await ReceiveScreen(pair.Value,pair.Key,reply);
+                    }
+                }
             }
         }
         catch(Exception ex) when(ex is not OutOfMemoryException)
@@ -496,7 +526,10 @@ internal sealed class SupportListForm : DeskForm
                 info.Text="Không thể hoàn tất thao tác. Đang kiểm tra lại kết nối…";
                 fetched=DateTimeOffset.UtcNow;
                 if(cmd.Action is "sync" or "admin")center.Visible=false;
-                if(cmd.Action is "sync" or "admin")CloseScreen();
+                if(cmd.Action is "sync" or "admin"){
+                    CloseScreen();
+                    foreach(var other in rooms.Values)CloseScreen(other);
+                }
             }
         }
         finally{busy=false;}
@@ -507,7 +540,27 @@ internal sealed class SupportListForm : DeskForm
     {
         if(staff)QueueChanged?.Invoke(data.Jobs);
         var previous=active;
-        active=admin?null:data.Jobs.FirstOrDefault(j=>j.Ended==null&&(customer||j.Started!=null));
+        active=admin?null:data.Jobs.FirstOrDefault(j=>j.Ended==null&&(customer||j.Started!=null&&(data.FocusJob==null||j.Id==data.FocusJob)));
+        if(staff){
+            var open=data.Jobs.Where(j=>j.Started!=null&&j.Ended==null).Select(j=>j.Id).ToHashSet();
+            bool removed=false;
+            foreach(var id in rooms.Keys.Where(id=>!open.Contains(id)).ToArray()){
+                if(id==previous?.Id&&active==null)continue;
+                Retire(rooms[id]);rooms.Remove(id);removed=true;
+            }
+            if(removed)hub?.RefreshHistory();
+            // A background transfer can move a two-party call into its group relay.
+            foreach(var other in data.Jobs.Where(j=>j.Id!=active?.Id&&open.Contains(j.Id)))
+                if(rooms.TryGetValue(other.Id,out var entry)&&entry.Chat is {} background)
+                    background.Calls.Connect(proof,other.StaffId,other);
+            if(active!=null&&previous?.Id!=active.Id){
+                if(previous!=null&&open.Contains(previous.Id))conversation?.Park();
+                if(!rooms.TryGetValue(active.Id,out var next))rooms[active.Id]=next=new();
+                room=next;showQueue=false;
+                if(hub?.Mini==true)hub.LeaveMini();
+            }
+            if(active==null&&previous!=null)rooms.Remove(previous.Id);
+        }
         if(customer && active==null && previous?.Started!=null && hub is {Mini:true} && conversation is {} ended){
             showQueue=false;showList=false;
             CloseScreen();key?.Dispose();key=null;
@@ -515,7 +568,7 @@ internal sealed class SupportListForm : DeskForm
             hub.FinishMini(ended,endedByMe!=previous.Id);
             return;
         }
-        if(previous?.Id!=active?.Id)
+        if(previous?.Id!=active?.Id&&(!staff||active==null))
         {
             if(active==null && conversation!=null)hub?.KeepTranscript();
             showQueue=false;CloseScreen();CloseConversation();key?.Dispose();key=null;
@@ -533,15 +586,16 @@ internal sealed class SupportListForm : DeskForm
         {
             var first=conversation==null;
             conversation??=new SupportConversation(acceptedJob,staff,
-                text=>PostAsync(acceptedJob.Id,text),()=>RequestShare(acceptedJob.Id),Finish,Reveal);
-            conversation.StopScreen=CloseScreen;
+                text=>PostAsync(acceptedJob.Id,text),()=>RequestShare(acceptedJob.Id),()=>{if(active?.Id==acceptedJob.Id)Finish();},Reveal);
+            var owner=room;
+            conversation.StopScreen=()=>CloseScreen(owner);
             conversation.Self=data.Self;
             conversation.MediaCommand=MediaCommand;
             conversation.Calls.Connect(proof,acceptedJob.StaffId,acceptedJob);
             if(first&&staff&&acceptedJob.Members is {Length:>1} roster&&roster[^1].Id==data.Self)conversation.Joining=true;
             conversation.UpdateMedia(acceptedJob,data);
             conversation.Group=acceptedJob.Members?.Length>1;
-            conversation.Transfer=Transfer;
+            conversation.Transfer=()=>{if(active?.Id==acceptedJob.Id)Transfer();};
             conversation.Sync(data.Lines,data.LastSequence,data.PeerReadThrough);
             conversation.Sharing(data.ShareNonce!=null,screen!=null||!stopping.IsCompleted);
             if(first){showList=false;OpenHub();}
@@ -696,6 +750,26 @@ internal sealed class SupportListForm : DeskForm
         Run(new("share",active.Id,Text:Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),Nonce:challenge,OfferId:accepted?.OfferId??default));
     }
 
+    private async Task ReceiveScreen(Room owner,Guid id,DeskView view){
+        if(owner.Screen!=null||owner.Key==null||owner.Chat?.Id!=id||view.ShareNonce!=owner.Challenge||view.ShareBox==null)return;
+        using var sessionKey=owner.Key;
+        owner.Key=null;
+        var audio=owner.Audio;owner.Audio=default;
+        try{
+            await owner.Stopping;
+            if(closing||owner.Chat==null)return;
+            owner.Chat.Sharing(false,true);
+            var sdk=owner.Screen=new SupportScreen(false,link.Leaf!,()=>CloseScreen(owner),owner.Chat,audio);
+            await sdk.ConnectAsync(id,owner.Challenge,sessionKey,view.ShareBox,async ()=>{
+                var fresh=await link.Call(new("sync",FocusJob:id),stop.Token);
+                return fresh.Error==null&&fresh.Jobs.Any(j=>j.Id==id&&j.Started!=null&&j.Ended==null);
+            });
+        }catch(Exception ex) when(ex is not OutOfMemoryException){
+            CloseScreen(owner);
+            owner.Chat?.Sharing(false,false);
+        }
+    }
+
     private async Task<SupportScreen> OpenScreenAsync(Guid audio=default)
     {
         CloseScreen();
@@ -703,16 +777,18 @@ internal sealed class SupportListForm : DeskForm
         stop.Token.ThrowIfCancellationRequested();
         var current=conversation??throw new InvalidOperationException();
         current.Sharing(false,true);
-        return screen=new SupportScreen(customer,link.Leaf!,CloseScreen,current,audio);
+        var owner=room;
+        return screen=new SupportScreen(customer,link.Leaf!,()=>CloseScreen(owner),current,audio);
     }
 
-    private void CloseScreen()
+    private void CloseScreen()=>CloseScreen(room);
+    private void CloseScreen(Room target)
     {
-        var current=screen;
+        var current=target.Screen;
         if(current==null)return;
-        screen=null;
-        if(conversation!=null){conversation.SetStreaming(false);conversation.Chat.BindTools(null);conversation.Chat.Files=null;conversation.ReleaseInput=null;}
-        stopping=StopScreenAsync(current);
+        target.Screen=null;
+        if(target.Chat is {} chat){chat.SetStreaming(false);chat.Chat.BindTools(null);chat.Chat.Files=null;chat.ReleaseInput=null;}
+        target.Stopping=StopScreenAsync(current);
     }
 
     private async Task StopScreenAsync(SupportScreen current)

@@ -7,6 +7,23 @@ namespace ThreeTView.Signaling;
 
 internal sealed partial class SqlDeskStore
 {
+    // Keep the SupportMessage[] contract used by s3t.support. Only the server can add
+    // a structured decision. Never infer it from user text or count it for reactions.
+    private sealed record StoredLine(bool Staff,string Text,DateTimeOffset At,int SenderId,string Sender,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        PickupDecision? Decision=null);
+    internal static string EncodeTranscript(Job job){
+        if(job.PickupHistory is not {Length:>0} decisions)return JsonSerializer.Serialize(job.Transcript??[]);
+        var cards=decisions.Select(d=>new StoredLine(false,
+            (d.Accepted?"Đã chấp nhận":"Đã từ chối")+" đề nghị tiếp nhận của "+d.Name,d.At,0,job.Requester,d));
+        return JsonSerializer.Serialize(cards.Concat((job.Transcript??[]).Select(l=>new StoredLine(l.Staff,l.Text,l.At,l.SenderId,l.Sender))));
+    }
+    internal static (ChatLine[] Lines,PickupDecision[] Decisions) DecodeTranscript(string json){
+        var entries=JsonSerializer.Deserialize<StoredLine[]>(json)??[];
+        return (entries.Where(l=>l.Decision==null).Select(l=>new ChatLine(l.Staff,l.Text,l.At,l.SenderId,l.Sender)).ToArray(),
+            entries.Select(l=>l.Decision).OfType<PickupDecision>().ToArray());
+    }
+
     // Read only the request from the generated summary, never the metadata or rating.
     internal static string HistorySubject(string subject,string detail){
         if(!subject.EndsWith('…'))return subject;
@@ -72,14 +89,16 @@ internal sealed partial class SqlDeskStore
         if(detail){
             cmd.CommandText=@"SELECT TOP 1 ISNULL(t.Transcript,N'[]'),
                 MAX(CASE WHEN c.SupportFinal=1 AND c.SupportStars BETWEEN 1 AND 5
-                    THEN CONVERT(nvarchar(1000),c.SupportComment) END) OVER()
+                    THEN CONVERT(nvarchar(1000),c.SupportComment) END) OVER(),c.SupportRequested
                 FROM dbo.CustomerComments c
                 LEFT JOIN dbo.CustomerCommentChats t ON t.CustomerCommentID=c.Id"+where+" AND c.SupportRequestId=@id ORDER BY c.Id";
             cmd.Parameters.AddWithValue("@id",request.Id);
             using var detailReader=await cmd.ExecuteReaderAsync(ct);
             if(!await detailReader.ReadAsync(ct) || detailReader[0] is not string json)
                 return new(now,[],[],[],Error:"Không tìm thấy hội thoại.");
-            return new(now,[],[],JsonSerializer.Deserialize<ChatLine[]>(json)??[],Self:staff?.Id??0,Scope:scope,RatingComment:detailReader[1] as string);
+            var archive=DecodeTranscript(json);
+            return new(now,[],[],archive.Lines,Self:staff?.Id??0,Scope:scope,RatingComment:detailReader[1] as string,
+                Decisions:archive.Decisions,Requested:detailReader[2] as DateTimeOffset?);
         }
         List<SupportCategory>? categories=null;
         string categoryColumn="",categoryJoin="";
