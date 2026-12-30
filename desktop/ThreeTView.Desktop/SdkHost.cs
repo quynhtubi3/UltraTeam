@@ -21,6 +21,19 @@ public partial class App
     [DllImport("kernel32.dll")]
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
 
+    // A 32-bit viewer cannot enumerate the modules of a 64-bit SDK host.
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, int flags, StringBuilder path, ref int length);
+
+    private static string HostExecutable(Process parent)
+    {
+        int size = 32768;
+        var path = new StringBuilder(size);
+        if (!QueryFullProcessImageName(parent.SafeHandle, 0, path, ref size) || size == 0)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return path.ToString();
+    }
+
     private async Task RunPluginAsync(string[] args)
     {
         MainWindow? shell = null;
@@ -34,7 +47,7 @@ public partial class App
             await pipe.ConnectAsync(10000);
             if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != pid) return;
             using var parent = Process.GetProcessById(pid);
-            var exe = parent.MainModule?.FileName ?? throw new IOException();
+            var exe = HostExecutable(parent);
             string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(exe.ToUpperInvariant())))[..24];
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "3TViewer.SDK", key);
