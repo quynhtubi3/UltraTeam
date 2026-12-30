@@ -1,6 +1,8 @@
 #include "../network/camera.h"
 #include "voice_buffers.h"
+#include "../pcm_join.h"
 struct Voice {
+    nova::PcmJoin<16000> join;
     HWAVEIN in{};
     HWAVEOUT out{};
     HANDLE ready{};
@@ -60,9 +62,14 @@ API int deviceRead(void* p,int kind,char* dst) try{
 // packet, without reopening a healthy speaker or adding more playback delay.
 API int tryPlayVoice(Voice* p,const char* src){
     if(!p || !p->out || !src)return 0;
-    return nova::call::writeVoice(p->speaker,src,[&](WAVEHDR& h){
+    const int result=nova::call::writeVoice(p->speaker,src,[&](WAVEHDR& h){
+        bool drained=true;
+        for(auto& b:p->speaker)if(b.h.dwFlags&WHDR_INQUEUE)drained=false;
+        p->join.prepare<320>(h.lpData,drained);
         return waveOutWrite(p->out,&h,sizeof h)==MMSYSERR_NOERROR;
     });
+    if(result==2)p->join.dropped=true;
+    return result;
 }
 API void playVoice(Voice* p,const char* src){(void)tryPlayVoice(p,src);}
 API void deviceClose(void* p,int kind){

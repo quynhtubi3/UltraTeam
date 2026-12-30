@@ -2,7 +2,9 @@
 
 ## Chạy thử
 
-Mở đúng một tệp Setup trên máy cần cài, với tài khoản Windows sẽ dùng 3TViewer. Setup chọn theo hệ điều hành đang chạy trên máy đó. Không bật chế độ tương thích của Windows cho Setup.
+Chọn thư mục **Windows 7 SP1** cho Windows 7 SP1 32 hoặc 64 bit. Chọn **Windows 10-11** cho Windows 10 từ bản 1809 hoặc Windows 11 x64. Chạy bộ cài bằng tài khoản Windows sẽ dùng 3TViewer. Không bật chế độ tương thích của Windows cho Setup.
+
+Windows 7 dùng ứng dụng 32 bit trên cả hai kiến trúc. Bộ cài Windows 10 và 11 tự chọn kiến trúc. Nếu Windows 7 thiếu .NET Framework 4.8, cài thành phần này từ Microsoft trước khi chạy lại Setup. Bản Windows 7 cần cập nhật thủ công bằng đúng gói Windows 7.
 
 Trên trang **Tùy chọn cài đặt**, bấm nút cờ bên trái ô tạo lối tắt. Chọn **Tiếng Việt**, **English**, **简体中文**, **繁體中文**, **한국어** hoặc **日本語** trong danh sách xổ xuống. Dấu tích xanh cho biết ngôn ngữ đang chọn. Khi nâng cấp, ngôn ngữ cũ được chọn sẵn. Bạn có thể chọn lại ở đây hoặc dùng nút hình lá cờ cạnh nút Cài đặt trong ứng dụng.
 
@@ -31,15 +33,16 @@ Dùng môi trường MSVC x86, CMake, Ninja, .NET SDK 10, Inno Setup 6 hỗ tr�
 
 ```powershell
 $modern = (Resolve-Path '.\build\universal\dual-01\3TViewer-1.0.0-preview.161-universal').Path
-& .\scripts\build-win7-check.ps1 -ModernRelease $modern
+& .\scripts\build-win7-check.ps1 -ModernRelease $modern -Win7Only
 ```
 
-Lệnh in đường dẫn SETUP và SHA256 sau khi hoàn thành. Có thể chỉ định đường dẫn thư viện bằng tham số -MbedX86. Khi bỏ -ModernRelease chỉ tạo công cụ chẩn đoán. Biến Win7Session chỉ bật cho dự án Win7 khi dựng bộ cài thử nghiệm.
+Giữ bộ cài Windows 10 và 11 trong thư mục `$modern`. Lệnh trên tạo riêng bộ cài Windows 7 và in đường dẫn SETUP cùng SHA256. Có thể chỉ định đường dẫn thư viện bằng tham số `-MbedX86`. Khi bỏ cả `-ModernRelease` và `-Win7Only`, lệnh chỉ tạo công cụ chẩn đoán. Để dựng lại bộ cài chung ba hệ điều hành, bỏ `-Win7Only` và dùng `-ModernRelease $modern` trong cả lệnh dựng lẫn lệnh kiểm tra Windows 7.
 
 ```powershell
 $preview = (Get-ChildItem '.\build\win7\package-*\preview-manifest.json' |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1).DirectoryName
-& .\scripts\test-win7-preview.ps1 -ModernRelease $modern -Preview $preview
+& .\scripts\test-win7-preview.ps1 -Win7Only -Preview $preview
+& .\scripts\test-universal-installer.ps1 -ReleaseDir $modern
 ```
 
 Kiểm tra SHA-256 của Setup và biên dịch riêng quy tắc chọn tệp với năm tình huống mô phỏng. So sánh mọi tệp đã giải nén rồi chạy tự kiểm tra trong các thư mục cách ly. Phép thử không cài đè, tạo lối tắt hay đăng ký phiên. Kết quả trên WOW64 không chứng minh máy Windows 7 hay Windows 32-bit thật hoạt động đầy đủ.

@@ -1,6 +1,7 @@
 # Called from build-win7-check.ps1 with an isolated, tested net48 stage.
 [CmdletBinding()]
 param(
+    [switch]$Win7Only,
     [Parameter(Mandatory)][string]$ModernRelease,
     [Parameter(Mandatory)][string]$Stage,
     [Parameter(Mandatory)][string]$Dest,
@@ -56,14 +57,20 @@ $info | ConvertTo-Json | Set-Content -LiteralPath "$Stage\version.json" -Encodin
 $payload=@(foreach($file in Get-ChildItem -LiteralPath $Stage -Recurse -File){
     [ordered]@{path=$file.FullName.Substring($Stage.Length+1).Replace('\','/');bytes=$file.Length;sha256=(Get-FileHash -LiteralPath $file.FullName).Hash}
 })
-& $Compiler /Q "/DStageDir=$modern64" "/DStageDirX86=$modern32" "/DStageDirWin7=$Stage" "/DOutputDir=$Dest" "/DAppVersion=$($info.applicationVersion)" "/DFileVersion=$Version" "$root\installer\3TView.iss"
+[string[]]$defines = if ($Win7Only) { '/DWin7Only' } else { "/DStageDir=$modern64", "/DStageDirX86=$modern32" }
+& $Compiler /Q @defines "/DStageDirWin7=$Stage" "/DOutputDir=$Dest" "/DAppVersion=$($info.applicationVersion)" "/DFileVersion=$Version" "$root\installer\3TView.iss"
 if($LASTEXITCODE){throw 'Failed to compile Windows setup.'}
 $exe=Get-Item -LiteralPath "$Dest\3TViewer-Setup.exe"
 $hash=(Get-FileHash -LiteralPath $exe.FullName).Hash
-[ordered]@{
+$manifest = [ordered]@{
     product='3TViewer';applicationVersion=$info.applicationVersion;fileVersion=$Version
     compatibilityPreview=$true;signed=$false;sha256=$hash;bytes=$exe.Length
-    payloadWin7=$payload;payloadX86=$modern.payloadX86;payload=$modern.payload
-} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$Dest\preview-manifest.json" -Encoding UTF8
+    payloadWin7=$payload
+}
+if (!$Win7Only) {
+    $manifest.payloadX86=$modern.payloadX86
+    $manifest.payload=$modern.payload
+}
+$manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$Dest\preview-manifest.json" -Encoding UTF8
 Write-Host "SETUP=$($exe.FullName)"
 Write-Host "SHA256=$hash"

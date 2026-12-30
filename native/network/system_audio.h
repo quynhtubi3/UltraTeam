@@ -8,6 +8,8 @@
 #include <array>
 #include <ksmedia.h>
 #include "audio_return.h"
+#include "audio_resampler.h"
+#include "../pcm_join.h"
 #include "../media_wait.h"
 
 namespace nova::net {
@@ -16,15 +18,17 @@ namespace nova::net {
 // the vacant slots. A block already in the device still counts against us.
 class PlayoutQueue {
 public:
-    static constexpr unsigned sampleRate=24000,samplesPerBlock=sampleRate/100;
+    static constexpr unsigned sampleRate=AudioResampler::rate,samplesPerBlock=sampleRate/100;
     static constexpr unsigned deviceBlocks=3,waitingBlocks=6,totalBlocks=deviceBlocks+waitingBlocks;
 private:
     struct Block {rtc::binary data;int64_t arrived;};
     std::deque<Block> blocks_;
     unsigned limit_=waitingBlocks;
+    bool gap_=false;
 public:
     size_t size()const{return blocks_.size();}
-    void clear(){blocks_.clear();limit_=waitingBlocks;}
+    void clear(){blocks_.clear();limit_=waitingBlocks;gap_=false;}
+    bool gap()const{return gap_;}
     void padding(unsigned samplesInDevice){
         // Count partial device blocks as occupied until fully consumed.
         const auto used=std::min(samplesInDevice,totalBlocks*samplesPerBlock);
@@ -34,17 +38,20 @@ public:
         blocks_.push_back({std::move(block),now});
         unsigned dropped=0;
         while(blocks_.size()>limit_){blocks_.pop_front();++dropped;}
+        if(dropped)gap_=true;
         return dropped;
     }
     unsigned expire(int64_t now){
         unsigned dropped=0;
         while(!blocks_.empty() && now-blocks_.front().arrived>=int64_t(limit_)*10000){
             blocks_.pop_front();++dropped;
+            gap_=true;
         }
         return dropped;
     }
     rtc::binary take(){
         if(blocks_.empty())return {};
+        gap_=false;
         auto data=std::move(blocks_.front().data);blocks_.pop_front();
         return data;
     }
@@ -158,10 +165,12 @@ private:
         if(host)check(client->GetService(IID_PPV_ARGS(&capture)),"Speaker loopback");
         else {check(client->GetService(IID_PPV_ARGS(&render)),"Speaker playback");check(client->GetBufferSize(&capacity),"Playback capacity");}
         if(!current())return;
+        AudioResampler resampler(fmt->nSamplesPerSec);
+        PcmJoin<rate> join;
         check(client->Start(),"Start speaker audio");
         deviceStarted=true;
         std::array<int16_t,samples> block{};
-        unsigned used=0,phase=0,count=0;
+        unsigned used=0;
         int64_t waitingSince=0;
         constexpr unsigned prefill=3;
         MediaWait deviceWait;
@@ -175,7 +184,6 @@ private:
 #ifdef THREE_TVIEW_AUDIO_TEST
         int64_t priorPoll=0;
 #endif
-        double sum=0;
         while(current()){
             if(host){
                 for(unsigned drained=0;drained<4 && current();++drained){
@@ -191,8 +199,9 @@ private:
                     } packet{capture.Get(),frames};
                     // Never splice a partial block from before a discontinuity
                     // onto fresh microphone/loopback samples.
-                    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY){used=phase=count=0;sum=0;}
+                    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY){used=0;resampler.reset();}
                     for(UINT32 i=0;i<frames;++i){
+                        double sum=0;
                         if(!(status&AUDCLNT_BUFFERFLAGS_SILENT)){
                             for(unsigned c=0;c<fmt->nChannels;++c){
                                 size_t pos=size_t(i)*fmt->nChannels+c;
@@ -205,13 +214,8 @@ private:
                                 }
                             }
                         }
-                        ++count;phase+=rate;
-                        if(phase>=fmt->nSamplesPerSec){
-                            phase-=fmt->nSamplesPerSec;
-                            double value=sum/(count*fmt->nChannels);
-                            block[used++]=static_cast<int16_t>(std::isfinite(value)?std::clamp(value,-32768.0,32767.0):0);
-                            count=0;sum=0;
-                            if(used==samples){
+                        if(resampler.push(sum/fmt->nChannels,block[used])){
+                            if(++used==samples){
                                 used=0;
                                 if(!isolated&&!microphone&&voice&&voice->duck(microseconds()))block.fill(0);
                                 if(current() && channel->bufferedAmount()<sizeof(block)*3)
@@ -247,12 +251,14 @@ private:
                             if(inbox->blocks.size()<prefill && now-waitingSince<30000)break;
                         }
                         waitingSince=0;
+                        join.dropped=inbox->blocks.gap();
                         next=inbox->blocks.take();
                         inbox->blocks.padding(padding+samples);
                     }
                     if(!next.empty() && current()){
                         BYTE* dest=nullptr;check(render->GetBuffer(samples,&dest),"Playback buffer");
                         std::memcpy(dest,next.data(),next.size());
+                        join.prepare<samples>(dest,padding==0);
 #ifdef THREE_TVIEW_AUDIO_TEST
                         // Exercise WASAPI silently, checking PCM before submission.
                         auto& stats=inbox->stats;

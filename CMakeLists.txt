@@ -17,6 +17,8 @@ target_link_libraries(nova_media PUBLIC d3d11 d3dcompiler dxgi mfplat mf mfuuid 
 add_executable(ThreeTView.MediaProbe native/main.cpp)
 target_link_libraries(ThreeTView.MediaProbe PRIVATE nova_media)
 enable_testing()
+add_executable(ThreeTView.AudioTests tests/audio_resampler_tests.cpp)
+add_test(NAME audio_sample_rates COMMAND ThreeTView.AudioTests)
 add_executable(ThreeTView.NativeTests tests/native_tests.cpp)
 target_link_libraries(ThreeTView.NativeTests PRIVATE nova_media)
 add_test(NAME native_contracts COMMAND ThreeTView.NativeTests)

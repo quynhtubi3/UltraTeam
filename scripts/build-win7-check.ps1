@@ -1,9 +1,10 @@
-# Run in an x86 Native Tools environment. This builds a diagnostic only.
+# Run in an x86 Native Tools environment. Without ModernRelease this builds a diagnostic only.
 [CmdletBinding()]
 param(
     [string]$Compiler = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     [switch]$CheckPublic,
     [string]$ModernRelease,
+    [switch]$Win7Only,
     [string]$MbedX86
 )
 $ErrorActionPreference = 'Stop'
@@ -59,6 +60,7 @@ Invoke-CheckedTool $cmake @('-S',"$root\native\win7",'-B',$media,'-G','Ninja',"-
 Invoke-CheckedTool $cmake @('--build',$media)
 Invoke-CheckedTool $ctest @('--test-dir',$media,'--output-on-failure','--no-tests=error')
 $session = [bool]$ModernRelease
+if ($Win7Only -and !$session) { throw 'Win7Only requires a matching ModernRelease.' }
 if ($session) {
     $ModernRelease = (Resolve-Path -LiteralPath $ModernRelease).Path
     if (!$MbedX86) { $MbedX86 = "$root\build\universal\mbed-x86" }
@@ -116,7 +118,7 @@ Test-CheckProcess "$stage\3TViewer.exe" '--self-test' $true
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo("$stage\3TViewer.exe").FileVersion
 if ($session) {
     Invoke-CheckedTool "$interop\net48\Win7Interop.exe" @('--worker',"$net\native\win7\session\Win7IpcTest.exe")
-    & "$PSScriptRoot\package-win7-preview.ps1" -ModernRelease $ModernRelease -Stage $stage -Dest $dest -Compiler $Compiler -Version $version -Engine "$net\native\win7\session\3TViewer.Network.exe"
+    & "$PSScriptRoot\package-win7-preview.ps1" -Win7Only:$Win7Only -ModernRelease $ModernRelease -Stage $stage -Dest $dest -Compiler $Compiler -Version $version -Engine "$net\native\win7\session\3TViewer.Network.exe"
     return
 }
 Invoke-CheckedTool $Compiler @('/Q',"/DStageDir=$stage","/DOutputDir=$dest","/DFileVersion=$version","$root\installer\Win7Check.iss")

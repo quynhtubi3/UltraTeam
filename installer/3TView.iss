@@ -1,5 +1,12 @@
 ﻿; 3TViewer per-user installer. Build with scripts/build-release.ps1; do not compile by hand.
-#ifndef StageDir
+#ifdef Win7Only
+  #ifndef StageDirWin7
+    #error Win7Only requires StageDirWin7
+  #endif
+  #ifdef StageDirX86
+    #error Win7Only cannot include modern binaries
+  #endif
+#elif !defined(StageDir)
   #error Pass /DStageDir=<packaged publish directory> to ISCC
 #endif
 #ifndef AppVersion
@@ -45,13 +52,15 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 UsePreviousGroup=no
 PrivilegesRequired=lowest
-#ifdef StageDirX86
+#if defined(StageDirX86) || defined(Win7Only)
 ArchitecturesAllowed=x86os or x64os
 #else
 ArchitecturesAllowed=x64os
 #endif
 #ifdef StageDirWin7
-  #ifndef StageDirX86
+  #ifdef Win7Only
+OnlyBelowVersion=6.2
+  #elif !defined(StageDirX86)
     #error A Windows 7 preview requires both modern architectures.
   #endif
 MinVersion=6.1sp1
@@ -63,7 +72,7 @@ OutputBaseFilename=3TViewer-Setup
 SetupIconFile=..\assets\3TView.ico
 UninstallDisplayIcon={app}\Assets\3TView-{#FileVersion}.ico
 UninstallDisplayName={#ProductName}
-#ifdef StageDirX86
+#if defined(StageDirX86) || defined(Win7Only)
 Compression=lzma2/normal
 #else
 Compression=lzma2/ultra64
@@ -91,7 +100,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 ; Replace only files owned by this payload. Never recursively clear {app}:
 ; /DIR or an existing upgrade location may also contain unrelated user files.
-#ifdef StageDirX86
+#ifdef Win7Only
+Source: "{#StageDirWin7}\*"; DestDir: "{app}"; Check: Windows7; Flags: ignoreversion recursesubdirs createallsubdirs
+#elif defined(StageDirX86)
 ; IsWin64 reports the OS architecture even while Setup itself runs under WOW64.
 #ifdef StageDirWin7
 Source: "{#StageDir}\*"; DestDir: "{app}"; Check: ModernX64; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -124,7 +135,11 @@ function InitializeSetup(): Boolean;
 var
   Release: Cardinal;
 begin
+#ifdef Win7Only
+  Result := Windows7;
+#else
   Result := Windows7 or ModernX86 or ModernX64;
+#endif
   if not Result then
   begin
     SuppressibleMsgBox(CustomMessage('ViewerWindowsRequired'), mbInformation, MB_OK, IDOK);
