@@ -345,9 +345,9 @@ public sealed class ChatViewModel:Observable {
             }
         };
         Messages.CollectionChanged+=(_,e)=>{
-            if(e.OldItems is not null)foreach(var item in e.OldItems)History.Remove(item);
+            if(e.OldItems is not null)foreach(var item in e.OldItems.OfType<object>())History.Remove(item);
             if(e.Action==System.Collections.Specialized.NotifyCollectionChangedAction.Reset){foreach(var item in History.OfType<ChatLine>().ToArray())History.Remove(item);}
-            if(e.NewItems is not null)foreach(var item in e.NewItems)AppendHistory(item);
+            if(e.NewItems is not null)foreach(var item in e.NewItems.OfType<object>())AppendHistory(item);
         };
         Send=new(async()=>{await SendTextAsync(Draft,Generation);},_=>Rejected(),()=>Ready&&!pending&&ValidText(Draft));
         SendLike=new(()=>SendTextAsync(LikeText,Generation),_=>Rejected(),()=>Ready&&!pending&&Draft=="");

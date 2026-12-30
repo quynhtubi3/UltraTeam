@@ -86,14 +86,14 @@ function Note([string]$text){$line="[{0:HH:mm:ss.fff}] {1}" -f (Get-Date),$text;
 $dotnet=Join-Path (Get-Location) '.tools/dotnet10/dotnet.exe'
 if(!(Test-Path $dotnet)){$dotnet=(Get-Command dotnet.exe -ErrorAction Stop).Source}
 $server=Join-Path (Get-Location) 'server/ThreeTView.Signaling/bin/Release/net10.0/ThreeTView.Signaling.dll'
-$desktop=Join-Path (Get-Location) 'desktop/ThreeTView.Desktop/bin/Release/net10.0-windows/3TViewer.exe'
+$desktop=Join-Path (Get-Location) 'desktop/ThreeTView.Desktop/bin/Release/netcoreapp3.1/3TViewer.exe'
 if(!$SkipBuild){
     & $dotnet build server/ThreeTView.Signaling -c Release --nologo | Out-Null
     if($LASTEXITCODE){throw 'Signaling build failed'}
     & $dotnet build desktop/ThreeTView.Desktop -c Release --nologo | Out-Null
     if($LASTEXITCODE){throw 'Desktop build failed'}
 }
-foreach($required in @($server,$desktop,(Join-Path (Get-Location) 'desktop/ThreeTView.Desktop/bin/Release/net10.0-windows/engine/3TViewer.Network.exe'))){if(!(Test-Path $required)){throw "Missing build output: $required"}}
+foreach($required in @($server,$desktop,(Join-Path (Get-Location) 'desktop/ThreeTView.Desktop/bin/Release/netcoreapp3.1/engine/3TViewer.Network.exe'))){if(!(Test-Path $required)){throw "Missing build output: $required"}}
 
 $serverProcess=$null
 function KillTree($process){if($process -and !$process.HasExited){try{& "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $process.Id 2>$null | Out-Null}catch{};Start-Sleep -Milliseconds 300;if(!$process.HasExited){try{Stop-Process -Id $process.Id -Force -ErrorAction Stop}catch{}};try{$process.WaitForExit(5000)}catch{}}}

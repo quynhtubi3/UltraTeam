@@ -197,7 +197,7 @@ internal sealed class PanelPlacement : IDisposable
         if (attached is { IsLoaded:true } window)
         {
             if (window is ViewerWindow viewer) viewer.SetVideoOnly(false);
-            new WindowInteropHelper(window).Owner = 0;
+            new WindowInteropHelper(window).Owner = IntPtr.Zero;
             if (hidden) window.Show();
         }
         attached = null;

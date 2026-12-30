@@ -40,7 +40,7 @@ public sealed class ViewerPanel : WindowsFormsHost, IAsyncDisposable
         await gate.WaitAsync();
         try
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
+            if (disposed) throw new ObjectDisposedException(nameof(ViewerPanel));
             if (!IsLoaded || Client != null) throw new InvalidOperationException("Load the panel once before starting.");
             var client = await ViewerClient.OpenAsync(executable);
             try
@@ -60,7 +60,7 @@ public sealed class ViewerPanel : WindowsFormsHost, IAsyncDisposable
         await gate.WaitAsync();
         try
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
+            if (disposed) throw new ObjectDisposedException(nameof(ViewerPanel));
             if (Client == null || !IsLoaded) throw new InvalidOperationException("Panel not ready.");
             await Client.SetViewAsync(next, panel.Handle);
             mode = next;

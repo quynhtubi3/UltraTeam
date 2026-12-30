@@ -5,7 +5,9 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
         var path = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "runtime", "3TViewer.exe");
         Application.Run(new Demo(path, args.Contains("--offline-test")));
     }
@@ -89,7 +91,7 @@ sealed class Demo : Form
                 client = await ViewerClient.OpenAsync(path);
                 var state = await client.GetStateAsync();
                 if (state.Online || state.Sessions.Length != 0) throw new Exception("Unexpected active session.");
-                foreach (var mode in Enum.GetValues<ViewerMode>())
+                foreach (ViewerMode mode in Enum.GetValues(typeof(ViewerMode)))
                 {
                     await client.SetViewAsync(mode, panel.Handle);
                     await Task.Delay(250);

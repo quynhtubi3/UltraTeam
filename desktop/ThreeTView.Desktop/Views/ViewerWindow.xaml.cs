@@ -283,7 +283,7 @@ public partial class ViewerWindow:Window {
                 zoom.Content=maximized==session?"\uE923":"\uE922";
                 zoom.SetResourceReference(ToolTipProperty,maximized==session?"Ui166":"Ui167");
                 System.Windows.Automation.AutomationProperties.SetName(zoom,(string)zoom.ToolTip);
-                foreach(Button button in actions.Children)button.Width=buttonWidth;
+                foreach(var button in actions.Children.OfType<Button>())button.Width=buttonWidth;
                 Place(paneFrames[session],x+4,y+4,cellWidth-8,cellHeight-8);
                 Place(tileHeaders[session],x+8,y+6,cellWidth-16,bar-3);
                 var actionsWidth=(swap.Visibility==Visibility.Visible?4:3)*buttonWidth;

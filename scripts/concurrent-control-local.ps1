@@ -47,7 +47,7 @@ function Label-Windows([int]$processId,[string]$label){
 function Events([string]$directory){foreach($file in @(Get-ChildItem (Join-Path $directory 'diagnostics') -Filter session-events.jsonl -Recurse -ErrorAction SilentlyContinue)){foreach($line in Get-Content -LiteralPath $file.FullName){try{$line|ConvertFrom-Json}catch{}}}}
 $dotnet=Join-Path $repo '.tools/dotnet10/dotnet.exe'
 $server=Join-Path $repo 'server/ThreeTView.Signaling/bin/Release/net10.0/ThreeTView.Signaling.dll'
-$desktop=Join-Path $repo 'desktop/ThreeTView.Desktop/bin/Release/net10.0-windows/3TViewer.exe'
+$desktop=Join-Path $repo 'desktop/ThreeTView.Desktop/bin/Release/netcoreapp3.1/3TViewer.exe'
 foreach($file in @($dotnet,$server,$desktop)){if(!(Test-Path -LiteralPath $file)){throw 'Build native/server/desktop before the manual fixture'}}
 $apps=@{};$profiles=@{};$serverProcess=$null;$revoked=$false;$stopped=$false
 try{

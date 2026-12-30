@@ -22,7 +22,16 @@ public sealed class DeviceIdentity:IDisposable {
             DeviceId=Convert.ToHexString(SHA256.HashData(key.ExportSubjectPublicKeyInfo()))[..24];
         }catch{key.Dispose();throw;}finally{if(plain is not null)CryptographicOperations.ZeroMemory(plain);}
     }
-    public string Sign(string challengeId,string challenge){var bytes=Convert.FromBase64String(challenge);var fields=System.Text.Encoding.UTF8.GetString(bytes).Split('\0');if(fields.Length!=4 || fields[0]!="NovaRemote.Desktop.Enroll.v1" || fields[1]!=challengeId || challengeId.Length!=32 || !challengeId.All(Uri.IsHexDigit) || fields[3]!=DeviceId || Convert.FromBase64String(fields[2]).Length!=32)throw new InvalidDataException("Enrollment challenge domain rejected");return Convert.ToBase64String(key.SignData(bytes,HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));}
+    public string Sign(string challengeId,string challenge){var bytes=Convert.FromBase64String(challenge);var fields=System.Text.Encoding.UTF8.GetString(bytes).Split('\0');if(fields.Length!=4 || fields[0]!="NovaRemote.Desktop.Enroll.v1" || fields[1]!=challengeId || challengeId.Length!=32 || !challengeId.All(Uri.IsHexDigit) || fields[3]!=DeviceId || Convert.FromBase64String(fields[2]).Length!=32)throw new InvalidDataException("Enrollment challenge domain rejected");
+#if NETCOREAPP3_1
+        // The 3.1 ECDsa overload already returns fixed-width IEEE P1363.
+        var signature=key.SignData(bytes,HashAlgorithmName.SHA256);
+        if(signature.Length!=64)throw new CryptographicException();
+        return Convert.ToBase64String(signature);
+#else
+        return Convert.ToBase64String(key.SignData(bytes,HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+#endif
+    }
     public void Dispose()=>key.Dispose();
 }
 public sealed record HistoryEntry(DateTimeOffset Time,string PeerTag,string Role,string Result){public string RoleLabel=>Role=="host"?"Chia sẻ":"Xem từ xa";}

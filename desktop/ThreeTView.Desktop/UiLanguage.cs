@@ -41,7 +41,7 @@ internal static partial class UiLanguage
         var app = Application.Current;
         if (!app.Resources.Contains("UiTranslator")) app.Resources["UiTranslator"] = new LabelTranslator();
         for (int i=0;i<Rows.Length;i++) app.Resources["Ui"+i] = Rows[i][index];
-        foreach (Window window in app.Windows)
+        foreach (var window in app.Windows.OfType<Window>())
         {
             Refresh(window);
             // Before a window has a visual tree its content is only a logical child.

@@ -1,6 +1,6 @@
 # 3TViewer SDK cho Windows x64
 
-Gói thử nghiệm dùng .NET 10 Desktop Runtime. Mỗi ứng dụng gọi một tiến trình 3TViewer riêng. Bản 3TViewer mở trực tiếp vẫn dùng hồ sơ và trình cập nhật cũ.
+Gói thử nghiệm dùng .NET Core 3.1.32 Windows Desktop Runtime. Mỗi ứng dụng gọi một tiến trình 3TViewer riêng. Bản 3TViewer mở trực tiếp vẫn dùng hồ sơ và trình cập nhật cũ.
 
 ## Chạy nhanh
 
@@ -11,7 +11,7 @@ Gói thử nghiệm dùng .NET 10 Desktop Runtime. Mỗi ứng dụng gọi mộ
 
 ## Tích hợp
 
-Thêm thư mục `packages` làm nguồn NuGet cục bộ và cài `ThreeTViewer.Sdk` cho WinForms hoặc `ThreeTViewer.Wpf` cho WPF. Dùng phiên bản trong gói. Đặt TargetFramework là `net10.0-windows`, PlatformTarget là `x64`. Sao chép **toàn bộ** `demo/runtime` bên cạnh EXE của ứng dụng, giữ nguyên engine, tài nguyên và giấy phép. Không trộn DLL và runtime của các bản khác nhau. Chỉ chạy runtime từ thư mục cài đặt đáng tin cậy.
+Thêm thư mục `packages` làm nguồn NuGet cục bộ và cài `ThreeTViewer.Sdk` cho WinForms hoặc `ThreeTViewer.Wpf` cho WPF. Dùng phiên bản trong gói. Đặt TargetFramework là `netcoreapp3.1`, PlatformTarget là `x64`. Sao chép **toàn bộ** `demo/runtime` bên cạnh EXE của ứng dụng, giữ nguyên engine, tài nguyên và giấy phép. Không trộn DLL và runtime của các bản khác nhau. Chỉ chạy runtime từ thư mục cài đặt đáng tin cậy.
 
 ### WinForms
 

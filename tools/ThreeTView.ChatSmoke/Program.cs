@@ -13,9 +13,10 @@ var repo=new DirectoryInfo(Directory.GetCurrentDirectory());
 while(repo is not null && !File.Exists(Path.Combine(repo.FullName,"AGENTS.md")))repo=repo.Parent;
 if(repo is null)throw new InvalidOperationException("Run inside the repository.");
 var dotnet=Path.Combine(repo.FullName,".tools","dotnet10","dotnet.exe");
-var app=Path.Combine(repo.FullName,"desktop","ThreeTView.Desktop","bin","Release","net10.0-windows","3TView.dll");
+var app=Path.Combine(repo.FullName,"desktop","ThreeTView.Desktop","bin","Release","netcoreapp3.1","3TViewer.dll");
 var signaling=Path.Combine(repo.FullName,"server","ThreeTView.Signaling","bin","Release","net10.0","ThreeTView.Signaling.dll");
-if(!File.Exists(dotnet)||!File.Exists(app)||!File.Exists(signaling))throw new InvalidOperationException("Build desktop and signaling Release first.");
+if(!File.Exists(dotnet))dotnet="dotnet";
+if(!File.Exists(app)||!File.Exists(signaling))throw new InvalidOperationException("Build desktop and signaling Release first.");
 var root=Path.Combine(repo.FullName,"artifacts","desktop","chat-manual-"+Guid.NewGuid().ToString("N"));
 Provision.Create(root); // Existing scoped certificate + restricted ACL implementation.
 var config=Path.Combine(root,"server.json");

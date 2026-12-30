@@ -36,7 +36,7 @@ public static class ChatLinks {
         var text=change.NewValue as string??"";
         block.Inlines.Clear();
         int offset=0;
-        foreach(Match match in Url.Matches(text)){
+        foreach(var match in Url.Matches(text).OfType<Match>()){
             var label=match.Value.TrimEnd('.',',',';',':','!','?','\'','’');
             if(label.EndsWith(')') && label.Count(c=>c==')')>label.Count(c=>c=='('))label=label[..^1];
             var address=label.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?"https://"+label:label;

@@ -233,6 +233,11 @@ function Publish-DesktopPayload([string]$stage, [string]$rid){
     }
     $app=Join-Path $stage '3TViewer.exe'
     $engine=Join-Path $stage 'engine/3TViewer.Network.exe'
+    $runtime=(Get-Content -LiteralPath (Join-Path $stage '3TViewer.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
+    if($runtime.tfm -ne 'netcoreapp3.1' -or $runtime.includedFrameworks.Count -ne 2 -or
+       @($runtime.includedFrameworks | Where-Object { $_.version -ne '3.1.32' }).Count -ne 0){
+        Fail 'Expected a self-contained .NET Core 3.1.32 client'
+    }
     Assert-BinaryVersion $app '3TViewer.exe'
     Assert-BinaryVersion $engine '3TViewer.Network.exe'
     foreach($binary in @('3TViewer.exe','engine/3TViewer.Network.exe','ChatDevices.dll','coreclr.dll','hostfxr.dll','wpfgfx_cor3.dll')){

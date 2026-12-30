@@ -83,7 +83,7 @@ internal sealed class ChatCalls:LocalMedia
     protected override void DuckSystem()=>chat.Tools.DuckSystem();
     protected override void ShareSystem(bool enabled)=>chat.Tools.ShareSystem(enabled);
     void Reset(){
-        wire=null;Array.Clear(channels);Array.Clear(open);Clear();Refresh();
+        wire=null;Array.Clear(channels,0,channels.Length);Array.Clear(open,0,open.Length);Clear();Refresh();
     }
     public override void Dispose(){
         lifetime?.Cancel();lifetime?.Dispose();lifetime=null;Reset();

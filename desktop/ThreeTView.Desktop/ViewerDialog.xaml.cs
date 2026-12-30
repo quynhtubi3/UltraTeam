@@ -58,7 +58,7 @@ internal static class SupportDialog {
     internal static Forms.DialogResult Show(string text,string title="3TViewer",Forms.MessageBoxButtons buttons=Forms.MessageBoxButtons.OK,Forms.MessageBoxIcon image=Forms.MessageBoxIcon.Information)=>Show(null,text,title,buttons,image);
     internal static Forms.DialogResult Show(Forms.IWin32Window? owner,string text,string title="3TViewer",Forms.MessageBoxButtons buttons=Forms.MessageBoxButtons.OK,Forms.MessageBoxIcon image=Forms.MessageBoxIcon.Information){
         bool choice=buttons==Forms.MessageBoxButtons.YesNo;
-        bool ok=ViewerDialog.Ask(owner?.Handle??0,text,title,choice,image==Forms.MessageBoxIcon.Warning);
+        bool ok=ViewerDialog.Ask(owner?.Handle??IntPtr.Zero,text,title,choice,image==Forms.MessageBoxIcon.Warning);
         return !choice?Forms.DialogResult.OK:ok?Forms.DialogResult.Yes:Forms.DialogResult.No;
     }
 }

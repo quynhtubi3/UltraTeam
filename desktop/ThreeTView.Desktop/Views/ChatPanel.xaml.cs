@@ -268,19 +268,21 @@ public partial class ChatPanel:UserControl {
         var recipient=files;
         if(recipient!=null)ConfirmReceipt(Window.GetWindow(this),recipient,card,()=>ReferenceEquals(files,recipient));
     }
+    private sealed class FolderOwner(Window window):System.Windows.Forms.IWin32Window {
+        public IntPtr Handle=>new System.Windows.Interop.WindowInteropHelper(window).Handle;
+    }
     internal static void ConfirmReceipt(Window owner,FileTransferViewModel recipient,TransferCard card,Func<bool> current){
         if(!recipient.Ready||!card.AwaitingAccept||!recipient.Transfers.Contains(card))return;
         var stamp=recipient.Generation;
         if(FileTransferViewModel.IsExecutable(card.Name) &&
            ViewerDialog.Show(owner,$"\"{card.Name}\" là tệp thực thi và có thể chạy mã trên máy này. Chỉ nhận nếu bạn tin cậy nguồn gửi. Tiếp tục chọn thư mục lưu?","3TViewer — Cảnh báo tệp thực thi",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
-#if WIN7
-        var dialog=new Win7FolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp")};
-#else
-        var dialog=new Microsoft.Win32.OpenFolderDialog{Title=UiLanguage.Text("Chọn thư mục lưu tệp"),Multiselect=false};
+        using var dialog=new System.Windows.Forms.FolderBrowserDialog{Description=UiLanguage.Text("Chọn thư mục lưu tệp")};
+#if NETCOREAPP3_1
+        dialog.UseDescriptionForTitle=true;
 #endif
-        if(dialog.ShowDialog(owner)!=true || !(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
-        var directory=dialog.FolderName;
+        if(dialog.ShowDialog(new FolderOwner(owner))!=System.Windows.Forms.DialogResult.OK || !(current() && recipient.Ready && recipient.Generation==stamp && recipient.Transfers.Contains(card) && card.AwaitingAccept))return;
+        var directory=dialog.SelectedPath;
         var overwrite=false;
         try{
             var target=Path.Combine(directory,card.Name);

@@ -71,7 +71,7 @@ public sealed class ViewerClient : IAsyncDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(disposed != 0, this);
+            if (disposed != 0) throw new ObjectDisposedException(nameof(ViewerClient));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             Response reply;
             try

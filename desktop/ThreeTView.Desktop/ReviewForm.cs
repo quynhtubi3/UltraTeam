@@ -119,7 +119,7 @@ internal sealed class DeskGrid:DataGridView
         int h=LogicalToDeviceUnits(54);
         ColumnHeadersHeight=LogicalToDeviceUnits(40);
         RowTemplate.MinimumHeight=h;RowTemplate.Height=h;
-        foreach(DataGridViewRow row in Rows){
+        foreach(var row in Rows.OfType<DataGridViewRow>()){
             row.MinimumHeight=h;
             if(AutoSizeRowsMode==DataGridViewAutoSizeRowsMode.None)row.Height=h;
         }

@@ -687,7 +687,7 @@ internal sealed class SupportListForm : DeskForm
             if(active.Started==null){info.Text="Thời gian chờ";elapsed.Text=Duration(active.Requested);}
             return;
         }
-        foreach(DataGridViewRow row in grid.Rows)
+        foreach(var row in grid.Rows.OfType<DataGridViewRow>())
         {
             if(row.Tag is Job j)row.Cells[4].Value=$"{(int)(now-j.Requested).TotalMinutes} phút";
             if(admin && row.Tag is Agent {Started:{} start})row.Cells[4].Value=Duration(start);

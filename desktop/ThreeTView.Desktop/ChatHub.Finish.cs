@@ -32,7 +32,7 @@ internal sealed partial class ChatHub
             var stack=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,ToolTip=tip};
             stack.Children.Add(Text(title,11,"#647D96"));
             stack.Children.Add(Text(value,14,"#135F96",true));
-            foreach(TextBlock item in stack.Children){item.TextAlignment=TextAlignment.Center;item.Margin=new Thickness(0,1,0,1);}
+            foreach(var item in stack.Children.OfType<TextBlock>()){item.TextAlignment=TextAlignment.Center;item.Margin=new Thickness(0,1,0,1);}
             grid.Children.Add(new Border{Child=stack,BorderThickness=new Thickness(grid.Children.Count>0?1:0,0,0,0),BorderBrush=Color("#E1EBF4")});
         }
         Add("Bắt đầu",row.Started?.LocalDateTime.ToString("HH:mm:ss")??"—",row.Started?.LocalDateTime.ToString("dd/MM/yyyy HH:mm:ss"));

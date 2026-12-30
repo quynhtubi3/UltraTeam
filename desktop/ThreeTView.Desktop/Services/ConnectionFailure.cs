@@ -16,6 +16,28 @@ public static class ConnectionFailure {
             System.Net.WebExceptionStatus.TrustFailure or System.Net.WebExceptionStatus.SecureChannelFailure=>"connection-tls",
             _=>"session-failed"
         };
+#elif NETCOREAPP3_1
+        // 3.1 exposes transport errors through the inner exception.
+        for(Exception? cause=request.InnerException;cause!=null;cause=cause.InnerException){
+            if(cause is System.Security.Authentication.AuthenticationException)
+                return IsCode(certificateFailure)?certificateFailure!:"connection-tls";
+            if(cause is System.Net.Sockets.SocketException socket)
+                return socket.SocketErrorCode switch {
+                    System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.TryAgain or System.Net.Sockets.SocketError.NoData=>"connection-dns",
+                    System.Net.Sockets.SocketError.TimedOut=>"connection-timeout",
+                    _=>"connection-tcp"
+                };
+            if(cause is System.Net.WebException { Status:System.Net.WebExceptionStatus.ProxyNameResolutionFailure })return "connection-proxy";
+            if(cause is TimeoutException)return "connection-timeout";
+        }
+        // Newer hosts can still supply a typed category without an inner exception.
+        return typeof(HttpRequestException).GetProperty("HttpRequestError")?.GetValue(request)?.ToString() switch {
+            "NameResolutionError"=>"connection-dns",
+            "ConnectionError"=>"connection-tcp",
+            "ProxyTunnelError"=>"connection-proxy",
+            "SecureConnectionError"=>IsCode(certificateFailure)?certificateFailure!:"connection-tls",
+            _=>IsCode(certificateFailure)?certificateFailure!:"session-failed"
+        };
 #else
         return request.HttpRequestError switch {
             HttpRequestError.NameResolutionError=>"connection-dns",

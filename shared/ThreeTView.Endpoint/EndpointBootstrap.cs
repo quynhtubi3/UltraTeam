@@ -37,7 +37,11 @@ public static class EndpointBootstrap {
     private static readonly byte[] Domain=Encoding.UTF8.GetBytes("NovaRemote.Endpoint.v1\n");
     public static string Sign(EndpointPayload payload,ECDsa key) {
         var bytes=JsonSerializer.SerializeToUtf8Bytes(payload,Json);
+#if NETCOREAPP3_1
+        var signature=key.SignData(SigningBytes(bytes),HashAlgorithmName.SHA256);
+#else
         var signature=key.SignData(SigningBytes(bytes),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+#endif
         return JsonSerializer.Serialize(new SignedEndpoint(Convert.ToBase64String(bytes),Convert.ToBase64String(signature)),Json);
     }
     public static bool TryVerify(string document,string publicKeyBase64,DateTimeOffset now,out EndpointPayload? payload,out string error) {
@@ -52,7 +56,11 @@ public static class EndpointBootstrap {
             using var key=ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKeyBase64),out _);
             if(!IsP256(key))return false;
+#if NETCOREAPP3_1
+            if(!key.VerifyData(SigningBytes(bytes),signature,HashAlgorithmName.SHA256))return false;
+#else
             if(!key.VerifyData(SigningBytes(bytes),signature,HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation))return false;
+#endif
             var value=JsonSerializer.Deserialize<EndpointPayload>(bytes,Json);
             if(value is null || !TryValidate(value,now,out error))return false;
             payload=value;error="";return true;

@@ -352,7 +352,7 @@ internal sealed partial class ChatHub : Window
         hint.TextWrapping=TextWrapping.Wrap;
         p.Children.Add(hint);
         p.Children.Add(Btn(staff?"Mở hàng chờ":"Tạo yêu cầu hỗ trợ",()=>{if(staff)queue();else create(null);},true));
-        foreach(FrameworkElement item in p.Children)item.HorizontalAlignment=HorizontalAlignment.Center;
+        foreach(var item in p.Children.OfType<FrameworkElement>())item.HorizontalAlignment=HorizontalAlignment.Center;
         center.Content=p;
     }
     void HeaderTools(SupportConversation? session,StackPanel tools){

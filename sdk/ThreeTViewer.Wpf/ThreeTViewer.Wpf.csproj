@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>netcoreapp3.1</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
@@ -10,4 +10,5 @@
   <ItemGroup>
     <ProjectReference Include="../ThreeTViewer.Sdk/ThreeTViewer.Sdk.csproj"/>
   </ItemGroup>
+  <Import Project="../../shared/Client31.targets" />
 </Project>

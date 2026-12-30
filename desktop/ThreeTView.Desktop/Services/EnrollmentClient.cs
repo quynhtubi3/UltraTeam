@@ -69,7 +69,12 @@ public sealed class EnrollmentClient:IDisposable {
         var handler=Win7Platform.CreatePublicHandler();
         handler.ServerCertificateCustomValidationCallback=(_,certificate,chain,errors)=>ValidateCertificate(certificate,chain,errors);
 #else
-        if(!string.IsNullOrEmpty(profile.TrustedRootFile))root=X509CertificateLoader.LoadCertificateFromFile(profile.TrustedRootFile);
+        if(!string.IsNullOrEmpty(profile.TrustedRootFile)){
+            var bytes=File.ReadAllBytes(profile.TrustedRootFile);
+            if(X509Certificate2.GetCertContentType(bytes)!=X509ContentType.Cert)
+                throw new InvalidDataException("Expected one root certificate");
+            root=new X509Certificate2(bytes);
+        }
         var handler=new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,Credentials=null,UseProxy=false};
         handler.SslOptions.CertificateRevocationCheckMode=root is null?X509RevocationMode.Online:X509RevocationMode.NoCheck;
         handler.SslOptions.RemoteCertificateValidationCallback=(_,certificate,chain,errors)=>ValidateCertificate(certificate,chain,errors);
@@ -86,7 +91,21 @@ public sealed class EnrollmentClient:IDisposable {
 #if WIN7
         else return Reject("tls-chain");
 #else
-        else{using var custom=new X509Chain();custom.ChainPolicy.TrustMode=X509ChainTrustMode.CustomRootTrust;custom.ChainPolicy.CustomTrustStore.Add(root);custom.ChainPolicy.RevocationMode=X509RevocationMode.NoCheck;custom.ChainPolicy.ApplicationPolicy.Add(new("1.3.6.1.5.5.7.3.1"));if(chain is not null)foreach(var element in chain.ChainElements)custom.ChainPolicy.ExtraStore.Add(element.Certificate);if(!custom.Build(leaf))return Reject(InvalidTime(custom)?"tls-validity":"tls-chain");}
+        else {
+            // Developer profiles only. 3.1 has no CustomRootTrust. Require the
+            // exact configured trust anchor and reject every other chain error.
+            using var custom=new X509Chain();
+            custom.ChainPolicy.ExtraStore.Add(root);
+            custom.ChainPolicy.RevocationMode=X509RevocationMode.NoCheck;
+            custom.ChainPolicy.ApplicationPolicy.Add(new("1.3.6.1.5.5.7.3.1"));
+            if(chain is not null)foreach(var element in chain.ChainElements)
+                custom.ChainPolicy.ExtraStore.Add(element.Certificate);
+            bool valid=custom.Build(leaf);
+            var elements=custom.ChainElements;
+            if(elements.Count==0 || !elements[elements.Count-1].Certificate.RawData.SequenceEqual(root.RawData)
+                || (!valid && (custom.ChainStatus.Length==0 || custom.ChainStatus.Any(s=>s.Status!=X509ChainStatusFlags.UntrustedRoot))))
+                return Reject(InvalidTime(custom)?"tls-validity":"tls-chain");
+        }
 #endif
         if(!profile.Pins.Any(pin=>CryptographicOperations.FixedTimeEquals(SHA256.HashData(leaf.RawData),Convert.FromHexString(pin))))return Reject("tls-pin");
         Volatile.Write(ref certificateFailure,null);return true;
